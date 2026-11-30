@@ -25,8 +25,11 @@
 // NO EMAIL IS SENT. Logins are created unverified, exactly like "Add a
 // member" (lib/admin/member-logins.ts); the first sign-in verifies them.
 //
-// RE-RUNNABLE: an application already imported for that email, or a member
-// who already exists, is skipped — never duplicated or overwritten.
+// RE-RUNNABLE: a member who already exists is skipped, and an application
+// already imported for that email is never duplicated. If Airtable has moved
+// it on since (a newer CSV), an application still OPEN here (initial or team
+// review) is moved forward to match, with a history line; one staff have
+// decided here is left alone.
 //
 // Writes to the database the environment names (FIREBASE_DATABASE_ID, or
 // the default — the live one). The dry run says which.
@@ -35,7 +38,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const { cert, initializeApp } = require("firebase-admin/app");
-const { getFirestore, Timestamp } = require("firebase-admin/firestore");
+const { getFirestore, Timestamp, FieldValue } = require("firebase-admin/firestore");
 const { getAuth } = require("firebase-admin/auth");
 
 const args = process.argv.slice(2);
@@ -199,15 +202,35 @@ const dbId = process.env.FIREBASE_DATABASE_ID?.trim() || null;
 const db = dbId ? getFirestore(app, dbId) : getFirestore(app);
 const auth = getAuth(app);
 
-const tally = { rows: rows.length, byStatus: {}, applicationsNew: 0, applicationsSkipped: 0, membersNew: 0, membersSkipped: 0, loginsNew: 0, loginsExisting: 0 };
+// Open stages an import may move forward, and the order they move in.
+const OPEN = ["initial_review", "team_review"];
+const RANK = { initial_review: 0, team_review: 1, approved: 2, declined: 2, banned: 2 };
+
+const tally = { rows: rows.length, byStatus: {}, applicationsNew: 0, applicationsAdvanced: 0, applicationsSkipped: 0, membersNew: 0, membersSkipped: 0, loginsNew: 0, loginsExisting: 0 };
 for (const { application: a, member } of planned) {
   tally.byStatus[a.status] = (tally.byStatus[a.status] ?? 0) + 1;
 
   const existingApp = await db.collection("applications").where("email", "==", a.email).get();
   const already = existingApp.docs.find((d) => d.data().source === "airtable");
   let applicationId = already?.id;
-  if (already) tally.applicationsSkipped++;
-  else {
+  if (already) {
+    // A re-run with a newer CSV: Airtable may have moved this person on since
+    // the last import (approved and told, say). Move an OPEN application
+    // forward to match — never back, and never one staff have decided here.
+    // Skipping it outright left four members whose applications sat in team
+    // review, where approving them would have emailed a second welcome.
+    const was = already.data().status;
+    if (OPEN.includes(was) && RANK[a.status] > RANK[was]) {
+      tally.applicationsAdvanced++;
+      const synced = { stage: "staff", outcome: `${a.status === "approved" ? "approved" : a.status.replace("_", " ")} in Airtable — synced by a later import`, by: BY, at: Timestamp.now() };
+      if (commit)
+        await already.ref.update({
+          status: a.status,
+          decisions: FieldValue.arrayUnion(...a.decisions.filter((d) => d.stage === "team" || d.outcome === "banned"), synced),
+          notes: FieldValue.delete(),
+        });
+    } else tally.applicationsSkipped++;
+  } else {
     tally.applicationsNew++;
     if (commit) applicationId = (await db.collection("applications").add(a)).id;
   }
