@@ -19,6 +19,7 @@ import { TeamCard } from "@/components/portal/team-card";
 import type { Member } from "@/lib/admin/types";
 import { compActive, compDate, compLine, compRunning, compUntil, isPerk, perkSummary, type PerkTag } from "@/lib/perks";
 import { cancelClubBilling, keepClubBilling, linkStripe, memberBilling, startClubBilling, stripeSnapshot, type StripeSnapshot } from "@/lib/admin/stripe-actions";
+import { sendPortalInvite, sendTermsReminder } from "@/lib/admin/member-email-actions";
 import type { BillingView } from "@/lib/stripe/billing";
 import { ExitSurvey, type ExitAnswer } from "@/components/portal/exit-survey";
 import { InvoiceComposer, MailboxControl } from "@/components/admin/billing-extras";
@@ -774,7 +775,15 @@ export function MembersManager({
                   <dt className="text-muted-foreground">Invitation</dt>
                   <dd className="text-graphite">
                     {editing.portalInvitedAt ? `Sent ${longDate(editing.portalInvitedAt)}` : "Not sent"}
-                    <span className="text-muted-foreground"> {editing.portalInvitedAt ? "" : "· goes out in waves at launch"}</span>
+                    {editing.login.state !== "active" && isCurrent(editing) && (
+                      <PortalEmail
+                        key={`inv-${editing.id}`}
+                        label={editing.portalInvitedAt ? "Resend invitation" : "Send invitation"}
+                        confirm={`Email ${editing.name.split(" ")[0]} the member portal invitation at ${editing.email}?`}
+                        send={() => sendPortalInvite(editing.id)}
+                        onSent={() => router.refresh()}
+                      />
+                    )}
                   </dd>
                   {/* The Terms of Membership (lib/terms.ts): the portal stays closed until the current version is agreed. */}
                   <dt className="text-muted-foreground">Terms</dt>
@@ -786,7 +795,18 @@ export function MembersManager({
                         Not agreed yet
                         <span className="block text-[13px] text-muted-foreground">
                           {editing.terms ? `Agreed to an earlier version on ${tableDate(editing.terms.acceptedAt)}. ` : ""}Asked the next time they open the portal.
+                          {editing.termsRemindedAt ? ` Reminded ${tableDate(editing.termsRemindedAt)}.` : ""}
                         </span>
+                        {/* Only for someone who has used the portal: a first visit asks anyway, and the invitation covers that. */}
+                        {editing.login.state === "active" && isCurrent(editing) && (
+                          <PortalEmail
+                            key={`terms-${editing.id}`}
+                            label="Send a reminder"
+                            confirm={`Email ${editing.name.split(" ")[0]} that the Terms of Membership need their agreement?`}
+                            send={() => sendTermsReminder(editing.id)}
+                            onSent={() => router.refresh()}
+                          />
+                        )}
                       </>
                     )}
                   </dd>
@@ -1509,5 +1529,63 @@ function BillingSection({
         </p>
       )}
     </RecordSection>
+  );
+}
+
+/*
+  A PORTAL EMAIL FROM THE SLIDE-OUT (lib/admin/member-email-actions.ts): a
+  quiet link, one confirming line, then what happened — the Mailbox
+  control's pattern. Every admin.
+*/
+function PortalEmail({ label, confirm, send, onSent }: { label: string; confirm: string; send: () => Promise<{ ok: boolean; message: string }>; onSent: () => void }) {
+  const [asking, setAsking] = React.useState(false);
+  const [msg, setMsg] = React.useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, startTransition] = React.useTransition();
+  return (
+    <span className="mt-1.5 flex flex-col gap-2">
+      {!asking && !msg?.ok && (
+        <button
+          type="button"
+          onClick={() => {
+            setMsg(null);
+            setAsking(true);
+          }}
+          className="self-start text-sm text-graphite underline decoration-clay decoration-1 underline-offset-2"
+        >
+          {label}…
+        </button>
+      )}
+      {asking && (
+        <span className="flex flex-col gap-2 border border-border bg-bone p-3">
+          <span className="text-[13px] text-muted-foreground">{confirm}</span>
+          <span className="flex items-center gap-3">
+            <Button
+              type="button"
+              variant="ink"
+              size="sm"
+              disabled={pending}
+              onClick={() =>
+                startTransition(async () => {
+                  const res = await send();
+                  setMsg({ ok: res.ok, text: res.message });
+                  setAsking(false);
+                  if (res.ok) onSent();
+                })
+              }
+            >
+              {pending ? "Sending…" : "Send"}
+            </Button>
+            <button type="button" onClick={() => setAsking(false)} className="text-sm text-muted-foreground underline underline-offset-2">
+              Cancel
+            </button>
+          </span>
+        </span>
+      )}
+      {msg && (
+        <span role={msg.ok ? "status" : "alert"} className={cn("text-[13px]", msg.ok ? "text-graphite" : "text-geekdom-red")}>
+          {msg.text}
+        </span>
+      )}
+    </span>
   );
 }

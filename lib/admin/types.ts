@@ -91,6 +91,7 @@ export interface Member {
   /** The Terms of Membership they agreed to (lib/terms.ts), or null. */
   terms: { version: string; acceptedAt: string } | null;
   portalInvitedAt: string | null;
+  termsRemindedAt: string | null;
   /** A complimentary period from a perk tag (lib/perks.ts), running or ended. */
   comp: CompPeriod | null;
   /** Why and how it ended or is ending (lib/membership-exit.ts). */

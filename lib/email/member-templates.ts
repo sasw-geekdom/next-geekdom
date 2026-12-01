@@ -189,6 +189,33 @@ export function portalInviteEmail(v: { name: string }): Email {
   );
 }
 
+/**
+ * THE TERMS, ASKED AGAIN — sent from a member's slide-out when they've used
+ * the portal but haven't agreed to the CURRENT Terms of Membership (Geekdom
+ * sends new terms; TERMS_VERSION changes; everyone is asked again). They
+ * agree in the portal, which records it — this only tells them, and links.
+ */
+export function termsReminderEmail(v: { name: string; updated: boolean }): Email {
+  const signIn = url("/sign-in");
+  const terms = url("/terms");
+  return email(
+    v.updated ? "Geekdom's Terms of Membership have changed" : "Geekdom's Terms of Membership",
+    "Read them, then agree the next time you open the member portal.",
+    eyebrow("Geekdom Club · Membership") +
+      h1(v.updated ? `${first(v.name)}, our Terms of Membership have changed.` : `${first(v.name)}, one step before the member portal.`) +
+      p(
+        v.updated
+          ? "We've updated the Terms of Membership. The next time you open the member portal, we'll ask you to agree to the new version before you continue."
+          : "The next time you open the member portal, we'll ask you to agree to the Terms of Membership before you continue.",
+      ) +
+      p(`You can read them now: <a href="${terms}" style="color:#1B1B1B;text-decoration:underline;text-decoration-color:#C8623D;">Terms of Membership</a>.`) +
+      button(signIn, "Sign in to the member portal") +
+      rule() +
+      muted("Questions about the terms? Reply to this email and the Club team will answer."),
+    `${first(v.name)}, ${v.updated ? "Geekdom's Terms of Membership have changed" : "one step before the member portal"}.\n\nThe next time you open the member portal, we'll ask you to agree to ${v.updated ? "the new version" : "them"} before you continue.\n\nRead them: ${terms}\nSign in: ${signIn}`,
+  );
+}
+
 /** Added to someone's Team or Enterprise membership. */
 export function teamInviteEmail(v: { name: string; ownerName: string; company: string }): Email {
   const signIn = url("/sign-in");

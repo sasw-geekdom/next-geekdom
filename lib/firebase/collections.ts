@@ -388,6 +388,8 @@ export interface MemberDoc {
   terms?: { version: string; acceptedAt: Timestamp };
   /** When the launch invitation (lib/invitations.ts) went to them. */
   portalInvitedAt?: Timestamp;
+  /** The last terms reminder staff sent from the slide-out. */
+  termsRemindedAt?: Timestamp;
   /** Staff-only grouping ("founding member", "former coworking"). Never shown to members. */
   tags?: string[];
   /** Staff-only notes. Never shown to members. */

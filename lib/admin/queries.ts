@@ -116,6 +116,7 @@ function toMember(id: string, doc: MemberDoc): Member {
       welcomedAt: iso(doc.onboarding?.welcomedAt),
     },
     portalInvitedAt: iso(doc.portalInvitedAt),
+    termsRemindedAt: iso(doc.termsRemindedAt),
     terms: doc.terms ? { version: doc.terms.version, acceptedAt: iso(doc.terms.acceptedAt) ?? "" } : null,
     comp: doc.comp ?? null,
     cancellation: doc.cancellation ?? null,

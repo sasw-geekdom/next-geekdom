@@ -1267,6 +1267,14 @@ members use personal Gmail, and the hint hid their accounts.
   `portalInvitedAt`. The email (`portalInviteEmail`) tells them they're
   listed in the directory and where to change it — the directory is
   opt-out, so that line must stay.
+  **One member at a time, from the slide-out's Portal section** (Jesse,
+  December 2026; [member-email-actions.ts](lib/admin/member-email-actions.ts)):
+  "Send invitation" (then "Resend") sends the same email and stamps
+  `portalInvitedAt`, so waves skip them — EVERY admin, and it works BEFORE
+  launch (the waves stay locked). "Send a reminder" under Terms sends
+  `termsReminderEmail` ("our terms have changed") only to someone who has
+  signed in and hasn't agreed to the current version — a first visit asks
+  anyway. Both confirm first, stamp the record, and log.
 - **Geekdom's Airtable is imported by script**, not by hand:
   `pnpm import:airtable "<MASTER - ALL.csv>"` is a DRY RUN (counts
   only, names the database); add `--commit` to write

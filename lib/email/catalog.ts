@@ -20,6 +20,7 @@ import {
   membershipPausedEmail,
   paymentFailedEmail,
   portalInviteEmail,
+  termsReminderEmail,
   receiptEmail,
   invoiceEmail,
   signInLinkEmail,
@@ -104,7 +105,8 @@ export const CATALOG: CatalogEntry[] = [
 
   // ── Signing in and access ──
   { key: "sign-in-link", group: "Signing in and access", title: "Your sign-in link", to: "A member or staff", when: "Someone asks for a sign-in link. There are no passwords.", build: () => signInLinkEmail({ link: url("/sign-in") }) },
-  { key: "portal-invite", group: "Signing in and access", title: "Your member portal is open", to: "Members", when: "Staff send the launch invitations, in waves. Locked until launch.", build: () => portalInviteEmail({ name: NAME }) },
+  { key: "portal-invite", group: "Signing in and access", title: "Your member portal is open", to: "Members", when: "Staff send it from a member's slide-out (one at a time), or in waves at launch.", build: () => portalInviteEmail({ name: NAME }) },
+  { key: "terms-reminder", group: "Signing in and access", title: "Our Terms of Membership have changed", to: "Members", when: "Staff send it from a member's slide-out, to someone who has used the portal but hasn't agreed to the current terms.", build: () => termsReminderEmail({ name: NAME, updated: true }) },
   { key: "admin-access", group: "Signing in and access", title: "You have access to the Geekdom admin", to: "A new admin", when: "Management gives someone admin access.", build: () => adminAccessEmail({ name: NAME, by: "Brooke Rodriguez", role: "Staff" }) },
 
   // ── Membership ──
