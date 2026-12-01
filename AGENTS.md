@@ -1062,9 +1062,13 @@ members use personal Gmail, and the hint hid their accounts.
   [member-actions.ts](lib/admin/member-actions.ts)) — borrowed from
   next-angels' CRM: search + status/sign-in/tag filters, a slide-out
   per member that reads as a RECORD first (Linear's side panel: email and
-  status under the name, an at-a-glance strip — plan, joined, portal,
-  getting started — then Member / Membership / Portal and billing / Staff
-  only / Team, label left and control right, nothing folded; the cursor
+  status under the name, then BILLING (a box: Club, each Coworks plan
+  with its price and next charge, card, mailbox; then payments, one line
+  each) / PORTAL (sign-in, getting started once opened, invitation, terms)
+  / Membership / Member / Staff only / Team — what staff open a member for
+  first, the editable record after (Jesse, December 2026: the old "at a
+  glance" strip only repeated those sections, and went). ADDING keeps
+  Member first. Label left and control right, nothing folded; the cursor
   only jumps into Name when ADDING; Save stays disabled until something
   changes, and Cancel reads Close), staff-only tags and notes, and each person's login
   state (no login / never signed in / last signed in) from ONE paged

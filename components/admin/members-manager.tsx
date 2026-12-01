@@ -539,30 +539,152 @@ export function MembersManager({
         {draft && (
           <form id="member-form" onSubmit={onSave} noValidate className="flex flex-col gap-8">
             {/*
-              AT A GLANCE — the facts staff open a member to check, before any
-              control. A record first, a form second (Linear's side panel).
+              WHAT STAFF OPEN A MEMBER FOR COMES FIRST (Jesse, December 2026):
+              are they paying, and have they signed in — Billing, then Portal.
+              The editable record follows. An "at a glance" strip of Plan /
+              Joined / Portal / Getting started sat above it all and only
+              repeated these sections, so it went.
+            */}
+            {/*
+              BILLING FIRST (Jesse, December 2026: the old "Portal and billing"
+              list was "really confusing to follow"). One box answers what they
+              pay, where, and when the next charge is — each line names its
+              source, Club or Coworks — then the actions, then the payments, one
+              line each. The portal's own facts sit in their own section below.
             */}
             {editing && (
-              <dl className="grid grid-cols-2 gap-px border border-border bg-border sm:grid-cols-4">
-                {(
-                  [
-                    ["Plan", `${planOf(editing.plan).name}${editing.teamId ? ` · ${editing.company || "team"}` : ""}`],
-                    ["Joined", tableDate(editing.joinedAt)],
-                    ["Portal", editing.login.state === "active" ? `Signed in ${tableDate(editing.login.lastSignIn)}` : editing.login.state === "invited" ? "Never signed in" : "No login"],
-                    [
-                      "Getting started",
-                      !editing.onboarding.firstSeenAt ? "Not opened" : editing.onboarding.done.length >= 4 ? "Done" : `${editing.onboarding.done.length} of 4 steps`,
-                    ],
-                  ] as [string, string][]
-                ).map(([k, v]) => (
-                  <div key={k} className="bg-bone-light px-3 py-2.5">
-                    <dt className="text-[13px] text-muted-foreground">{k}</dt>
-                    <dd className="mt-0.5 truncate text-sm text-graphite">{v}</dd>
-                  </div>
-                ))}
-              </dl>
+              <BillingSection
+                key={editing.id}
+                memberId={editing.id}
+                canAct={canManageMoney}
+                historyVersion={billingVersion}
+                onChanged={() => router.refresh()}
+                onSnapshot={onBillingSnapshot}
+                rows={
+                  <>
+                  {editing.comp && (
+                    <>
+                      <dt className="text-muted-foreground">Complimentary</dt>
+                      <dd className="text-graphite">
+                        {compRunning(editing.comp) ? compLine(editing.comp).replace(/^Complimentary /, "") : `Ended ${compDate(editing.comp.until ?? editing.comp.since)} · ${editing.comp.label}`}
+                        {compRunning(editing.comp) && editing.comp.paused && <span className="block text-muted-foreground">Stripe billing paused until then</span>}
+                      </dd>
+                    </>
+                  )}
+                  {editing.cancellation && (
+                    <>
+                      {/* Why they left (or are leaving) — the exit survey, or staff's reason. */}
+                      <dt className="text-muted-foreground">{isCurrent(editing) ? "Leaving" : "Left"}</dt>
+                      <dd className="text-graphite">
+                        {exitReasonLabel(editing.cancellation.reason) ?? "No reason given"}
+                        <span className="block text-muted-foreground">
+                          {editing.cancellation.by === "member" ? "Cancelled it themselves" : `By ${editing.cancellation.by}`}
+                          {" · "}
+                          {compDate(editing.cancellation.at)}
+                          {editing.cancellation.how === "end_of_period" ? " · at the end of the paid period" : editing.cancellation.how === "now" ? " · effective that day" : ""}
+                        </span>
+                        {editing.cancellation.note && <span className="mt-1 block whitespace-pre-line">&ldquo;{editing.cancellation.note}&rdquo;</span>}
+                      </dd>
+                    </>
+                  )}
+                  </>
+                }
+                mailbox={
+                  <MailboxControl
+                    key={`mb-${editing.id}`}
+                    memberId={editing.id}
+                    mailbox={editing.mailbox}
+                    teammateOf={editing.teamOwnerId ? (members.find((x) => x.id === editing.teamOwnerId)?.name ?? "the team's owner") : null}
+                    canAct={canManageMoney && !billingViewOnly && !billingElsewhere}
+                    onChanged={() => {
+                      setBillingVersion((v) => v + 1);
+                      router.refresh();
+                    }}
+                  />
+                }
+                invoice={
+                  canManageMoney && !billingViewOnly && !billingElsewhere ? (
+                    <InvoiceComposer
+                      key={`inv-${editing.id}`}
+                      memberId={editing.id}
+                      payerName={editing.teamOwnerId ? (members.find((x) => x.id === editing.teamOwnerId)?.name ?? "the team's owner") : null}
+                      onChanged={() => {
+                        setBillingVersion((v) => v + 1);
+                        router.refresh();
+                      }}
+                    />
+                  ) : null
+                }
+              />
             )}
 
+            {editing && (
+              <RecordSection title="Portal">
+                <dl className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm">
+                  <dt className="text-muted-foreground">Sign-in</dt>
+                  <dd className="text-graphite">
+                    {editing.login.state === "none"
+                      ? "No sign-in account yet"
+                      : editing.login.state === "invited"
+                        ? "Account ready — they haven't signed in"
+                        : `Last signed in ${longDate(editing.login.lastSignIn)}`}
+                    {editing.login.state === "none" && (
+                      <Button type="button" variant="outline" size="sm" className="mt-2 flex" onClick={onCreateLogin} disabled={pending}>
+                        Create login
+                      </Button>
+                    )}
+                  </dd>
+                  {/* Getting started (the dashboard checklist) — only once they've opened the portal; before that it says nothing. */}
+                  {editing.onboarding.firstSeenAt && (
+                    <>
+                      <dt className="text-muted-foreground">Getting started</dt>
+                      <dd className="text-graphite">{editing.onboarding.done.length >= 4 ? "Done" : `${editing.onboarding.done.length} of 4 steps`}</dd>
+                    </>
+                  )}
+                  <dt className="text-muted-foreground">Invitation</dt>
+                  <dd className="text-graphite">
+                    {editing.portalInvitedAt ? `Sent ${longDate(editing.portalInvitedAt)}` : "Not sent"}
+                    {editing.login.state !== "active" && isCurrent(editing) && (
+                      <PortalEmail
+                        key={`inv-${editing.id}`}
+                        label={editing.portalInvitedAt ? "Resend invitation" : "Send invitation"}
+                        confirm={`Email ${editing.name.split(" ")[0]} the member portal invitation at ${editing.email}?`}
+                        send={() => sendPortalInvite(editing.id)}
+                        onSent={() => router.refresh()}
+                      />
+                    )}
+                  </dd>
+                  {/* The Terms of Membership (lib/terms.ts): the portal stays closed until the current version is agreed. */}
+                  <dt className="text-muted-foreground">Terms</dt>
+                  <dd className="text-graphite">
+                    {editing.terms && termsCurrent(editing.terms) ? (
+                      `Agreed ${tableDate(editing.terms.acceptedAt)}`
+                    ) : (
+                      <>
+                        Not agreed yet
+                        <span className="block text-[13px] text-muted-foreground">
+                          {editing.terms ? `Agreed to an earlier version on ${tableDate(editing.terms.acceptedAt)}. ` : ""}Asked the next time they open the portal.
+                          {editing.termsRemindedAt ? ` Reminded ${tableDate(editing.termsRemindedAt)}.` : ""}
+                        </span>
+                        {/* Only for someone who has used the portal: a first visit asks anyway, and the invitation covers that. */}
+                        {editing.login.state === "active" && isCurrent(editing) && (
+                          <PortalEmail
+                            key={`terms-${editing.id}`}
+                            label="Send a reminder"
+                            confirm={`Email ${editing.name.split(" ")[0]} that the Terms of Membership need their agreement?`}
+                            send={() => sendTermsReminder(editing.id)}
+                            onSent={() => router.refresh()}
+                          />
+                        )}
+                      </>
+                    )}
+                  </dd>
+                </dl>
+              </RecordSection>
+            )}
+
+            {/* Adding someone: who they are comes first. */}
+            {!editing && (
             <RecordSection title="Member">
               <Row label="Name" htmlFor="m-name" error={errors.name} required>
                 <Input
@@ -585,6 +707,7 @@ export function MembersManager({
                 />
               </Row>
             </RecordSection>
+            )}
 
             <RecordSection title="Membership">
               {/*
@@ -683,135 +806,29 @@ export function MembersManager({
               </Row>
             </RecordSection>
 
-            {/*
-              BILLING FIRST (Jesse, December 2026: the old "Portal and billing"
-              list was "really confusing to follow"). One box answers what they
-              pay, where, and when the next charge is — each line names its
-              source, Club or Coworks — then the actions, then the payments, one
-              line each. The portal's own facts sit in their own section below.
-            */}
             {editing && (
-              <BillingSection
-                key={editing.id}
-                memberId={editing.id}
-                canAct={canManageMoney}
-                historyVersion={billingVersion}
-                onChanged={() => router.refresh()}
-                onSnapshot={onBillingSnapshot}
-                rows={
-                  <>
-                  {editing.comp && (
-                    <>
-                      <dt className="text-muted-foreground">Complimentary</dt>
-                      <dd className="text-graphite">
-                        {compRunning(editing.comp) ? compLine(editing.comp).replace(/^Complimentary /, "") : `Ended ${compDate(editing.comp.until ?? editing.comp.since)} · ${editing.comp.label}`}
-                        {compRunning(editing.comp) && editing.comp.paused && <span className="block text-muted-foreground">Stripe billing paused until then</span>}
-                      </dd>
-                    </>
-                  )}
-                  {editing.cancellation && (
-                    <>
-                      {/* Why they left (or are leaving) — the exit survey, or staff's reason. */}
-                      <dt className="text-muted-foreground">{isCurrent(editing) ? "Leaving" : "Left"}</dt>
-                      <dd className="text-graphite">
-                        {exitReasonLabel(editing.cancellation.reason) ?? "No reason given"}
-                        <span className="block text-muted-foreground">
-                          {editing.cancellation.by === "member" ? "Cancelled it themselves" : `By ${editing.cancellation.by}`}
-                          {" · "}
-                          {compDate(editing.cancellation.at)}
-                          {editing.cancellation.how === "end_of_period" ? " · at the end of the paid period" : editing.cancellation.how === "now" ? " · effective that day" : ""}
-                        </span>
-                        {editing.cancellation.note && <span className="mt-1 block whitespace-pre-line">&ldquo;{editing.cancellation.note}&rdquo;</span>}
-                      </dd>
-                    </>
-                  )}
-                  </>
-                }
-                mailbox={
-                  <MailboxControl
-                    key={`mb-${editing.id}`}
-                    memberId={editing.id}
-                    mailbox={editing.mailbox}
-                    teammateOf={editing.teamOwnerId ? (members.find((x) => x.id === editing.teamOwnerId)?.name ?? "the team's owner") : null}
-                    canAct={canManageMoney && !billingViewOnly && !billingElsewhere}
-                    onChanged={() => {
-                      setBillingVersion((v) => v + 1);
-                      router.refresh();
-                    }}
-                  />
-                }
-                invoice={
-                  canManageMoney && !billingViewOnly && !billingElsewhere ? (
-                    <InvoiceComposer
-                      key={`inv-${editing.id}`}
-                      memberId={editing.id}
-                      payerName={editing.teamOwnerId ? (members.find((x) => x.id === editing.teamOwnerId)?.name ?? "the team's owner") : null}
-                      onChanged={() => {
-                        setBillingVersion((v) => v + 1);
-                        router.refresh();
-                      }}
-                    />
-                  ) : null
-                }
-              />
-            )}
-
-            {editing && (
-              <RecordSection title="Portal">
-                <dl className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm">
-                  <dt className="text-muted-foreground">Sign-in</dt>
-                  <dd className="text-graphite">
-                    {editing.login.state === "none"
-                      ? "No sign-in account yet"
-                      : editing.login.state === "invited"
-                        ? "Account ready — they haven't signed in"
-                        : `Last signed in ${longDate(editing.login.lastSignIn)}`}
-                    {editing.login.state === "none" && (
-                      <Button type="button" variant="outline" size="sm" className="mt-2 flex" onClick={onCreateLogin} disabled={pending}>
-                        Create login
-                      </Button>
-                    )}
-                  </dd>
-                  <dt className="text-muted-foreground">Invitation</dt>
-                  <dd className="text-graphite">
-                    {editing.portalInvitedAt ? `Sent ${longDate(editing.portalInvitedAt)}` : "Not sent"}
-                    {editing.login.state !== "active" && isCurrent(editing) && (
-                      <PortalEmail
-                        key={`inv-${editing.id}`}
-                        label={editing.portalInvitedAt ? "Resend invitation" : "Send invitation"}
-                        confirm={`Email ${editing.name.split(" ")[0]} the member portal invitation at ${editing.email}?`}
-                        send={() => sendPortalInvite(editing.id)}
-                        onSent={() => router.refresh()}
-                      />
-                    )}
-                  </dd>
-                  {/* The Terms of Membership (lib/terms.ts): the portal stays closed until the current version is agreed. */}
-                  <dt className="text-muted-foreground">Terms</dt>
-                  <dd className="text-graphite">
-                    {editing.terms && termsCurrent(editing.terms) ? (
-                      `Agreed ${tableDate(editing.terms.acceptedAt)}`
-                    ) : (
-                      <>
-                        Not agreed yet
-                        <span className="block text-[13px] text-muted-foreground">
-                          {editing.terms ? `Agreed to an earlier version on ${tableDate(editing.terms.acceptedAt)}. ` : ""}Asked the next time they open the portal.
-                          {editing.termsRemindedAt ? ` Reminded ${tableDate(editing.termsRemindedAt)}.` : ""}
-                        </span>
-                        {/* Only for someone who has used the portal: a first visit asks anyway, and the invitation covers that. */}
-                        {editing.login.state === "active" && isCurrent(editing) && (
-                          <PortalEmail
-                            key={`terms-${editing.id}`}
-                            label="Send a reminder"
-                            confirm={`Email ${editing.name.split(" ")[0]} that the Terms of Membership need their agreement?`}
-                            send={() => sendTermsReminder(editing.id)}
-                            onSent={() => router.refresh()}
-                          />
-                        )}
-                      </>
-                    )}
-                  </dd>
-                </dl>
-              </RecordSection>
+            <RecordSection title="Member">
+              <Row label="Name" htmlFor="m-name" error={errors.name} required>
+                <Input
+                  id="m-name"
+                  value={draft.name}
+                  onChange={(e) => set("name")(e.target.value)}
+                  aria-invalid={Boolean(errors.name)}
+                  {...(draft.id ? {} : { "data-autofocus": true })}
+                />
+              </Row>
+              <Row label="Email" htmlFor="m-email" error={errors.email} required hint="They sign in with it. One membership per email.">
+                <Input
+                  id="m-email"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="off"
+                  value={draft.email}
+                  onChange={(e) => set("email")(e.target.value)}
+                  aria-invalid={Boolean(errors.email)}
+                />
+              </Row>
+            </RecordSection>
             )}
 
             <RecordSection title="Staff only" note="Never shown to the member.">
