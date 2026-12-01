@@ -130,8 +130,15 @@ export async function saveMember(input: MemberInput): Promise<ActionResult> {
     const errors: Record<string, string> = {};
     if (before && before.status !== data.status) errors.status = MANAGEMENT_ONLY_MESSAGE;
     if (before && !before.teamOwnerId && (before.plan ?? "solo") !== data.plan) errors.plan = MANAGEMENT_ONLY_MESSAGE;
+    if (before && teamId !== undefined && teamId !== (before.teamId ?? "") && !(before.teamId && !before.teamOwnerId)) errors.teamId = MANAGEMENT_ONLY_MESSAGE;
     if (perkChanged) errors.tags = `Complimentary tags pause billing. ${MANAGEMENT_ONLY_MESSAGE}`;
     if (Object.keys(errors).length) return { ok: false, error: MANAGEMENT_ONLY_MESSAGE, fieldErrors: errors };
+  }
+
+  // A TEAMMATE MOVED TO ANOTHER PLAN without a team picked would come off their
+  // team — and lose their membership — by accident. Leaving is Solo, said plainly.
+  if (before?.teamOwnerId && teamId === "" && data.plan !== "solo") {
+    return { ok: false, fieldErrors: { teamId: "Pick which team they're on — or set the plan to Solo to take them off their team." } };
   }
 
   // AN OWNER'S PLAN IS THEIR TEAM'S: it changes on the team (Members → Teams),
@@ -215,7 +222,10 @@ export async function saveMember(input: MemberInput): Promise<ActionResult> {
 
   // MANAGEMENT MOVED A MEMBER TO TEAM OR ENTERPRISE: they pay for an account
   // now, so it gets its team record, named after their company.
-  if (!before?.teamOwnerId && hasTeam(data.plan) && status === "active") await ensureTeamFor(ref.id, user.name || user.email);
+  // Only when they're NOT joining someone else's team in the same save — picking
+  // a team and a Team plan together used to make them an owner first, and then
+  // joinTeam refused them ("pays for their own team").
+  if (!before?.teamOwnerId && hasTeam(data.plan) && status === "active" && !teamId) await ensureTeamFor(ref.id, user.name || user.email);
 
   // THE TEAM DROPDOWN: on a team, moved to another, or taken off one.
   let teamNote: string | null = null;

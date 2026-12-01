@@ -1027,6 +1027,15 @@ members use personal Gmail, and the hint hid their accounts.
     not a sidebar row — the sidebar fits 900px): the accounts, who pays,
     seats used, monthly; "Create a team" around a current member who pays
     (Management). The slide-out's people are the owner's TeamCard.
+  - **PLAN FIRST, THEN THE TEAM** (Jesse, December 2026 — a Solo member was
+    offered a Team dropdown): the Team row appears only on a Team or
+    Enterprise plan, listing that plan's teams or "Their own … account —
+    they pay". On their own account the text field reads **Team name** /
+    **Account name** (Solo: Company) — it names the new team record, then
+    the record is the source. A teammate leaves by going back to Solo; a
+    plan change with no team picked is refused, not read as leaving.
+    Joining a team is Management's, like the plan. Picking a team and a
+    Team plan in one save joins it — it no longer makes them an owner first.
   - **The member slide-out's Team is a DROPDOWN** of team records, never a
     typed company: picking one makes them a teammate (`joinTeam` — plan,
     company and status follow; refused if they pay for their own Club

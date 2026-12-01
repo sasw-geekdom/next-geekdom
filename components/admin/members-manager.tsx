@@ -737,55 +737,100 @@ export function MembersManager({
 
             <RecordSection title="Membership">
               {/*
-                THE TEAM — a dropdown of real team records (lib/teams.ts), never a
-                typed company (Geekdom: "teams is a string"). Someone who PAYS for
-                a team sees it read-only: it changes on Members → Teams.
+                PLAN FIRST, THEN WHICH TEAM (Jesse, December 2026: a Solo member
+                was offered a Team dropdown). The team only means something on
+                a Team or Enterprise plan, so it appears only then, listing that
+                plan's teams (lib/teams.ts) — or "their own", where they pay
+                for the account and it's named after their company. Someone who
+                PAYS for a team sees both read-only: they change on Members →
+                Teams. A teammate leaves by going back to Solo.
               */}
               {editing && editing.teamId && !editing.teamOwnerId ? (
-                <Row label="Team" htmlFor="m-team-link">
-                  <Link id="m-team-link" href="/portal/admin/members/teams" className={cn(LINK_ARROW, "mt-2.5 text-sm")}>
-                    Pays for {teams.find((t) => t.id === editing.teamId)?.name ?? "a team"}
-                    <ArrowRight aria-hidden="true" className={ARROW.internal} />
-                  </Link>
-                </Row>
-              ) : editing ? (
-                <Row
-                  label="Team"
-                  htmlFor="m-team"
-                  error={errors.teamId}
-                  hint={
-                    draft.teamId !== (editing.teamId ?? "")
-                      ? draft.teamId
-                        ? "On save they join the team: its plan and access become theirs, and we email them."
-                        : "On save they come off the team, and their membership ends — they can rejoin on their own plan."
-                      : editing.teamOwnerId
-                        ? "Their plan and access follow the team's."
-                        : teams.length === 0
-                          ? "No teams yet — create one in Members → Teams."
-                          : undefined
-                  }
-                >
-                  <Combobox
-                    id="m-team"
-                    name="team"
-                    label="Team"
-                    options={[
-                      { value: "", label: "No team" },
-                      ...teams.map((t) => ({ value: t.id, label: `${t.name} · ${planOf(t.plan).name} · ${t.seats === null ? `${t.used} people` : `${t.used} of ${t.seats} seats`}` })),
-                    ]}
-                    value={draft.teamId}
-                    onChange={set("teamId")}
-                  />
-                </Row>
-              ) : null}
-              {editing?.teamOwnerId ? null : (
                 <>
-                  <Row label="Plan" htmlFor="m-plan" error={errors.plan} hint={editing?.teamId ? "They pay for a team — its plan changes on Members → Teams." : undefined}>
-                    <Combobox id="m-plan" name="plan" options={PLAN_OPTIONS} value={draft.plan} onChange={(v) => set("plan")(v as PlanId)} searchable={false} disabled={(Boolean(editing) && !canManageMoney) || Boolean(editing?.teamId)} />
+                  <Row label="Plan" htmlFor="m-team-link">
+                    <span className="mt-2.5 block text-sm text-graphite">{planOf(editing.plan).name}</span>
                   </Row>
-                  {!editing?.teamId && (draft.plan !== "solo" || draft.company) && (
-                    <Row label="Company" htmlFor="m-company" error={errors.company}>
-                      <Input id="m-company" value={draft.company} onChange={(e) => set("company")(e.target.value)} autoComplete="off" />
+                  <Row label="Team" htmlFor="m-team-link" hint="They pay for this team. Its plan, seats and name change on Members → Teams.">
+                    <Link id="m-team-link" href="/portal/admin/members/teams" className={cn(LINK_ARROW, "mt-2.5 text-sm")}>
+                      {teams.find((t) => t.id === editing.teamId)?.name ?? "Their team"}
+                      <ArrowRight aria-hidden="true" className={ARROW.internal} />
+                    </Link>
+                  </Row>
+                </>
+              ) : (
+                <>
+                  <Row
+                    label="Plan"
+                    htmlFor="m-plan"
+                    error={errors.plan}
+                    hint={
+                      editing?.teamOwnerId && draft.plan === "solo"
+                        ? "On save they come off the team, and their membership ends — they can rejoin on their own plan."
+                        : editing && !canManageMoney
+                          ? "Geekdom management changes plans."
+                          : undefined
+                    }
+                  >
+                    <Combobox
+                      id="m-plan"
+                      name="plan"
+                      options={PLAN_OPTIONS}
+                      value={draft.plan}
+                      onChange={(v) => {
+                        const plan = v as PlanId;
+                        set("plan")(plan);
+                        // A team belongs to one plan: leaving it for Solo, or for a plan the chosen team isn't on, clears the team.
+                        if (plan === "solo" || (draft.teamId && teams.find((t) => t.id === draft.teamId)?.plan !== plan)) set("teamId")("");
+                      }}
+                      searchable={false}
+                      disabled={Boolean(editing) && !canManageMoney}
+                    />
+                  </Row>
+                  {editing && draft.plan !== "solo" && (
+                    <Row
+                      label="Team"
+                      htmlFor="m-team"
+                      error={errors.teamId}
+                      hint={
+                        draft.teamId && draft.teamId !== (editing.teamId ?? "")
+                          ? "On save they join the team: its plan and access become theirs, and we email them."
+                          : !draft.teamId && !editing.teamOwnerId && draft.plan !== editing.plan
+                            ? `On save they pay for their own ${planOf(draft.plan).name} account, named after their company.`
+                            : undefined
+                      }
+                    >
+                      <Combobox
+                        id="m-team"
+                        name="team"
+                        label="Team"
+                        options={[
+                          // A teammate can't become an owner from here; they leave by going back to Solo.
+                          ...(editing.teamOwnerId ? [] : [{ value: "", label: `Their own ${planOf(draft.plan).name} account — they pay` }]),
+                          ...teams
+                            .filter((t) => t.plan === draft.plan && t.ownerId !== editing.id)
+                            .map((t) => ({ value: t.id, label: `${t.name} · ${t.seats === null ? `${t.used} people` : `${t.used} of ${t.seats} seats`}` })),
+                        ]}
+                        value={draft.teamId}
+                        onChange={set("teamId")}
+                        disabled={!canManageMoney}
+                      />
+                    </Row>
+                  )}
+                  {!editing?.teamOwnerId && !draft.teamId && (draft.plan !== "solo" || draft.company) && (
+                    {/* On Team or Enterprise this NAMES the new team record (lib/teams.ts ensureTeamFor) — said so in the label; Solo keeps "Company". */}
+                    <Row
+                      label={draft.plan === "team" ? "Team name" : draft.plan === "enterprise" ? "Account name" : "Company"}
+                      htmlFor="m-company"
+                      error={errors.company}
+                      hint={draft.plan !== "solo" ? "Names their team. Everyone on it carries this name; rename it later on Members → Teams." : undefined}
+                    >
+                      <Input
+                        id="m-company"
+                        value={draft.company}
+                        onChange={(e) => set("company")(e.target.value)}
+                        autoComplete="off"
+                        placeholder={draft.plan !== "solo" && draft.name ? `${draft.name.trim()}'s team` : undefined}
+                      />
                     </Row>
                   )}
                 </>
