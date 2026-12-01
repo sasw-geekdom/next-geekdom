@@ -161,6 +161,69 @@ export async function linkStripe(memberId: string, query: string): Promise<{ ok:
   }
 }
 
+/*
+  A LIKELY MATCH IN STRIPE, for a member who isn't linked (Jesse, December
+  2026: "why are they having to do this when we have access to all the
+  stripe data"). The app looks for them itself — their email in any
+  capitalization (Stripe's list filter is exact), then the first and last
+  name Coworks saves on every customer — and offers ONE candidate for
+  Management to confirm. Never links on its own: names collide. Nothing
+  found isn't a task: the welcome flow has them add a card on first sign-in.
+  Read only. Customers already linked to another member are skipped.
+*/
+export interface StripeSuggestion {
+  customerId: string;
+  /** "Community Membership · $100/month" — or what's left if nothing is active. */
+  plan: string;
+  card: string | null;
+  how: "email" | "name";
+}
+
+export async function stripeSuggestion(memberId: string): Promise<StripeSuggestion | null> {
+  await requireAdmin();
+  if (!env(process.env.STRIPE_SECRET_KEY)) return null;
+  const { m } = await member(memberId);
+  if (m.stripeCustomerId) return null;
+  const stripe = getStripe();
+  const quote = (v: string) => v.replace(/["\\]/g, "");
+  const found = new Map<string, { c: import("stripe").Stripe.Customer; how: StripeSuggestion["how"] }>();
+  const add = (list: import("stripe").Stripe.Customer[], how: StripeSuggestion["how"]) => list.forEach((c) => !found.has(c.id) && found.set(c.id, { c, how }));
+  // 1. Their email, any capitalization.
+  add((await stripe.customers.search({ query: `email:"${quote(m.email)}"`, limit: 10 }).catch(() => ({ data: [] }))).data, "email");
+  // 2. The name Coworks saved (metadata first_name / last_name), any capitalization.
+  const parts = m.name.trim().split(/\s+/);
+  const first = (parts[0] ?? "").toLowerCase();
+  const last = parts.length > 1 ? parts[parts.length - 1] : "";
+  if (last.length > 1 && first.length > 1) {
+    for (const v of new Set([last, last.toLowerCase(), last.toUpperCase(), last[0].toUpperCase() + last.slice(1).toLowerCase()])) {
+      const r = await stripe.customers.search({ query: `metadata["last_name"]:"${quote(v)}"`, limit: 20 }).catch(() => ({ data: [] }));
+      add(r.data.filter((c) => (c.metadata?.first_name ?? "").toLowerCase().startsWith(first.slice(0, 3))), "name");
+    }
+  }
+  if (!found.size) return null;
+  // Already somebody else's? Not a suggestion.
+  const linked = new Set(
+    (await getAdminDb().collection(COLLECTIONS.members).where("stripeCustomerId", "in", [...found.keys()].slice(0, 30)).get()).docs.map((d) => d.data().stripeCustomerId as string),
+  );
+  const candidates = [...found.values()].filter(({ c }) => !linked.has(c.id) && !c.deleted);
+  if (!candidates.length) return null;
+  // Best first — the welcome flow's rule: a Club plan, then any active plan, then a valid card, then the newest.
+  const scored = await Promise.all(candidates.map(async ({ c, how }) => ({ c, how, s: await summarize(c) })));
+  const score = (x: (typeof scored)[number]) => (x.s.club ? 8 : 0) + (x.s.activeOther.length ? 4 : 0) + (x.s.validCard ? 2 : 0) + (x.how === "email" ? 1 : 0);
+  const best = scored.sort((a, b) => score(b) - score(a) || b.c.created - a.c.created)[0];
+  const item = best.s.club?.items.data[0];
+  const plan = best.s.club
+    ? `Club Membership${item?.price.unit_amount != null ? ` · ${usd(item.price.unit_amount)}/${item.price.recurring?.interval ?? "month"}` : ""}`
+    : best.s.activeOther.length
+      ? best.s.activeOther.join(", ")
+      : best.s.validCard
+        ? "No active plan · card on file"
+        : "No active plan";
+  let card = cardOf(best.c.invoice_settings?.default_payment_method as never);
+  if (!card) card = cardOf((await stripe.paymentMethods.list({ customer: best.c.id, type: "card", limit: 1 }).catch(() => ({ data: [] }))).data[0]);
+  return { customerId: best.c.id, plan, card: card ? `${card.brand} •••• ${card.last4}` : null, how: best.how };
+}
+
 /** startOn: "now" or an ISO date (the day billing begins). */
 export async function startClubBilling(memberId: string, startOn: string): Promise<{ ok: boolean; message: string }> {
   const admin = await adminAllowed("members.money");

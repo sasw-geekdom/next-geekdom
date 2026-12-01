@@ -18,7 +18,7 @@ import { hasTeam, PLANS, planOf, type PlanId } from "@/lib/membership";
 import { TeamCard } from "@/components/portal/team-card";
 import type { Member } from "@/lib/admin/types";
 import { compActive, compDate, compLine, compRunning, compUntil, isPerk, perkSummary, type PerkTag } from "@/lib/perks";
-import { cancelClubBilling, keepClubBilling, linkStripe, memberBilling, startClubBilling, stripeSnapshot, type StripeSnapshot } from "@/lib/admin/stripe-actions";
+import { cancelClubBilling, keepClubBilling, linkStripe, memberBilling, startClubBilling, stripeSnapshot, stripeSuggestion, type StripeSnapshot, type StripeSuggestion } from "@/lib/admin/stripe-actions";
 import { sendPortalInvite, sendTermsReminder } from "@/lib/admin/member-email-actions";
 import type { BillingView } from "@/lib/stripe/billing";
 import { ExitSurvey, type ExitAnswer } from "@/components/portal/exit-survey";
@@ -373,13 +373,30 @@ export function MembersManager({
   const stripeManaged = Boolean(editing?.stripeSubscriptionId);
   // Save is for a change: an untouched record shows Close, not Save.
   const dirty = Boolean(draft && editing && JSON.stringify(draft) !== JSON.stringify(fromRow(editing)));
+  // The pinned search bar's height, so the table's sticky header sits just under it (0 below md, where the bar doesn't pin).
+  const barRef = React.useRef<HTMLDivElement>(null);
+  const [barHeight, setBarHeight] = React.useState(0);
+  React.useEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const md = window.matchMedia("(min-width: 768px)");
+    const measure = () => setBarHeight(md.matches ? el.offsetHeight : 0);
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    md.addEventListener("change", measure);
+    measure();
+    return () => {
+      ro.disconnect();
+      md.removeEventListener("change", measure);
+    };
+  }, []);
   const statusOptions =
     editing && !EDITABLE_STATUSES.some((s) => s.value === editing.status)
       ? [{ value: editing.status, label: STATUS_LABEL[editing.status] }, ...EDITABLE_STATUSES]
       : EDITABLE_STATUSES;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" style={{ "--sticky-head": `${barHeight}px` } as React.CSSProperties}>
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="ink" onClick={() => open(blank())} disabled={pending}>
@@ -396,6 +413,14 @@ export function MembersManager({
         )}
       </div>
 
+      {/*
+        SEARCH, FILTERS AND THE COUNT STAY PINNED (Jesse, December 2026 — one
+        long list, no pages: search and the filters work across everyone, and
+        pinned they're never a scroll away). From md up; on a phone the bar
+        would eat the screen. The column headers stick just under it
+        (--sticky-head, read by Th in admin-ui.tsx).
+      */}
+      <div ref={barRef} className="-mb-3 flex flex-col gap-3 bg-bone md:sticky md:top-0 md:z-20 md:-mt-3 md:-mb-6 md:pt-3 md:pb-3">
       <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
         <div className="relative min-w-0 flex-1">
           <Search
@@ -448,13 +473,14 @@ export function MembersManager({
         </div>
       </div>
 
-      <p className={cn(ADMIN_LABEL, "-mb-3 text-muted-foreground")}>
+      <p className={cn(ADMIN_LABEL, "text-muted-foreground")}>
         {formerView
           ? `${shownCurrent.length} of ${former.length} former members`
           : filtering
             ? `${shownCurrent.length} of ${current.length} current members`
             : `${current.length} current members`}
       </p>
+      </div>
 
       {members.length === 0 ? (
         <p className="border border-dashed border-border bg-bone-light px-6 py-12 text-sm text-muted-foreground">
@@ -1283,7 +1309,7 @@ function BillingSection({
 }) {
   const [snap, setSnap] = React.useState<StripeSnapshot | null>(null);
   const [failed, setFailed] = React.useState(false);
-  const [query, setQuery] = React.useState("");
+  const [suggestion, setSuggestion] = React.useState<StripeSuggestion | null>(null);
   const [starting, setStarting] = React.useState(false);
   const [when, setWhen] = React.useState<"now" | "date">("now");
   const today = new Date();
@@ -1300,6 +1326,12 @@ function BillingSection({
       .then((s) => {
         setSnap(s);
         onSnapshot?.(s);
+        // Not linked: look for them in Stripe (read only) — a quiet extra, never an error.
+        if (s.configured && !s.customerId && !s.elsewhere)
+          stripeSuggestion(memberId)
+            .then(setSuggestion)
+            .catch(() => setSuggestion(null));
+        else setSuggestion(null);
       })
       .catch(() => setFailed(true));
   }, [memberId, onSnapshot]);
@@ -1316,7 +1348,7 @@ function BillingSection({
     }
   }
   const runCancel = (fn: () => Promise<{ ok: boolean; message: string }>) => startTransition(async () => after(await fn(), () => setCancelling(false)));
-  const link = () => startTransition(async () => after(await linkStripe(memberId, query), () => setQuery("")));
+  const link = (customerId: string) => startTransition(async () => after(await linkStripe(memberId, customerId), () => setSuggestion(null)));
   const start = () => {
     const iso = when === "now" ? "now" : `${date.year}-${date.month}-${date.day}T18:00:00.000Z`;
     startTransition(async () => after(await startClubBilling(memberId, iso), () => setStarting(false)));
@@ -1507,35 +1539,50 @@ function BillingSection({
       ) : (
         <>
           {/*
-            NOT LINKED, said in words: what it means, when it's normal, and
-            what linking does — then the control, for Management.
+            NOT LINKED (Jesse, December 2026). No search box: the app looks in
+            Geekdom's Stripe itself (stripeSuggestion — email in any case, then
+            the name Coworks saves) and offers one likely match for Management
+            to confirm. Nothing found isn't a task — the welcome flow has them
+            add a card the first time they sign in.
           */}
           {box(
             <>
               <dt className={ROW_DT}>Stripe</dt>
               <dd className="text-graphite">
-                No billing on file
-                <span className="block text-[13px] leading-relaxed text-muted-foreground">
-                  Normal for Enterprise, complimentary and brand-new members. Members who pay through the website are linked automatically.
-                </span>
+                No billing yet
+                <span className="block text-[13px] text-muted-foreground">They add a card when they first sign in to the portal.</span>
               </dd>
               <dt className={ROW_DT}>Mailbox</dt>
               <dd className="text-graphite">{mailbox}</dd>
               {rows}
             </>,
           )}
-          {canAct ? (
-            <div className="flex flex-col gap-2">
-              <span className="text-[13px] leading-relaxed text-muted-foreground">Paying Geekdom under another email (Coworks, say)? Find them by that email or their customer ID.</span>
-              <div className="flex gap-2">
-                <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Stripe email, or cus_…" aria-label="Their Stripe email or customer ID" className="h-9" />
-                <Button type="button" variant="outline" size="sm" className="shrink-0 whitespace-nowrap" onClick={link} disabled={pending || !query.trim()}>
-                  {pending ? "Finding…" : "Find in Stripe"}
-                </Button>
-              </div>
+          {suggestion && (
+            <div className="flex flex-col gap-2 border border-dashed border-border px-4 py-3 text-sm">
+              <span className="text-muted-foreground">Possible match in Geekdom&rsquo;s Stripe, by {suggestion.how}:</span>
+              <span className="text-graphite">
+                {suggestion.plan}
+                {suggestion.card && <span className="text-muted-foreground"> · {suggestion.card}</span>}
+              </span>
+              {canAct ? (
+                <span className="flex items-center gap-3">
+                  <Button type="button" variant="outline" size="sm" className="shrink-0 whitespace-nowrap" disabled={pending} onClick={() => link(suggestion.customerId)}>
+                    {pending ? "Linking…" : "This is them"}
+                  </Button>
+                  <a
+                    href={`https://dashboard.stripe.com/customers/${suggestion.customerId}`}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="inline-flex items-center gap-1 text-[13px] text-graphite underline decoration-clay decoration-1 underline-offset-2"
+                  >
+                    Check in Stripe
+                    <ExternalLink className="h-3 w-3" strokeWidth={1.7} aria-hidden="true" />
+                  </a>
+                </span>
+              ) : (
+                <span className="text-[13px] text-muted-foreground">Geekdom management confirms matches.</span>
+              )}
             </div>
-          ) : (
-            <span className="text-[13px] text-muted-foreground">Geekdom management connects billing.</span>
           )}
           {invoice}
         </>

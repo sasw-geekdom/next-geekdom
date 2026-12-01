@@ -1221,8 +1221,15 @@ members use personal Gmail, and the hint hid their accounts.
 - **Staff's Stripe panel** in the member slide-out
   ([stripe-actions.ts](lib/admin/stripe-actions.ts)): Club billing, card
   on file, any OTHER plan they pay (Coworks), "Open in Stripe"; **Link**
-  by email or `cus_…` (when the Stripe email differs from the Club one —
-  2 of the 9 Coworks Club subscribers); **Start Club billing** on the card
+  — NOT a search box any more (Jesse, December 2026: "why are they having
+  to do this when we have access to all the stripe data"): an unlinked
+  member reads "No billing yet · they add a card when they first sign in"
+  (the welcome flow's billing step), and `stripeSuggestion` looks in
+  Stripe itself — email in any capitalization, then Coworks' saved
+  first/last name — offering ONE likely match ("by name") for Management
+  to confirm with **This is them**. It never links by itself (names
+  collide); customers linked to another member are skipped; nothing found
+  shows nothing. **Start Club billing** on the card
   on file, today or ON A DATE (Stripe `trial_end` — nothing charged
   before it; never inside a complimentary period). Staff handle the
   switch from Coworks: start on the day the Coworks plan ends, then end

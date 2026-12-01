@@ -146,7 +146,8 @@ export function Th({
       scope="col"
       aria-sort={sort?.dir === "asc" ? "ascending" : sort?.dir === "desc" ? "descending" : undefined}
       className={cn(
-        "sticky top-0 z-10 h-9 border-b border-border bg-bone-light px-4 font-medium whitespace-nowrap text-muted-foreground",
+        // --sticky-head: a pinned toolbar above the table (Members) — the header sticks just under it. 0 everywhere else.
+        "sticky top-[var(--sticky-head,0px)] z-10 h-9 border-b border-border bg-bone-light px-4 font-medium whitespace-nowrap text-muted-foreground",
         "text-[13px]",
         align === "right" && "text-right",
         className,
