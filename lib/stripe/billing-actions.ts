@@ -8,7 +8,7 @@ import { requireMember } from "@/lib/auth/session";
 import { getMemberByEmail } from "@/lib/admin/queries";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
-import { getStripe } from "@/lib/stripe/server";
+import { getStripe, stripeViewOnly, VIEW_ONLY_MESSAGE } from "@/lib/stripe/server";
 import { stripeConfigured } from "@/lib/stripe/billing";
 
 /*
@@ -34,6 +34,7 @@ export interface BillingResult {
 async function payer() {
   const user = await requireMember();
   if (!stripeConfigured()) throw new Error("Billing isn't connected yet.");
+  if (stripeViewOnly()) throw new Error(VIEW_ONLY_MESSAGE);
   const member = await getMemberByEmail(user.email);
   if (!member?.stripeCustomerId) throw new Error("There's no billing on this account.");
   if (member.teamOwnerId) throw new Error("Your team's owner handles the billing.");
@@ -44,6 +45,7 @@ async function payer() {
 async function ensureCustomer() {
   const user = await requireMember();
   if (!stripeConfigured()) throw new Error("Billing isn't connected yet.");
+  if (stripeViewOnly()) throw new Error(VIEW_ONLY_MESSAGE);
   const member = await getMemberByEmail(user.email);
   if (!member || member.stripeCustomerId || member.teamOwnerId) return;
   const c = await getStripe().customers.create({ email: member.email, name: member.name, metadata: { memberId: member.id, app: "next-geekdom" } });

@@ -1,7 +1,7 @@
 import "server-only";
 
 import type Stripe from "stripe";
-import { getStripe } from "@/lib/stripe/server";
+import { getStripe, stripeViewOnly } from "@/lib/stripe/server";
 import { env } from "@/lib/env";
 import type { MemberDoc } from "@/lib/firebase/collections";
 
@@ -37,6 +37,8 @@ export interface BillingInvoice {
   hosted: string | null;
   /** NOT the membership: a one-off invoice's description, or "Mailbox" (lib/stripe/extras.ts). Null for the membership's own bills. */
   label: string | null;
+  /** A bill for ANOTHER plan on Geekdom's account — a Coworks plan ("Community + Mailbox") — never shown as the Club. Null for the Club's own. */
+  otherPlan: string | null;
 }
 
 export interface BillingView {
@@ -62,10 +64,14 @@ export interface BillingView {
    * with no end).
    */
   upcoming: { kind: "renewal" | "resumes"; date: string; amount: string; periodStart: string; periodEnd: string | null } | null;
+  /** Billing is view-only on this copy (STRIPE_VIEW_ONLY): show it, offer nothing that changes it. */
+  viewOnly: boolean;
 }
 
 /** Is Stripe connected on this copy of the site? */
-export const stripeConfigured = () => Boolean(env(process.env.STRIPE_SECRET_KEY) && env(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY));
+export const stripeConfigured = () =>
+  // View-only (lib/stripe/server.ts) reads without a card form, so it needs no publishable key.
+  Boolean(env(process.env.STRIPE_SECRET_KEY) && (env(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY) || stripeViewOnly()));
 
 const money = (cents: number | null | undefined, currency = "usd") =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: currency.toUpperCase(), minimumFractionDigits: (cents ?? 0) % 100 ? 2 : 0 }).format((cents ?? 0) / 100);
@@ -91,8 +97,37 @@ async function defaultCard(customerId: string, sub: Stripe.Subscription | null):
   return cardOf(pms.data[0]);
 }
 
+/**
+ * The plan an invoice bills for when it ISN'T the Club: a subscription other
+ * than the member's own, with none of our markers — in practice a Coworks
+ * plan. Named from its lines ("1 × Community (at $100.00 / month)" →
+ * "Community"). Null for the Club's bills, our mailbox and one-offs.
+ */
+function otherPlanOf(i: Stripe.Invoice, clubSubId: string | null): string | null {
+  if (i.metadata?.kind === "one_off" || i.parent?.subscription_details?.metadata?.kind === "mailbox") return null;
+  const sub = i.parent?.subscription_details?.subscription;
+  const subId = typeof sub === "string" ? sub : (sub?.id ?? null);
+  if (subId && subId === clubSubId) return null;
+  if (i.parent?.subscription_details?.metadata?.plan) return null; // ours, by metadata
+  const names = (i.lines?.data ?? []).map((l) => (l.description ?? "").replace(/^\d+\s*×\s*/, "").replace(/\s*\(at .*\)$/, "").trim()).filter(Boolean);
+  if (names.some((n) => /club membership/i.test(n))) return null; // Coworks' own Club plan is the Club
+  return names.length ? [...new Set(names)].join(" + ") : "Another plan";
+}
+
 export async function getBilling(member: Pick<MemberDoc, "stripeCustomerId" | "stripeSubscriptionId">): Promise<BillingView | null> {
   if (!member.stripeCustomerId || !stripeConfigured()) return null;
+  try {
+    return await readBilling(member as { stripeCustomerId: string; stripeSubscriptionId?: string | null });
+  } catch (e) {
+    // Linked on the live Stripe account but read here with test keys (or the
+    // reverse): the customer doesn't exist on THIS account. Show no billing
+    // rather than an error page.
+    if ((e as { code?: string }).code === "resource_missing") return null;
+    throw e;
+  }
+}
+
+async function readBilling(member: { stripeCustomerId: string; stripeSubscriptionId?: string | null }): Promise<BillingView> {
   const stripe = getStripe();
   const sub = member.stripeSubscriptionId
     ? await stripe.subscriptions.retrieve(member.stripeSubscriptionId, { expand: ["default_payment_method"] }).catch(() => null)
@@ -124,6 +159,7 @@ export async function getBilling(member: Pick<MemberDoc, "stripeCustomerId" | "s
       status: (i.status ?? "open") as BillingInvoice["status"],
       periodStart: iso(i.lines?.data[0]?.period?.start ?? i.created),
       label: i.metadata?.kind === "one_off" ? i.description || "Invoice" : i.parent?.subscription_details?.metadata?.kind === "mailbox" ? "Mailbox" : null,
+      otherPlan: otherPlanOf(i, member.stripeSubscriptionId ?? null),
       pdf: i.invoice_pdf ?? null,
       hosted: i.hosted_invoice_url ?? null,
     }));
@@ -170,5 +206,6 @@ export async function getBilling(member: Pick<MemberDoc, "stripeCustomerId" | "s
     olderInvoices: list.has_more,
     open: openInv ? { id: openInv.id ?? "", amount: money(openInv.amount_due, openInv.currency) } : null,
     upcoming,
+    viewOnly: stripeViewOnly(),
   };
 }

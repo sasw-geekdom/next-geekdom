@@ -6,6 +6,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS, type MemberDoc } from "@/lib/firebase/collections";
 import { getBilling, stripeConfigured } from "@/lib/stripe/billing";
 import { autoLink, summarize } from "@/lib/stripe/link";
+import { stripeViewOnly } from "@/lib/stripe/server";
 import { getStripe } from "@/lib/stripe/server";
 import { compDate, compRunning } from "@/lib/perks";
 import { planOf, type Audience } from "@/lib/membership";
@@ -89,7 +90,8 @@ export default async function WelcomePage() {
       const other = customer && !customer.deleted ? (await summarize(customer).catch(() => null))?.activeOther ?? [] : [];
       membership = { kind: "card", card: `${billing.card.brand} •••• ${billing.card.last4}`, other };
     } else {
-      membership = { kind: "none", price: plan.priceCents ? `$${plan.priceCents / 100}/month` : "", stripe: stripeConfigured() };
+      // View-only billing can't save a card, so the step can't require one there (lib/stripe/server.ts).
+    membership = { kind: "none", price: plan.priceCents ? `$${plan.priceCents / 100}/month` : "", stripe: stripeConfigured() && !stripeViewOnly() };
     }
   }
 

@@ -8,7 +8,7 @@ import { MANAGEMENT_ONLY_MESSAGE } from "@/lib/auth/roles";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS, type MemberDoc } from "@/lib/firebase/collections";
 import { logActivity } from "@/lib/admin/activity";
-import { getStripe, periodEnd, toMemberStatus } from "@/lib/stripe/server";
+import { getStripe, periodEnd, stripeViewOnly, toMemberStatus, VIEW_ONLY_MESSAGE } from "@/lib/stripe/server";
 import { cardOf, getBilling, type BillingView } from "@/lib/stripe/billing";
 import { findBestCustomer, linkMember, summarize } from "@/lib/stripe/link";
 import { compActive } from "@/lib/perks";
@@ -55,10 +55,14 @@ import { invoiceEmail } from "@/lib/email/member-templates";
 
 export interface StripeSnapshot {
   configured: boolean;
+  /** Billing is view-only on this copy (STRIPE_VIEW_ONLY) — the panel hides what would change it. */
+  viewOnly: boolean;
   customerId: string | null;
   card: string | null;
   club: { status: string; price: string; next: string | null; canceling: boolean } | null;
   other: string[];
+  /** Linked to a customer this copy's Stripe account doesn't have (live vs test keys). */
+  elsewhere?: boolean;
 }
 
 async function member(id: string) {
@@ -71,17 +75,23 @@ async function member(id: string) {
 export async function stripeSnapshot(memberId: string): Promise<StripeSnapshot> {
   await requireAdmin();
   const configured = Boolean(env(process.env.STRIPE_SECRET_KEY));
+  const viewOnly = stripeViewOnly();
   const { m } = await member(memberId);
-  if (!configured || !m.stripeCustomerId) return { configured, customerId: m.stripeCustomerId ?? null, card: null, club: null, other: [] };
+  if (!configured || !m.stripeCustomerId) return { configured, viewOnly, customerId: m.stripeCustomerId ?? null, card: null, club: null, other: [] };
   const stripe = getStripe();
-  const customer = await stripe.customers.retrieve(m.stripeCustomerId, { expand: ["invoice_settings.default_payment_method"] });
-  if (customer.deleted) return { configured, customerId: null, card: null, club: null, other: [] };
+  // A customer from the OTHER Stripe account (linked on the live one, read here with test keys) is "missing", not an error.
+  const customer = await stripe.customers.retrieve(m.stripeCustomerId, { expand: ["invoice_settings.default_payment_method"] }).catch((e) => {
+    if ((e as { code?: string }).code === "resource_missing") return null;
+    throw e;
+  });
+  if (!customer || customer.deleted) return { configured, viewOnly, customerId: customer ? null : m.stripeCustomerId, card: null, club: null, other: [], ...(customer ? {} : { elsewhere: true }) };
   const s = await summarize(customer);
   let card = cardOf(customer.invoice_settings?.default_payment_method as never);
   if (!card) card = cardOf((await stripe.paymentMethods.list({ customer: customer.id, type: "card", limit: 1 })).data[0]);
   const item = s.club?.items.data[0];
   return {
     configured,
+    viewOnly,
     customerId: customer.id,
     card: card ? `${card.brand} •••• ${card.last4} · expires ${card.exp}` : null,
     club: s.club
@@ -135,6 +145,7 @@ export async function linkStripe(memberId: string, query: string): Promise<{ ok:
 export async function startClubBilling(memberId: string, startOn: string): Promise<{ ok: boolean; message: string }> {
   const admin = await adminAllowed("members.money");
   if (!admin) return { ok: false, message: MANAGEMENT_ONLY_MESSAGE };
+  if (stripeViewOnly()) return { ok: false, message: VIEW_ONLY_MESSAGE };
   if (!env(process.env.STRIPE_SECRET_KEY)) return { ok: false, message: "Stripe isn't connected on this copy of the site." };
   try {
     const { ref, m } = await member(memberId);
@@ -215,6 +226,7 @@ export async function cancelClubBilling(
 ): Promise<{ ok: boolean; message: string }> {
   const admin = await adminAllowed("members.money");
   if (!admin) return { ok: false, message: MANAGEMENT_ONLY_MESSAGE };
+  if (stripeViewOnly()) return { ok: false, message: VIEW_ONLY_MESSAGE };
   if (!env(process.env.STRIPE_SECRET_KEY)) return { ok: false, message: "Stripe isn't connected on this copy of the site." };
   if (when !== "end_of_period" && when !== "now") return { ok: false, message: "Pick when it ends." };
   try {
@@ -251,6 +263,7 @@ export async function cancelClubBilling(
 export async function keepClubBilling(memberId: string): Promise<{ ok: boolean; message: string }> {
   const admin = await adminAllowed("members.money");
   if (!admin) return { ok: false, message: MANAGEMENT_ONLY_MESSAGE };
+  if (stripeViewOnly()) return { ok: false, message: VIEW_ONLY_MESSAGE };
   if (!env(process.env.STRIPE_SECRET_KEY)) return { ok: false, message: "Stripe isn't connected on this copy of the site." };
   try {
     const { ref, m, sub } = await clubOf(memberId);
@@ -276,6 +289,7 @@ const failed = (e: unknown, fallback: string): Done => ({ ok: false, message: e 
 export async function addMailboxAction(memberId: string): Promise<Done> {
   const admin = await adminAllowed("members.money");
   if (!admin) return { ok: false, message: MANAGEMENT_ONLY_MESSAGE };
+  if (stripeViewOnly()) return { ok: false, message: VIEW_ONLY_MESSAGE };
   try {
     const message = await addMailbox(memberId, admin.name || admin.email);
     const { m } = await member(memberId);
@@ -290,6 +304,7 @@ export async function addMailboxAction(memberId: string): Promise<Done> {
 export async function removeMailboxAction(memberId: string): Promise<Done> {
   const admin = await adminAllowed("members.money");
   if (!admin) return { ok: false, message: MANAGEMENT_ONLY_MESSAGE };
+  if (stripeViewOnly()) return { ok: false, message: VIEW_ONLY_MESSAGE };
   try {
     const message = await removeMailbox(memberId);
     const { m } = await member(memberId);
@@ -319,6 +334,7 @@ const invoiceSchema = z.object({
 export async function oneOffInvoiceAction(memberId: string, input: z.input<typeof invoiceSchema>): Promise<Done> {
   const admin = await adminAllowed("members.money");
   if (!admin) return { ok: false, message: MANAGEMENT_ONLY_MESSAGE };
+  if (stripeViewOnly()) return { ok: false, message: VIEW_ONLY_MESSAGE };
   const parsed = invoiceSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the invoice and try again." };
   const { lines, mode, dueDays } = parsed.data;
@@ -346,6 +362,7 @@ export async function oneOffInvoiceAction(memberId: string, input: z.input<typeo
 export async function enterpriseBillingAction(teamId: string, cents: number, startOn: string): Promise<Done> {
   const admin = await adminAllowed("members.money");
   if (!admin) return { ok: false, message: MANAGEMENT_ONLY_MESSAGE };
+  if (stripeViewOnly()) return { ok: false, message: VIEW_ONLY_MESSAGE };
   if (typeof teamId !== "string" || !teamId) return { ok: false, message: "Missing team." };
   try {
     const message = await setEnterpriseBilling(teamId, Math.round(Number(cents)), String(startOn), admin.name || admin.email);

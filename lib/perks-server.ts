@@ -3,7 +3,7 @@ import "server-only";
 import type { DocumentReference } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS, type MemberDoc } from "@/lib/firebase/collections";
-import { getStripe } from "@/lib/stripe/server";
+import { getStripe, stripeViewOnly, VIEW_ONLY_MESSAGE } from "@/lib/stripe/server";
 import { env } from "@/lib/env";
 import { bestPerk, compActive, type CompPeriod, type PerkTag } from "@/lib/perks";
 
@@ -77,6 +77,10 @@ export async function applyPerks(
   const now = new Date();
   const current = (before?.comp ?? null) as CompPeriod | null;
   const running = compActive(current, now.getTime());
+  // View-only billing (lib/stripe/server.ts): a perk would pause or resume a real
+  // subscription this copy can't touch, so it isn't started or ended here at all.
+  const touchesBilling = Boolean(before?.stripeSubscriptionId) && ((running && !tags.includes(current.tag)) || (!running && bestPerk(tags, defs, now)));
+  if (touchesBilling && stripeViewOnly()) throw new Error(VIEW_ONLY_MESSAGE);
 
   // The running period's tag was taken off: end it, and resume billing we paused.
   if (running && !tags.includes(current.tag)) {

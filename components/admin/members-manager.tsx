@@ -216,6 +216,7 @@ export function MembersManager({
   startView,
   startMemberId,
   canManageMoney = false,
+  billingViewOnly = false,
 }: {
   members: MemberRow[];
   /** Team and Enterprise accounts — the slide-out's Team dropdown. */
@@ -226,6 +227,8 @@ export function MembersManager({
    * record and see those read-only; the server refuses them regardless.
    */
   canManageMoney?: boolean;
+  /** STRIPE_VIEW_ONLY: billing reads, but nothing here may change it (lib/stripe/server.ts). */
+  billingViewOnly?: boolean;
   /** Tag definitions (Settings → Tags & perks) — for the slide-out's "what saving will do". */
   perks?: PerkTag[];
   /** Open "Add a member" straight away — the Overview's quick action (?add=1). */
@@ -757,14 +760,14 @@ export function MembersManager({
                       memberId={editing.id}
                       mailbox={editing.mailbox}
                       teammateOf={editing.teamOwnerId ? (members.find((x) => x.id === editing.teamOwnerId)?.name ?? "the team's owner") : null}
-                      canAct={canManageMoney}
+                      canAct={canManageMoney && !billingViewOnly}
                       onChanged={() => {
                         setBillingVersion((v) => v + 1);
                         router.refresh();
                       }}
                     />
                   </dd>
-                  {canManageMoney && (
+                  {canManageMoney && !billingViewOnly && (
                     <>
                       <dt className="text-muted-foreground">Invoice</dt>
                       <dd className="text-graphite">
@@ -1190,7 +1193,7 @@ function BillingHistory({ memberId }: { memberId: string }) {
                     key={inv.id}
                     title={inv.label && inv.label !== "Mailbox" ? inv.label : monthOf(inv.periodStart)}
                     mark={mark}
-                    detail={[inv.label === "Mailbox" ? "Mailbox" : inv.label ? "One-off invoice" : "Club membership", inv.number].filter(Boolean).join(" · ")}
+                    detail={[inv.otherPlan ? `${inv.otherPlan} (Coworks)` : inv.label === "Mailbox" ? "Mailbox" : inv.label ? "One-off invoice" : "Club membership", inv.number].filter(Boolean).join(" · ")}
                     amount={inv.amount}
                     when={invoiceWhen(inv, mark)}
                   >
@@ -1288,6 +1291,15 @@ function StripePanel({ memberId, canAct, onChanged }: { memberId: string; canAct
   if (failed) return <span className="text-muted-foreground">Couldn&rsquo;t reach Stripe just now.</span>;
   if (!snap) return <span className="text-muted-foreground">Checking Stripe…</span>;
   if (!snap.configured) return <span className="text-muted-foreground">Stripe isn&rsquo;t connected on this copy of the site.</span>;
+  if (snap.elsewhere)
+    return (
+      <span className="text-[13px] leading-relaxed text-muted-foreground">
+        Linked to <span className="font-mono text-graphite">{snap.customerId}</span> on Geekdom&rsquo;s live Stripe account. This copy of the site uses
+        Stripe&rsquo;s test account, so their billing shows on the live site only.
+      </span>
+    );
+  // View-only billing (STRIPE_VIEW_ONLY): everything shows; nothing that changes Stripe is offered. Linking still is — it only writes our record.
+  const act = canAct && !snap.viewOnly;
 
   return (
     <div className="flex flex-col gap-2">
@@ -1304,6 +1316,9 @@ function StripePanel({ memberId, canAct, onChanged }: { memberId: string; canAct
           </span>
           <span className="text-muted-foreground">{snap.card ?? "No card on file"}</span>
           {snap.other.length > 0 && <span className="text-muted-foreground">Also paying: {snap.other.join(", ")} (Coworks)</span>}
+          {snap.viewOnly && canAct && (
+            <span className="text-[13px] text-muted-foreground">View only on this copy of the site. Billing changes happen on the live site.</span>
+          )}
           <a
             href={`https://dashboard.stripe.com/customers/${snap.customerId}`}
             target="_blank"
@@ -1313,12 +1328,12 @@ function StripePanel({ memberId, canAct, onChanged }: { memberId: string; canAct
             Open in Stripe
             <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.7} aria-hidden="true" />
           </a>
-          {canAct && snap.club && snap.club.canceling && (
+          {act && snap.club && snap.club.canceling && (
             <Button type="button" variant="outline" size="sm" className="mt-1 self-start" disabled={pending} onClick={() => runCancel(() => keepClubBilling(memberId))}>
               {pending ? "Saving…" : "Keep their membership"}
             </Button>
           )}
-          {canAct && snap.club && !snap.club.canceling && !cancelling && (
+          {act && snap.club && !snap.club.canceling && !cancelling && (
             <button
               type="button"
               onClick={() => {
@@ -1364,7 +1379,7 @@ function StripePanel({ memberId, canAct, onChanged }: { memberId: string; canAct
               </div>
             </div>
           )}
-          {canAct && !snap.club && snap.card && !starting && (
+          {act && !snap.club && snap.card && !starting && (
             <Button type="button" variant="outline" size="sm" className="mt-1 self-start" onClick={() => setStarting(true)} disabled={pending}>
               Start Club billing
             </Button>

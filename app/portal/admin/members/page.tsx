@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { stripeViewOnly } from "@/lib/stripe/server";
 import { Download, Send } from "lucide-react";
 import { listMembers } from "@/lib/admin/queries";
 import { loginStates } from "@/lib/admin/member-logins";
@@ -73,7 +74,7 @@ export default async function MembersPage(props: PageProps<"/portal/admin/member
       <AdminSection>
         <MembersTabs active="people" people={active} teams={teams.length} />
         <div className="mt-6" />
-        <MembersManager teams={teams.map((t) => ({ id: t.id, name: t.name, plan: t.plan, ownerId: t.ownerId, seats: t.seats, used: t.used }))} members={rows} perks={perks} canManageMoney={money} startAdding={add === "1"} startView={typeof view === "string" ? view : undefined} startMemberId={typeof m === "string" ? m : undefined} />
+        <MembersManager teams={teams.map((t) => ({ id: t.id, name: t.name, plan: t.plan, ownerId: t.ownerId, seats: t.seats, used: t.used }))} members={rows} perks={perks} canManageMoney={money} billingViewOnly={stripeViewOnly()} startAdding={add === "1"} startView={typeof view === "string" ? view : undefined} startMemberId={typeof m === "string" ? m : undefined} />
       </AdminSection>
     </>
   );

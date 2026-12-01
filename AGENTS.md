@@ -850,6 +850,30 @@ members use personal Gmail, and the hint hid their accounts.
     subscription event before its member exists is retried only if it's
     OURS (`metadata.plan`) and not canceled — other apps' subscriptions on
     the account are skipped, not retried for days.
+    **It acts ONLY on the Club's billing** (December 2026): a Club
+    subscription (`isClubSubscriptionLive` — ours, or Coworks' own "Club
+    Membership"), the member's recorded `stripeSubscriptionId`, our mailbox
+    and one-off invoices, and checkouts carrying `metadata.plan`. Geekdom's
+    live account also bills Coworks' plans, and once members are LINKED to
+    their customers, a Coworks charge sent a "Club membership" receipt, and
+    ending a Coworks plan during the move ended the member's access with a
+    goodbye email. Tested on the sandbox (7 cases). Testing tip: the
+    sandbox's real events also reach STAGING (older code, live database) —
+    create a QA member only after its fixtures' events have landed.
+  - **VIEW-ONLY BILLING, `STRIPE_VIEW_ONLY=1`** (Jesse, December 2026 —
+    staff hesitated because the 57 members showed "No billing on file"):
+    a copy pointed at Geekdom's LIVE account with a READ-ONLY restricted
+    key shows real cards, plans, invoices and the money row while Coworks
+    still bills. Every Stripe write refuses with `VIEW_ONLY_MESSAGE`
+    (server.ts) — member billing actions, the admin's Stripe actions, perk
+    pauses, checkout links (`canCheckout` is false) — and the screens hide
+    those controls; LINKING still works (it writes only our record). The
+    webhook acknowledges and ignores everything. A customer linked on one
+    account and read with the other's keys shows "no billing" (admin:
+    "Linked to cus_… on Geekdom's live Stripe account"), never an error.
+    Invoices for a non-Club plan carry `otherPlan` ("Community Membership
+    (Coworks)") so a Coworks bill never reads as the Club. At launch: drop
+    the flag, use the site's own live key.
   - **Prices**: `STRIPE_PRICE_SOLO` / `STRIPE_PRICE_TEAM` (lookup keys
     `club_solo_monthly`, `club_team_monthly`, metadata `app: next-geekdom`);
     `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` for the card form. Local webhook:

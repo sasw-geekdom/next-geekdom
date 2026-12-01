@@ -4,7 +4,7 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { notifyTeammates } from "@/lib/team-notify";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS, type MemberDoc } from "@/lib/firebase/collections";
-import { getStripe, periodEnd, toMemberStatus } from "@/lib/stripe/server";
+import { getStripe, periodEnd, stripeViewOnly, toMemberStatus } from "@/lib/stripe/server";
 import { sendSafely } from "@/lib/email/resend";
 import {
   cancellationConfirmedEmail,
@@ -20,6 +20,38 @@ import { syncTeamStatus } from "@/lib/team";
 import type { ApplicationDoc } from "@/lib/firebase/collections";
 import { logActivity } from "@/lib/admin/activity";
 import { ensureTeamFor } from "@/lib/teams";
+import { isClubSubscriptionLive } from "@/lib/stripe/link";
+
+/*
+  ONLY THE CLUB'S BILLING. Geekdom's Stripe account also bills Coworks'
+  plans (Community Membership, Hybrid passes, its $20 mailbox, parking…),
+  and once a member is LINKED to their Stripe customer every one of those
+  events would find them. Treated as the membership, a Coworks charge sent
+  a "Club membership" receipt beside Coworks' own, and ending someone's
+  Coworks plan during the move read as their membership ending — portal
+  access off and a goodbye email. So the webhook acts only on:
+    · a Club subscription (ours by metadata or price, or Coworks' own
+      "Club Membership" product — isClubSubscription), or the one recorded
+      as the member's (stripeSubscriptionId);
+    · our mailbox subscriptions (metadata.kind "mailbox");
+    · our one-off invoices (metadata.kind "one_off");
+    · checkouts we created (metadata.plan).
+  Everything else is acknowledged and ignored.
+*/
+const subIdOf = (inv: Stripe.Invoice): string | null => {
+  const s = inv.parent?.subscription_details?.subscription;
+  return (typeof s === "string" ? s : s?.id) ?? null;
+};
+
+/** Is this invoice the Club's — the membership, our mailbox, or our one-off? */
+async function isClubInvoice(inv: Stripe.Invoice, member: MemberDoc): Promise<boolean> {
+  if (inv.metadata?.kind === "one_off") return true;
+  if (inv.parent?.subscription_details?.metadata?.kind === "mailbox") return true;
+  const subId = subIdOf(inv);
+  if (!subId) return false; // a Coworks one-off (a day pass, a room) — not ours
+  if (subId === member.stripeSubscriptionId || subId === member.mailbox?.subscriptionId) return true;
+  return isClubSubscriptionLive(await getStripe().subscriptions.retrieve(subId));
+}
 
 /**
  * Stripe webhook — the only thing that promotes an applicant to a member.
@@ -34,6 +66,10 @@ import { ensureTeamFor } from "@/lib/teams";
 // read the body with `.text()` — using `.json()` would reformat the payload and
 // every signature check would fail.
 export async function POST(request: Request) {
+  // View-only billing (lib/stripe/server.ts) acts on nothing: the read-only
+  // key can't re-read the events of the account that sent them, and this
+  // copy mustn't write billing state. Acknowledged so nothing retries.
+  if (stripeViewOnly()) return NextResponse.json({ received: true, viewOnly: true });
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
   if (!secret) {
     console.error("[stripe] STRIPE_WEBHOOK_SECRET is not set.");
@@ -74,6 +110,8 @@ export async function POST(request: Request) {
       case "checkout.session.completed": {
         const session = event.data.object;
         if (session.mode !== "subscription") break;
+        // Only checkouts this site created (they carry the plan) — never one from Coworks.
+        if (!session.metadata?.plan) break;
         await handleCheckoutCompleted(session);
         break;
       }
@@ -304,6 +342,12 @@ async function syncSubscription(subscription: Stripe.Subscription) {
     return null;
   }
 
+  // A Coworks plan on a linked member (Community Membership and the like) is
+  // not their membership: it mustn't set their status, replace their Club
+  // subscription, or send a membership email when staff end it in the move.
+  const known = existing.data() as MemberDoc;
+  if (subscription.id !== known.stripeSubscriptionId && !(await isClubSubscriptionLive(subscription))) return null;
+
   const status = toMemberStatus(subscription.status);
   await ref.set(
     {
@@ -376,6 +420,7 @@ async function invoicePaid(inv: Stripe.Invoice) {
   const { ref, existing } = await findMember(customerOf(inv));
   if (!existing) return; // checkout's own handler welcomes them; the receipt follows on the next one
   const m = existing.data() as MemberDoc;
+  if (!(await isClubInvoice(inv, m))) return; // a Coworks charge — Coworks sends its own receipt
   await ref.set({ lastPaymentAt: Timestamp.now(), lastPaymentCents: inv.amount_paid, updatedAt: Timestamp.now() }, { merge: true });
   if (!m.email) return;
   const mail = receiptEmail({
@@ -404,6 +449,7 @@ async function invoiceFailed(inv: Stripe.Invoice) {
   if (!existing) return;
   const m = existing.data() as MemberDoc;
   if (!m.email) return;
+  if (!(await isClubInvoice(inv, m))) return; // a Coworks charge failing is Coworks' to tell them
   // The subscription's own update event moves them to past due; this is the email.
   const mail = paymentFailedEmail({ name: m.name, amount: usd(inv.amount_due, inv.currency), card: await invoiceCard(inv) });
   await sendSafely({ to: m.email, subject: mail.subject, html: mail.html, text: mail.text });

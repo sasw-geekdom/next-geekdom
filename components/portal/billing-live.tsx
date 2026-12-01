@@ -166,6 +166,11 @@ function LiveBillingDrawer({ open, onClose, billing, planName }: { open: boolean
 
         {panel === "overview" && (
           <>
+            {b.viewOnly && (
+              <p className="border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
+                View only on this copy of the site: this is your real billing, and nothing here can change it.
+              </p>
+            )}
             {pastDue && b.open && (
               <div role="alert" className="flex gap-3 border border-geekdom-red/40 bg-bone-light p-4">
                 <AlertTriangle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-geekdom-red" strokeWidth={1.7} />
@@ -174,7 +179,7 @@ function LiveBillingDrawer({ open, onClose, billing, planName }: { open: boolean
                   <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                     {b.open.amount} is due{b.card ? ` — ${b.card.brand} •••• ${b.card.last4} was declined` : ""}. {b.card ? "Pay it again from the invoice below, or use a different card" : "Add a card to pay it"}; your access continues while you sort it out.
                   </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className={cn("mt-3 flex flex-wrap gap-2", b.viewOnly && "hidden")}>
                     <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => go("card")}>
                       {b.card ? "Use a different card" : "Add a card"}
                     </Button>
@@ -197,7 +202,7 @@ function LiveBillingDrawer({ open, onClose, billing, planName }: { open: boolean
               {canceling ? (
                 <div className="flex flex-wrap items-center justify-between gap-3 border border-border bg-bone-light p-4">
                   <p className="text-sm text-graphite">Your membership ends on {longDate(b.periodEnd)}. You won&rsquo;t be charged again.</p>
-                  <Button type="button" variant="ink" size="sm" disabled={pending} onClick={() => act(() => setCancelAtPeriodEnd(false))}>
+                  <Button type="button" variant="ink" size="sm" disabled={pending || b.viewOnly} onClick={() => act(() => setCancelAtPeriodEnd(false))}>
                     {pending ? "Working…" : "Keep my membership"}
                   </Button>
                 </div>
@@ -223,7 +228,7 @@ function LiveBillingDrawer({ open, onClose, billing, planName }: { open: boolean
                     <span className="text-muted-foreground">No card on file</span>
                   )}
                 </span>
-                {b.state !== "canceled" && (
+                {b.state !== "canceled" && !b.viewOnly && (
                   <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => go("card")}>
                     {b.card ? "Update card" : "Add a card"}
                   </Button>
@@ -251,13 +256,13 @@ function LiveBillingDrawer({ open, onClose, billing, planName }: { open: boolean
                   )}
                   {shownInvoices.map((inv) => {
                     const mark = invoiceMark(inv.status);
-                    const payHere = inv.status === "open" && b.open?.id === inv.id && b.card;
+                    const payHere = inv.status === "open" && b.open?.id === inv.id && b.card && !b.viewOnly;
                     return (
                       <InvoiceRow
                         key={inv.id}
                         title={inv.label && inv.label !== "Mailbox" ? inv.label : monthOf(inv.periodStart)}
                         mark={mark}
-                        detail={`${inv.label === "Mailbox" ? "Mailbox" : inv.label ? "Invoice" : `Club membership · ${planName}`}${inv.number ? ` · ${inv.number}` : ""}`}
+                        detail={`${inv.otherPlan ? `${inv.otherPlan} (coworking plan)` : inv.label === "Mailbox" ? "Mailbox" : inv.label ? "Invoice" : `Club membership · ${planName}`}${inv.number ? ` · ${inv.number}` : ""}`}
                         amount={inv.amount}
                         when={invoiceWhen(inv, mark)}
                       >
@@ -297,7 +302,7 @@ function LiveBillingDrawer({ open, onClose, billing, planName }: { open: boolean
               ) : null}
             </FieldGroup>
 
-            {b.state === "active" && (
+            {b.state === "active" && !b.viewOnly && (
               <div className="border-t border-border pt-6">
                 <button
                   type="button"

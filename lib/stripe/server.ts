@@ -47,9 +47,22 @@ function priceIdFor(plan: PlanId): string | undefined {
   return undefined;
 }
 
-/** Can this plan take payment yet? (Stripe key + the plan's price both set.) */
+/*
+  VIEW-ONLY BILLING — `STRIPE_VIEW_ONLY=1` (Jesse, December 2026). A copy of
+  the site pointed at Geekdom's LIVE Stripe account with a READ-ONLY
+  restricted key, so staff see the 57 members' real cards, plans and
+  payments before launch without anything here able to touch the billing
+  Coworks still runs. Stripe would refuse every write with that key anyway;
+  this makes the refusal a sentence, hides the controls that would hit it,
+  and keeps the webhook out of it. Launch removes the flag and swaps in the
+  site's own live key.
+*/
+export const stripeViewOnly = () => env(process.env.STRIPE_VIEW_ONLY) === "1";
+export const VIEW_ONLY_MESSAGE = "Billing is view-only on this copy of the site: it reads Geekdom's Stripe, but can't change it.";
+
+/** Can this plan take payment yet? (Stripe key + the plan's price both set, and billing not view-only.) */
 export function canCheckout(plan: PlanId): boolean {
-  return Boolean(env(process.env.STRIPE_SECRET_KEY) && priceIdFor(plan));
+  return Boolean(env(process.env.STRIPE_SECRET_KEY) && priceIdFor(plan) && !stripeViewOnly());
 }
 
 function membershipPriceId(plan: PlanId): string {

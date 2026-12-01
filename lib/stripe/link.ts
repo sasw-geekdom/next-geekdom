@@ -52,6 +52,13 @@ async function productNamesFor(subs: Stripe.Subscription[]): Promise<Map<string,
   return names;
 }
 
+/** isClubSubscription, looking up the product names it needs (one read per product). */
+export async function isClubSubscriptionLive(sub: Stripe.Subscription): Promise<boolean> {
+  if (sub.metadata?.kind === "mailbox") return false;
+  if (isClubSubscription(sub, new Map())) return true; // ours by metadata or price — no reads needed
+  return isClubSubscription(sub, await productNamesFor([sub]));
+}
+
 export interface CustomerSummary {
   id: string;
   created: number;
