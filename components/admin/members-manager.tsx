@@ -20,7 +20,6 @@ import type { Member } from "@/lib/admin/types";
 import { compActive, compDate, compLine, compRunning, compUntil, isPerk, perkSummary, type PerkTag } from "@/lib/perks";
 import { cancelClubBilling, keepClubBilling, linkStripe, memberBilling, startClubBilling, stripeSnapshot, type StripeSnapshot } from "@/lib/admin/stripe-actions";
 import type { BillingView } from "@/lib/stripe/billing";
-import { InvoiceRow, dayOf, invoiceMark, invoiceWhen, monthOf, shortDate } from "@/components/portal/invoice-row";
 import { ExitSurvey, type ExitAnswer } from "@/components/portal/exit-survey";
 import { InvoiceComposer, MailboxControl } from "@/components/admin/billing-extras";
 import { exitReasonLabel } from "@/lib/membership-exit";
@@ -246,6 +245,9 @@ export function MembersManager({
   const [planFilter, setPlanFilter] = React.useState("all");
   // Bumped after a mailbox or invoice, so Billing history reads Stripe again.
   const [billingVersion, setBillingVersion] = React.useState(0);
+  // What the Billing panel found for the open member: when their billing can't be read here, the Mailbox, Invoice and history rows go too.
+  const [billingSnap, setBillingSnap] = React.useState<{ id: string; elsewhere: boolean } | null>(null);
+  const onBillingSnapshot = React.useCallback((s: StripeSnapshot) => setBillingSnap(s.customerId || s.elsewhere ? { id: s.customerId ?? "", elsewhere: Boolean(s.elsewhere) } : null), []);
   const [formerOpen, setFormerOpen] = React.useState(false);
   const [sort, setSort] = React.useState<{ by: Sort; dir: SortDir }>({ by: "joined", dir: "desc" });
   const sortBy = (by: Sort) => ({
@@ -267,6 +269,7 @@ export function MembersManager({
   const [drawerError, setDrawerError] = React.useState<string | null>(null);
 
   const editing = draft?.id ? members.find((m) => m.id === draft.id) ?? null : null;
+  const billingElsewhere = Boolean(billingSnap?.elsewhere && billingSnap.id === editing?.stripeCustomerId);
 
   // Only tags actually in use — an empty list hides the filter entirely.
   const tags = React.useMemo(
@@ -679,36 +682,23 @@ export function MembersManager({
               </Row>
             </RecordSection>
 
+            {/*
+              BILLING FIRST (Jesse, December 2026: the old "Portal and billing"
+              list was "really confusing to follow"). One box answers what they
+              pay, where, and when the next charge is — each line names its
+              source, Club or Coworks — then the actions, then the payments, one
+              line each. The portal's own facts sit in their own section below.
+            */}
             {editing && (
-              <RecordSection title="Portal and billing">
-                <dl className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm">
-                  <dt className="text-muted-foreground">Sign-in</dt>
-                  <dd className="text-graphite">
-                    {editing.login.state === "none"
-                      ? "No sign-in account yet"
-                      : editing.login.state === "invited"
-                        ? "Account ready — they haven't signed in"
-                        : `Last signed in ${longDate(editing.login.lastSignIn)}`}
-                    {editing.login.state === "none" && (
-                      <Button type="button" variant="outline" size="sm" className="mt-2 flex" onClick={onCreateLogin} disabled={pending}>
-                        Create login
-                      </Button>
-                    )}
-                  </dd>
-                  <dt className="text-muted-foreground">Invitation</dt>
-                  <dd className="text-graphite">
-                    {editing.portalInvitedAt ? `Sent ${longDate(editing.portalInvitedAt)}` : "Not sent"}
-                    {/* What the invitation is, for someone seeing this row for the first time. */}
-                    <span className="block text-[13px] text-muted-foreground">
-                      {editing.portalInvitedAt ? "The email inviting them to the member portal." : "The member portal invitation goes out in waves at launch."}
-                    </span>
-                  </dd>
-                  {editing.currentPeriodEnd && (
-                    <>
-                      <dt className="text-muted-foreground">{editing.cancelAtPeriodEnd ? "Ends" : "Renews"}</dt>
-                      <dd className="text-graphite">{longDate(editing.currentPeriodEnd)}</dd>
-                    </>
-                  )}
+              <BillingSection
+                key={editing.id}
+                memberId={editing.id}
+                canAct={canManageMoney}
+                historyVersion={billingVersion}
+                onChanged={() => router.refresh()}
+                onSnapshot={onBillingSnapshot}
+                rows={
+                  <>
                   {editing.comp && (
                     <>
                       <dt className="text-muted-foreground">Complimentary</dt>
@@ -734,6 +724,58 @@ export function MembersManager({
                       </dd>
                     </>
                   )}
+                  </>
+                }
+                mailbox={
+                  <MailboxControl
+                    key={`mb-${editing.id}`}
+                    memberId={editing.id}
+                    mailbox={editing.mailbox}
+                    teammateOf={editing.teamOwnerId ? (members.find((x) => x.id === editing.teamOwnerId)?.name ?? "the team's owner") : null}
+                    canAct={canManageMoney && !billingViewOnly && !billingElsewhere}
+                    onChanged={() => {
+                      setBillingVersion((v) => v + 1);
+                      router.refresh();
+                    }}
+                  />
+                }
+                invoice={
+                  canManageMoney && !billingViewOnly && !billingElsewhere ? (
+                    <InvoiceComposer
+                      key={`inv-${editing.id}`}
+                      memberId={editing.id}
+                      payerName={editing.teamOwnerId ? (members.find((x) => x.id === editing.teamOwnerId)?.name ?? "the team's owner") : null}
+                      onChanged={() => {
+                        setBillingVersion((v) => v + 1);
+                        router.refresh();
+                      }}
+                    />
+                  ) : null
+                }
+              />
+            )}
+
+            {editing && (
+              <RecordSection title="Portal">
+                <dl className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm">
+                  <dt className="text-muted-foreground">Sign-in</dt>
+                  <dd className="text-graphite">
+                    {editing.login.state === "none"
+                      ? "No sign-in account yet"
+                      : editing.login.state === "invited"
+                        ? "Account ready — they haven't signed in"
+                        : `Last signed in ${longDate(editing.login.lastSignIn)}`}
+                    {editing.login.state === "none" && (
+                      <Button type="button" variant="outline" size="sm" className="mt-2 flex" onClick={onCreateLogin} disabled={pending}>
+                        Create login
+                      </Button>
+                    )}
+                  </dd>
+                  <dt className="text-muted-foreground">Invitation</dt>
+                  <dd className="text-graphite">
+                    {editing.portalInvitedAt ? `Sent ${longDate(editing.portalInvitedAt)}` : "Not sent"}
+                    <span className="text-muted-foreground"> {editing.portalInvitedAt ? "" : "· goes out in waves at launch"}</span>
+                  </dd>
                   {/* The Terms of Membership (lib/terms.ts): the portal stays closed until the current version is agreed. */}
                   <dt className="text-muted-foreground">Terms</dt>
                   <dd className="text-graphite">
@@ -743,56 +785,14 @@ export function MembersManager({
                       <>
                         Not agreed yet
                         <span className="block text-[13px] text-muted-foreground">
-                          {editing.terms ? `Agreed to an earlier version on ${tableDate(editing.terms.acceptedAt)}. ` : ""}They&rsquo;re asked when they next open the portal; it stays closed until they agree.
+                          {editing.terms ? `Agreed to an earlier version on ${tableDate(editing.terms.acceptedAt)}. ` : ""}Asked the next time they open the portal.
                         </span>
                       </>
                     )}
                   </dd>
-                  <dt className="text-muted-foreground">Billing</dt>
-                  <dd className="text-graphite">
-                    <StripePanel key={editing.id} memberId={editing.id} canAct={canManageMoney} onChanged={() => router.refresh()} />
-                  </dd>
-                  {/* Beyond the plan price (lib/stripe/extras.ts): the mailbox, and one-off invoices. */}
-                  <dt className="text-muted-foreground">Mailbox</dt>
-                  <dd className="text-graphite">
-                    <MailboxControl
-                      key={`mb-${editing.id}`}
-                      memberId={editing.id}
-                      mailbox={editing.mailbox}
-                      teammateOf={editing.teamOwnerId ? (members.find((x) => x.id === editing.teamOwnerId)?.name ?? "the team's owner") : null}
-                      canAct={canManageMoney && !billingViewOnly}
-                      onChanged={() => {
-                        setBillingVersion((v) => v + 1);
-                        router.refresh();
-                      }}
-                    />
-                  </dd>
-                  {canManageMoney && !billingViewOnly && (
-                    <>
-                      <dt className="text-muted-foreground">Invoice</dt>
-                      <dd className="text-graphite">
-                        <InvoiceComposer
-                          key={`inv-${editing.id}`}
-                          memberId={editing.id}
-                          payerName={editing.teamOwnerId ? (members.find((x) => x.id === editing.teamOwnerId)?.name ?? "the team's owner") : null}
-                          onChanged={() => {
-                            setBillingVersion((v) => v + 1);
-                            router.refresh();
-                          }}
-                        />
-                      </dd>
-                    </>
-                  )}
-                  <dt className="text-muted-foreground">Added by</dt>
-                  <dd className="text-graphite">
-                    {{ admin: "Staff", import: "Member import", application: "Approved application", team: "Their team", stripe: "Stripe checkout" }[editing.source]}
-                  </dd>
                 </dl>
               </RecordSection>
             )}
-
-            {/* Billing history: what the member sees in Manage billing, read only. Only once there's a Stripe customer. */}
-            {editing?.stripeCustomerId && <BillingHistory key={`bh-${editing.id}-${billingVersion}`} memberId={editing.id} />}
 
             <RecordSection title="Staff only" note="Never shown to the member.">
               {/* Label left, control right — the same Row as every other section. */}
@@ -819,6 +819,12 @@ export function MembersManager({
                 <Textarea id="m-notes" value={draft.notes} onChange={(e) => set("notes")(e.target.value)} className="min-h-24" />
               </Row>
             </RecordSection>
+
+            {editing && (
+              <p className="text-[13px] text-muted-foreground">
+                Added by {{ admin: "staff", import: "the member import", application: "an approved application", team: "their team", stripe: "Stripe checkout" }[editing.source]}
+              </p>
+            )}
 
             {drawerError && (
               <p role="alert" className="text-sm text-geekdom-red">
@@ -923,12 +929,12 @@ function MemberList({
   record reads like Linear's properties panel rather than a stacked form.
   Below sm the label sits above.
 */
-function RecordSection({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+function RecordSection({ title, note, children }: { title: string; note?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section>
       <div className="mb-4 flex items-baseline justify-between gap-4 border-b border-border pb-2">
         <h3 className={cn(ADMIN_LABEL, "shrink-0 whitespace-nowrap text-graphite")}>{title}</h3>
-        {note && <p className="text-[13px] text-muted-foreground">{note}</p>}
+        {note && <div className="text-[13px] text-muted-foreground">{note}</div>}
       </div>
       <div className="flex flex-col gap-4">{children}</div>
     </section>
@@ -1122,16 +1128,32 @@ const SOON_YEARS = [0, 1, 2].map((n) => {
 });
 
 /*
-  BILLING HISTORY — the member's own Manage billing list, for staff (Jesse,
-  November 2026: Management had to open Stripe to see whether someone had
-  paid). The same read (getBilling) and the same rows (InvoiceRow), so staff
-  and member describe a bill identically. READ ONLY: no Pay now, nothing that
-  moves money — PDF and receipt links only. Shown once the member has a
-  Stripe customer; the Billing row above holds the controls.
-*/
-const HISTORY_RECENT = 6;
+  BILLING, IN ONE PLACE (Jesse, December 2026 — the old rows were "really
+  confusing to follow"). Top to bottom:
 
-function BillingHistory({ memberId }: { memberId: string }) {
+    · a BOX that answers what they pay, where, and when: Club (or "Not
+      started yet"), each Coworks plan with its price and next charge, the
+      card, the mailbox — every line names its source;
+    · the ACTIONS (Management, and not on a view-only copy): start Club
+      billing on the card on file, cancel or keep it, link by email/cus_…;
+    · PAYMENTS, one line each — date, what it was for, amount, status, one
+      link — newest three, the rest behind "Show all".
+
+  The reads: stripeSnapshot (the box) and memberBilling — the member's own
+  Manage billing read (getBilling) — for the payments. READ ONLY below the
+  box: nothing in Payments moves money.
+*/
+const PAYMENTS_SHOWN = 3;
+
+const payDate = (iso: string) => {
+  const d = new Date(iso);
+  const thisYear = d.getFullYear() === new Date().getFullYear();
+  return new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", ...(thisYear ? {} : { year: "numeric" }) }).format(d);
+};
+
+const STATUS_WORD: Record<string, string> = { paid: "Paid", open: "Due", void: "Void", uncollectible: "Unpaid", draft: "Draft" };
+
+function Payments({ memberId }: { memberId: string }) {
   const [b, setB] = React.useState<BillingView | null | undefined>(undefined);
   const [failed, setFailed] = React.useState(false);
   const [all, setAll] = React.useState(false);
@@ -1141,93 +1163,87 @@ function BillingHistory({ memberId }: { memberId: string }) {
       .catch(() => setFailed(true));
   }, [memberId]);
 
-  const lastPaid = b?.invoices.find((i) => i.status === "paid");
-  const shown = b ? (all ? b.invoices : b.invoices.filter((inv, i) => i < HISTORY_RECENT || inv.status === "open")) : [];
-  const folded = b ? b.invoices.length - shown.length : 0;
-  const note = b
-    ? b.state === "past_due"
-      ? null
-      : lastPaid
-        ? `Last paid ${lastPaid.amount} on ${shortDate(lastPaid.date)}`
-        : "No payments yet"
-    : undefined;
+  if (failed) return <p className="text-sm text-muted-foreground">Couldn&rsquo;t reach Stripe for their payments just now.</p>;
+  if (b === undefined) return <p className="text-sm text-muted-foreground">Reading payments…</p>;
+  if (b === null) return null;
+
+  // A $0 "paid" line (a trial's opening invoice) isn't a payment anyone needs to read.
+  const list = b.invoices.filter((i) => !(i.status === "paid" && /^\$0(\.00)?$/.test(i.amount)));
+  const shown = all ? list : list.filter((inv, i) => i < PAYMENTS_SHOWN || inv.status === "open");
+  const lastPaid = list.find((i) => i.status === "paid");
 
   return (
-    <RecordSection title="Billing history" note={note ?? undefined}>
-      {failed ? (
-        <p className="text-sm text-muted-foreground">Couldn&rsquo;t reach Stripe just now.</p>
-      ) : b === undefined ? (
-        <p className="text-sm text-muted-foreground">Reading Stripe…</p>
-      ) : b === null ? (
-        <p className="text-sm text-muted-foreground">Stripe isn&rsquo;t connected on this copy of the site.</p>
-      ) : (
-        <>
-          {b.state === "past_due" && (
-            // The one red line: a failed charge is the thing staff open this for.
-            <p className="border border-dashed border-geekdom-red px-3 py-2 text-sm text-graphite">
-              <span className="text-geekdom-red">Past due</span>
-              {b.open ? ` · ${b.open.amount} owed` : ""} — Stripe retries the card, and they&rsquo;ve been emailed to update it. They keep access meanwhile.
-            </p>
-          )}
-          {!b.upcoming && b.invoices.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No invoices yet.</p>
-          ) : (
-            <ul className="-mt-2 border-b border-border text-sm">
-              {b.upcoming && (
-                <InvoiceRow
-                  title={b.upcoming.kind === "resumes" ? `Complimentary until ${shortDate(b.upcoming.date)}` : monthOf(b.upcoming.periodStart)}
-                  mark="upcoming"
-                  detail={
-                    b.upcoming.kind === "resumes"
-                      ? "Billing resumes"
-                      : `Club membership${b.upcoming.periodEnd ? ` · ${dayOf(b.upcoming.periodStart)} – ${dayOf(b.upcoming.periodEnd)}` : ""}`
-                  }
-                  amount={b.upcoming.amount}
-                  when={`Charged ${shortDate(b.upcoming.date)}${b.card ? ` to •••• ${b.card.last4}` : ""}`}
-                />
-              )}
-              {shown.map((inv) => {
-                const mark = invoiceMark(inv.status);
-                return (
-                  <InvoiceRow
-                    key={inv.id}
-                    title={inv.label && inv.label !== "Mailbox" ? inv.label : monthOf(inv.periodStart)}
-                    mark={mark}
-                    detail={[inv.otherPlan ? `${inv.otherPlan} (Coworks)` : inv.label === "Mailbox" ? "Mailbox" : inv.label ? "One-off invoice" : "Club membership", inv.number].filter(Boolean).join(" · ")}
-                    amount={inv.amount}
-                    when={invoiceWhen(inv, mark)}
-                  >
-                    {inv.pdf && (
-                      <a href={inv.pdf} target="_blank" rel="noreferrer noopener" className="inline-flex h-7 items-center gap-1 border border-border px-2 text-xs text-graphite hover:border-graphite">
-                        PDF
-                        <ArrowUpRight className="h-3 w-3" strokeWidth={1.6} aria-hidden="true" />
-                      </a>
-                    )}
-                    {inv.hosted && inv.status === "paid" && (
-                      <a href={inv.hosted} target="_blank" rel="noreferrer noopener" className="inline-flex h-7 items-center gap-1 border border-border px-2 text-xs text-graphite hover:border-graphite">
-                        Receipt
-                        <ArrowUpRight className="h-3 w-3" strokeWidth={1.6} aria-hidden="true" />
-                      </a>
-                    )}
-                  </InvoiceRow>
-                );
-              })}
-            </ul>
-          )}
-          {folded > 0 ? (
-            <button type="button" onClick={() => setAll(true)} className="self-start text-sm text-graphite underline decoration-clay decoration-1 underline-offset-4">
-              Show {folded} earlier {folded === 1 ? "invoice" : "invoices"}
-            </button>
-          ) : (
-            b.olderInvoices && all && <p className="text-[13px] text-muted-foreground">Older invoices are in Stripe (Open in Stripe, above).</p>
-          )}
-        </>
+    <div className="flex flex-col gap-2">
+      <div className="flex items-baseline justify-between gap-4">
+        <h4 className="text-[13px] font-medium text-graphite">Payments</h4>
+        <span className="text-[13px] text-muted-foreground">{lastPaid ? `Last paid ${lastPaid.amount} on ${payDate(lastPaid.date)}` : "No payments yet"}</span>
+      </div>
+      {b.state === "past_due" && (
+        // The one red line: a failed charge is the thing staff open this for.
+        <p className="border border-dashed border-geekdom-red px-3 py-2 text-sm text-graphite">
+          <span className="text-geekdom-red">Past due</span>
+          {b.open ? ` · ${b.open.amount} owed` : ""} — Stripe retries the card, and they&rsquo;ve been emailed to update it. They keep access meanwhile.
+        </p>
       )}
-    </RecordSection>
+      {list.length > 0 && (
+        <ul className="border-t border-border text-sm">
+          {shown.map((inv) => {
+            const what = inv.otherPlan ? `${inv.otherPlan} (Coworks)` : inv.label === "Mailbox" ? "Mailbox" : inv.label ? inv.label : "Club membership";
+            const href = inv.status === "paid" ? (inv.hosted ?? inv.pdf) : (inv.pdf ?? inv.hosted);
+            return (
+              <li key={inv.id} className="grid grid-cols-[4.75rem_minmax(0,1fr)_auto_3.25rem_1rem] items-center gap-x-3 border-b border-border py-2">
+                <span className="tabular-nums text-muted-foreground">{payDate(inv.date)}</span>
+                <span className="truncate text-graphite" title={inv.number ? `${what} · ${inv.number}` : what}>
+                  {what}
+                </span>
+                <span className="text-right tabular-nums text-graphite">{inv.amount}</span>
+                <span className={cn("text-[13px]", inv.status === "open" ? "text-geekdom-red" : "text-muted-foreground")}>{STATUS_WORD[inv.status] ?? inv.status}</span>
+                {href ? (
+                  <a href={href} target="_blank" rel="noreferrer noopener" aria-label={`${inv.status === "paid" ? "Receipt" : "Invoice"} for ${what}, ${payDate(inv.date)}`} className="text-muted-foreground hover:text-graphite">
+                    <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.7} aria-hidden="true" />
+                  </a>
+                ) : (
+                  <span />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {list.length > shown.length ? (
+        <button type="button" onClick={() => setAll(true)} className="self-start text-sm text-graphite underline decoration-clay decoration-1 underline-offset-4">
+          Show all {list.length} payments
+        </button>
+      ) : all && list.length > PAYMENTS_SHOWN ? (
+        <button type="button" onClick={() => setAll(false)} className="self-start text-sm text-graphite underline decoration-clay decoration-1 underline-offset-4">
+          Show fewer
+        </button>
+      ) : null}
+      {all && b.olderInvoices && <p className="text-[13px] text-muted-foreground">Older payments are in Stripe.</p>}
+    </div>
   );
 }
 
-function StripePanel({ memberId, canAct, onChanged }: { memberId: string; canAct: boolean; onChanged: () => void }) {
+function BillingSection({
+  memberId,
+  canAct,
+  historyVersion,
+  onChanged,
+  onSnapshot,
+  rows,
+  mailbox,
+  invoice,
+}: {
+  memberId: string;
+  canAct: boolean;
+  historyVersion: number;
+  onChanged: () => void;
+  onSnapshot?: (s: StripeSnapshot) => void;
+  /** Record facts that belong beside billing: a complimentary period, why they're leaving. */
+  rows: React.ReactNode;
+  mailbox: React.ReactNode;
+  invoice: React.ReactNode;
+}) {
   const [snap, setSnap] = React.useState<StripeSnapshot | null>(null);
   const [failed, setFailed] = React.useState(false);
   const [query, setQuery] = React.useState("");
@@ -1242,151 +1258,133 @@ function StripePanel({ memberId, canAct, onChanged }: { memberId: string; canAct
   const [endWhen, setEndWhen] = React.useState<"end_of_period" | "now">("end_of_period");
   const [exit, setExit] = React.useState<ExitAnswer>({ reason: null, note: "" });
 
-  function runCancel(fn: () => Promise<{ ok: boolean; message: string }>) {
-    startTransition(async () => {
-      const res = await fn();
-      setMsg({ ok: res.ok, text: res.message });
-      if (res.ok) {
-        setCancelling(false);
-        load();
-        onChanged();
-      }
-    });
-  }
-
   const load = React.useCallback(() => {
     stripeSnapshot(memberId)
-      .then((s) => setSnap(s))
+      .then((s) => {
+        setSnap(s);
+        onSnapshot?.(s);
+      })
       .catch(() => setFailed(true));
-  }, [memberId]);
+  }, [memberId, onSnapshot]);
   React.useEffect(() => {
     load();
   }, [load]);
 
-  function link() {
-    startTransition(async () => {
-      const res = await linkStripe(memberId, query);
-      setMsg({ ok: res.ok, text: res.message });
-      if (res.ok) {
-        setQuery("");
-        load();
-        onChanged();
-      }
-    });
+  function after(res: { ok: boolean; message: string }, done: () => void) {
+    setMsg({ ok: res.ok, text: res.message });
+    if (res.ok) {
+      done();
+      load();
+      onChanged();
+    }
   }
-
-  function start() {
+  const runCancel = (fn: () => Promise<{ ok: boolean; message: string }>) => startTransition(async () => after(await fn(), () => setCancelling(false)));
+  const link = () => startTransition(async () => after(await linkStripe(memberId, query), () => setQuery("")));
+  const start = () => {
     const iso = when === "now" ? "now" : `${date.year}-${date.month}-${date.day}T18:00:00.000Z`;
-    startTransition(async () => {
-      const res = await startClubBilling(memberId, iso);
-      setMsg({ ok: res.ok, text: res.message });
-      if (res.ok) {
-        setStarting(false);
-        load();
-        onChanged();
-      }
-    });
-  }
+    startTransition(async () => after(await startClubBilling(memberId, iso), () => setStarting(false)));
+  };
 
-  if (failed) return <span className="text-muted-foreground">Couldn&rsquo;t reach Stripe just now.</span>;
-  if (!snap) return <span className="text-muted-foreground">Checking Stripe…</span>;
-  if (!snap.configured) return <span className="text-muted-foreground">Stripe isn&rsquo;t connected on this copy of the site.</span>;
-  if (snap.elsewhere)
-    return (
-      <span className="text-[13px] leading-relaxed text-muted-foreground">
-        Linked to <span className="font-mono text-graphite">{snap.customerId}</span> on Geekdom&rsquo;s live Stripe account. This copy of the site uses
-        Stripe&rsquo;s test account, so their billing shows on the live site only.
+  const linked = Boolean(snap?.customerId && !snap.elsewhere);
+  const act = Boolean(snap && canAct && !snap.viewOnly);
+
+  const note =
+    snap && linked ? (
+      <span className="flex items-center gap-3">
+        {snap.viewOnly && <span>View only</span>}
+        <a
+          href={`https://dashboard.stripe.com/customers/${snap.customerId}`}
+          target="_blank"
+          rel="noreferrer noopener"
+          className="inline-flex items-center gap-1 text-graphite underline decoration-clay decoration-1 underline-offset-2"
+        >
+          Open in Stripe
+          <ExternalLink className="h-3 w-3" strokeWidth={1.7} aria-hidden="true" />
+        </a>
       </span>
-    );
-  // View-only billing (STRIPE_VIEW_ONLY): everything shows; nothing that changes Stripe is offered. Linking still is — it only writes our record.
-  const act = canAct && !snap.viewOnly;
+    ) : undefined;
+
+  const ROW_DT = "text-muted-foreground";
+  const box = (inner: React.ReactNode) => (
+    <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-4 gap-y-2 border border-border bg-bone-light px-4 py-3 text-sm">{inner}</dl>
+  );
 
   return (
-    <div className="flex flex-col gap-2">
-      {snap.customerId ? (
+    <RecordSection title="Billing" note={note}>
+      {failed ? (
+        <p className="text-sm text-muted-foreground">Couldn&rsquo;t reach Stripe just now.</p>
+      ) : !snap ? (
+        <p className="text-sm text-muted-foreground">Reading their billing…</p>
+      ) : !snap.configured ? (
         <>
-          <span>
-            {snap.club ? (
-              <>
-                Club · {snap.club.price} · {snap.club.canceling ? "ends" : snap.club.status === "trialing" ? "starts" : "next payment"} {snap.club.next ? compDate(snap.club.next) : "—"}
-              </>
-            ) : (
-              <span className="text-muted-foreground">No Club billing yet</span>
-            )}
-          </span>
-          <span className="text-muted-foreground">{snap.card ?? "No card on file"}</span>
-          {snap.other.length > 0 && <span className="text-muted-foreground">Also paying: {snap.other.join(", ")} (Coworks)</span>}
-          {snap.viewOnly && canAct && (
-            <span className="text-[13px] text-muted-foreground">View only on this copy of the site. Billing changes happen on the live site.</span>
+          <p className="text-sm text-muted-foreground">Stripe isn&rsquo;t connected on this copy of the site.</p>
+          {box(
+            <>
+              <dt className={ROW_DT}>Mailbox</dt>
+              <dd className="text-graphite">{mailbox}</dd>
+              {rows}
+            </>,
           )}
-          <a
-            href={`https://dashboard.stripe.com/customers/${snap.customerId}`}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="inline-flex items-center gap-1.5 self-start underline decoration-clay decoration-1 underline-offset-2"
-          >
-            Open in Stripe
-            <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.7} aria-hidden="true" />
-          </a>
+        </>
+      ) : snap.elsewhere ? (
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          Their billing is on Geekdom&rsquo;s Stripe account, which this copy of the site doesn&rsquo;t read (it&rsquo;s set up for testing). Open them
+          on staging or the live site to see their card and payments.
+        </p>
+      ) : linked ? (
+        <>
+          {box(
+            <>
+              <dt className={ROW_DT}>Club</dt>
+              <dd className="text-graphite">
+                {snap.club ? (
+                  <>
+                    {snap.club.price}
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · {snap.club.canceling ? "ends" : "next charge"} {snap.club.next ? compDate(snap.club.next) : "—"}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-muted-foreground">Not started yet</span>
+                )}
+              </dd>
+              {snap.otherPlans.map((p, i) => (
+                <React.Fragment key={i}>
+                  <dt className={ROW_DT}>Coworks</dt>
+                  <dd className="text-graphite">
+                    {p.name} · {p.price}
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · {p.status === "past_due" ? "past due" : "next charge"} {p.next ? compDate(p.next) : "—"}
+                    </span>
+                  </dd>
+                </React.Fragment>
+              ))}
+              <dt className={ROW_DT}>Card</dt>
+              <dd className={snap.card ? "text-graphite" : "text-muted-foreground"}>{snap.card ?? "None on file"}</dd>
+              <dt className={ROW_DT}>Mailbox</dt>
+              <dd className="text-graphite">{mailbox}</dd>
+              {rows}
+            </>,
+          )}
+
+          {/* ACTIONS — Management, on a copy that can change billing. */}
           {act && snap.club && snap.club.canceling && (
-            <Button type="button" variant="outline" size="sm" className="mt-1 self-start" disabled={pending} onClick={() => runCancel(() => keepClubBilling(memberId))}>
+            <Button type="button" variant="outline" size="sm" className="self-start" disabled={pending} onClick={() => runCancel(() => keepClubBilling(memberId))}>
               {pending ? "Saving…" : "Keep their membership"}
             </Button>
           )}
-          {act && snap.club && !snap.club.canceling && !cancelling && (
-            <button
-              type="button"
-              onClick={() => {
-                setMsg(null);
-                setEndWhen("end_of_period");
-                setExit({ reason: null, note: "" });
-                setCancelling(true);
-              }}
-              className="mt-1 self-start text-sm text-muted-foreground underline decoration-border underline-offset-2 hover:text-graphite hover:decoration-graphite"
-            >
-              Cancel membership…
-            </button>
-          )}
-          {cancelling && snap.club && (
-            <div className="mt-1 flex flex-col gap-3 border border-border bg-bone p-3">
-              <div role="radiogroup" aria-label="When it ends" className="inline-flex self-start border border-border bg-bone-light">
-                {(["end_of_period", "now"] as const).map((v, i) => (
-                  <button
-                    key={v}
-                    type="button"
-                    role="radio"
-                    aria-checked={endWhen === v}
-                    onClick={() => setEndWhen(v)}
-                    className={cn("h-8 px-3 text-[13px] font-medium", i > 0 && "border-l border-border", endWhen === v ? "bg-graphite text-bone" : "text-muted-foreground hover:text-graphite")}
-                  >
-                    {v === "now" ? "Today" : "End of paid period"}
-                  </button>
-                ))}
-              </div>
-              <p className="text-[13px] text-muted-foreground">
-                {endWhen === "now"
-                  ? "Access ends now. No refund for the rest of the month. They're emailed that it has ended."
-                  : `They keep access until ${snap.club.next ? compDate(snap.club.next) : "the period ends"} and aren't charged again. They're emailed, and can undo it until then.`}
-              </p>
-              <ExitSurvey value={exit} onChange={setExit} audience="staff" />
-              <div className="flex items-center gap-3">
-                <Button type="button" variant="ink" size="sm" disabled={pending} onClick={() => runCancel(() => cancelClubBilling(memberId, endWhen, exit))}>
-                  {pending ? "Cancelling…" : endWhen === "now" ? "End membership today" : "Cancel at period end"}
-                </Button>
-                <button type="button" onClick={() => setCancelling(false)} className="text-sm text-muted-foreground underline underline-offset-2">
-                  Keep it
-                </button>
-              </div>
-            </div>
-          )}
           {act && !snap.club && snap.card && !starting && (
-            <Button type="button" variant="outline" size="sm" className="mt-1 self-start" onClick={() => setStarting(true)} disabled={pending}>
-              Start Club billing
+            <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setStarting(true)} disabled={pending}>
+              Start Club billing…
             </Button>
           )}
           {starting && (
-            <div className="mt-1 flex flex-col gap-2 border border-border bg-bone p-3">
-              <p className="text-[13px] text-muted-foreground">On {snap.card}. Nothing is charged before the start date.</p>
+            <div className="flex flex-col gap-2 border border-border bg-bone p-3">
+              <p className="text-[13px] text-muted-foreground">
+                On {snap.card}. Nothing is charged before the start date{snap.otherPlans.length ? " — pick the day their Coworks plan ends, then end it in Coworks" : ""}.
+              </p>
               <div role="radiogroup" aria-label="When billing starts" className="inline-flex self-start border border-border bg-bone-light">
                 {(["now", "date"] as const).map((v, i) => (
                   <button
@@ -1418,35 +1416,91 @@ function StripePanel({ memberId, canAct, onChanged }: { memberId: string; canAct
               </div>
             </div>
           )}
+          {invoice}
+          {cancelling && snap.club && (
+            <div className="flex flex-col gap-3 border border-border bg-bone p-3">
+              <div role="radiogroup" aria-label="When it ends" className="inline-flex self-start border border-border bg-bone-light">
+                {(["end_of_period", "now"] as const).map((v, i) => (
+                  <button
+                    key={v}
+                    type="button"
+                    role="radio"
+                    aria-checked={endWhen === v}
+                    onClick={() => setEndWhen(v)}
+                    className={cn("h-8 px-3 text-[13px] font-medium", i > 0 && "border-l border-border", endWhen === v ? "bg-graphite text-bone" : "text-muted-foreground hover:text-graphite")}
+                  >
+                    {v === "now" ? "Today" : "End of paid period"}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[13px] text-muted-foreground">
+                {endWhen === "now"
+                  ? "Access ends now. No refund for the rest of the month. They're emailed that it has ended."
+                  : `They keep access until ${snap.club.next ? compDate(snap.club.next) : "the period ends"} and aren't charged again. They're emailed, and can undo it until then.`}
+              </p>
+              <ExitSurvey value={exit} onChange={setExit} audience="staff" />
+              <div className="flex items-center gap-3">
+                <Button type="button" variant="ink" size="sm" disabled={pending} onClick={() => runCancel(() => cancelClubBilling(memberId, endWhen, exit))}>
+                  {pending ? "Cancelling…" : endWhen === "now" ? "End membership today" : "Cancel at period end"}
+                </Button>
+                <button type="button" onClick={() => setCancelling(false)} className="text-sm text-muted-foreground underline underline-offset-2">
+                  Keep it
+                </button>
+              </div>
+            </div>
+          )}
+
+          <Payments key={`pay-${memberId}-${historyVersion}`} memberId={memberId} />
+
+          {act && snap.club && !snap.club.canceling && !cancelling && (
+            <button
+              type="button"
+              onClick={() => {
+                setMsg(null);
+                setEndWhen("end_of_period");
+                setExit({ reason: null, note: "" });
+                setCancelling(true);
+              }}
+              className="self-start text-sm text-muted-foreground underline decoration-border underline-offset-2 hover:text-graphite hover:decoration-graphite"
+            >
+              Cancel Club membership…
+            </button>
+          )}
         </>
       ) : (
         <>
           {/*
-            NOT LINKED, said in words (Jesse: "Not linked to Stripe" told a
-            first-time admin nothing). What it means, when it's normal, and
+            NOT LINKED, said in words: what it means, when it's normal, and
             what linking does — then the control, for Management.
           */}
-          <span className="text-graphite">No billing on file</span>
-          <span className="text-[13px] leading-relaxed text-muted-foreground">
-            They aren&rsquo;t paying through Stripe yet — normal for Enterprise, complimentary and imported members. Members who join through
-            the website are linked automatically when they pay.
-          </span>
-          {canAct ? (
+          {box(
             <>
-              <span className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-                Already paying Geekdom on Stripe (for example, from Coworks)? Find them by their Stripe email or customer ID. Their card and
-                payments will show here, and you can start Club billing.
-              </span>
+              <dt className={ROW_DT}>Stripe</dt>
+              <dd className="text-graphite">
+                No billing on file
+                <span className="block text-[13px] leading-relaxed text-muted-foreground">
+                  Normal for Enterprise, complimentary and brand-new members. Members who pay through the website are linked automatically.
+                </span>
+              </dd>
+              <dt className={ROW_DT}>Mailbox</dt>
+              <dd className="text-graphite">{mailbox}</dd>
+              {rows}
+            </>,
+          )}
+          {canAct ? (
+            <div className="flex flex-col gap-2">
+              <span className="text-[13px] leading-relaxed text-muted-foreground">Paying Geekdom under another email (Coworks, say)? Find them by that email or their customer ID.</span>
               <div className="flex gap-2">
                 <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Stripe email, or cus_…" aria-label="Their Stripe email or customer ID" className="h-9" />
-                <Button type="button" variant="outline" size="sm" onClick={link} disabled={pending || !query.trim()}>
+                <Button type="button" variant="outline" size="sm" className="shrink-0 whitespace-nowrap" onClick={link} disabled={pending || !query.trim()}>
                   {pending ? "Finding…" : "Find in Stripe"}
                 </Button>
               </div>
-            </>
+            </div>
           ) : (
             <span className="text-[13px] text-muted-foreground">Geekdom management connects billing.</span>
           )}
+          {invoice}
         </>
       )}
       {msg && (
@@ -1454,6 +1508,6 @@ function StripePanel({ memberId, canAct, onChanged }: { memberId: string; canAct
           {msg.text}
         </p>
       )}
-    </div>
+    </RecordSection>
   );
 }

@@ -61,6 +61,8 @@ export interface StripeSnapshot {
   card: string | null;
   club: { status: string; price: string; next: string | null; canceling: boolean } | null;
   other: string[];
+  /** Each OTHER live plan they pay on Geekdom's account (Coworks' Community and the like): name, price, next charge. */
+  otherPlans: { name: string; price: string; next: string | null; status: string }[];
   /** Linked to a customer this copy's Stripe account doesn't have (live vs test keys). */
   elsewhere?: boolean;
 }
@@ -77,18 +79,35 @@ export async function stripeSnapshot(memberId: string): Promise<StripeSnapshot> 
   const configured = Boolean(env(process.env.STRIPE_SECRET_KEY));
   const viewOnly = stripeViewOnly();
   const { m } = await member(memberId);
-  if (!configured || !m.stripeCustomerId) return { configured, viewOnly, customerId: m.stripeCustomerId ?? null, card: null, club: null, other: [] };
+  if (!configured || !m.stripeCustomerId) return { configured, viewOnly, customerId: m.stripeCustomerId ?? null, card: null, club: null, other: [], otherPlans: [] };
   const stripe = getStripe();
   // A customer from the OTHER Stripe account (linked on the live one, read here with test keys) is "missing", not an error.
   const customer = await stripe.customers.retrieve(m.stripeCustomerId, { expand: ["invoice_settings.default_payment_method"] }).catch((e) => {
     if ((e as { code?: string }).code === "resource_missing") return null;
     throw e;
   });
-  if (!customer || customer.deleted) return { configured, viewOnly, customerId: customer ? null : m.stripeCustomerId, card: null, club: null, other: [], ...(customer ? {} : { elsewhere: true }) };
+  if (!customer || customer.deleted) return { configured, viewOnly, customerId: customer ? null : m.stripeCustomerId, card: null, club: null, other: [], otherPlans: [], ...(customer ? {} : { elsewhere: true }) };
   const s = await summarize(customer);
   let card = cardOf(customer.invoice_settings?.default_payment_method as never);
   if (!card) card = cardOf((await stripe.paymentMethods.list({ customer: customer.id, type: "card", limit: 1 })).data[0]);
   const item = s.club?.items.data[0];
+  // The plans that AREN'T the Club, priced — what a Coworks member actually pays, and when next.
+  const subs = await stripe.subscriptions.list({ customer: customer.id, status: "all", limit: 20 });
+  const names = new Map<string, string>();
+  const otherPlans: StripeSnapshot["otherPlans"] = [];
+  for (const sub of subs.data) {
+    if (!["active", "trialing", "past_due"].includes(sub.status) || sub.id === s.club?.id) continue;
+    let cents = 0;
+    const parts: string[] = [];
+    for (const i of sub.items.data) {
+      const pid = typeof i.price.product === "string" ? i.price.product : i.price.product.id;
+      if (!names.has(pid)) names.set(pid, (await stripe.products.retrieve(pid).catch(() => null))?.name ?? "A plan");
+      parts.push(names.get(pid)!);
+      cents += (i.price.unit_amount ?? 0) * (i.quantity ?? 1);
+    }
+    const interval = sub.items.data[0]?.price.recurring?.interval ?? "month";
+    otherPlans.push({ name: parts.join(" + "), price: `${usd(cents)}/${interval === "year" ? "year" : interval === "week" ? "week" : "month"}`, next: periodEnd(sub)?.toISOString() ?? null, status: sub.status });
+  }
   return {
     configured,
     viewOnly,
@@ -103,6 +122,7 @@ export async function stripeSnapshot(memberId: string): Promise<StripeSnapshot> 
         }
       : null,
     other: s.activeOther,
+    otherPlans,
   };
 }
 
