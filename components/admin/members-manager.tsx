@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ArrowUpRight, ChevronDown, ExternalLink, Plus, Search, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/field";
 import { Combobox } from "@/components/ui/combobox";
@@ -20,6 +20,7 @@ import type { Member } from "@/lib/admin/types";
 import { compActive, compDate, compLine, compRunning, compUntil, isPerk, perkSummary, type PerkTag } from "@/lib/perks";
 import { cancelClubBilling, keepClubBilling, linkStripe, memberBilling, startClubBilling, stripeSnapshot, stripeSuggestion, type StripeSnapshot, type StripeSuggestion } from "@/lib/admin/stripe-actions";
 import { sendPortalInvite, sendTermsReminder } from "@/lib/admin/member-email-actions";
+import { memberDetails, type HistoryEvent } from "@/lib/admin/member-history-actions";
 import type { BillingView } from "@/lib/stripe/billing";
 import { ExitSurvey, type ExitAnswer } from "@/components/portal/exit-survey";
 import { InvoiceComposer, MailboxControl } from "@/components/admin/billing-extras";
@@ -88,6 +89,8 @@ const VIEWS = [
   { value: "never", label: "Never signed in" },
   { value: "nologin", label: "No login yet" },
   { value: "comp", label: "Complimentary" },
+  // The move from Coworks (lib/transition.ts): linked members whose Stripe customer still has a Coworks plan.
+  { value: "coworks", label: "On a Coworks plan" },
   { value: "paused", label: "Paused" },
   { value: "canceled", label: "Canceled" },
   { value: "former", label: "All former members" },
@@ -98,7 +101,8 @@ const FORMER_VIEWS: View[] = ["paused", "canceled", "former"];
 /** Plan — Team and Enterprise accounts at a glance. A teammate counts under their team's plan. */
 const PLAN_FILTER = [{ value: "all", label: "All plans" }, ...PLANS.map((p) => ({ value: p.id, label: p.name }))];
 
-function inView(m: MemberRow, view: View): boolean {
+function inView(m: MemberRow, view: View, coworks: Set<string>): boolean {
+  if (view === "coworks") return Boolean(m.stripeCustomerId && coworks.has(m.stripeCustomerId));
   if (view === "paused") return m.status === "inactive";
   if (view === "canceled") return m.status === "canceled";
   if (view === "former") return !isCurrent(m);
@@ -217,6 +221,7 @@ export function MembersManager({
   startMemberId,
   canManageMoney = false,
   billingViewOnly = false,
+  coworksCustomers = [],
 }: {
   members: MemberRow[];
   /** Team and Enterprise accounts — the slide-out's Team dropdown. */
@@ -229,6 +234,8 @@ export function MembersManager({
   canManageMoney?: boolean;
   /** STRIPE_VIEW_ONLY: billing reads, but nothing here may change it (lib/stripe/server.ts). */
   billingViewOnly?: boolean;
+  /** Stripe customers with a live Coworks plan (lib/stripe/money.ts) — the "On a Coworks plan" view. */
+  coworksCustomers?: string[];
   /** Tag definitions (Settings → Tags & perks) — for the slide-out's "what saving will do". */
   perks?: PerkTag[];
   /** Open "Add a member" straight away — the Overview's quick action (?add=1). */
@@ -268,6 +275,13 @@ export function MembersManager({
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [notice, setNotice] = React.useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [drawerError, setDrawerError] = React.useState<string | null>(null);
+  // READ FIRST, EDIT ON PURPOSE (Jesse, December 2026): a member opens as a record;
+  // "Edit" turns Membership, Member and Staff only into fields and brings the Save bar.
+  // Billing and Portal act at once, always. Adding someone starts in edit.
+  const [recordEdit, setRecordEdit] = React.useState(startAdding);
+  const [savedNote, setSavedNote] = React.useState<string | null>(null);
+  // Their phone (from the application) and history (lib/admin/member-history-actions.ts).
+  const [details, setDetails] = React.useState<{ id: string; phone: string | null; history: HistoryEvent[] } | null>(null);
 
   const editing = draft?.id ? members.find((m) => m.id === draft.id) ?? null : null;
   const billingElsewhere = Boolean(billingSnap?.elsewhere && billingSnap.id === editing?.stripeCustomerId);
@@ -279,6 +293,7 @@ export function MembersManager({
   );
 
   const current = React.useMemo(() => members.filter(isCurrent), [members]);
+  const coworksSet = React.useMemo(() => new Set(coworksCustomers), [coworksCustomers]);
   const former = React.useMemo(() => members.filter((m) => !isCurrent(m)), [members]);
 
   // Search and tag apply to both lists; the view applies to current members.
@@ -295,7 +310,7 @@ export function MembersManager({
   );
   // A former view shows former members in the main table, and the fold goes away.
   const formerView = FORMER_VIEWS.includes(view);
-  const shownCurrent = (formerView ? former : current).filter((m) => matches(m) && inView(m, view));
+  const shownCurrent = (formerView ? former : current).filter((m) => matches(m) && inView(m, view, coworksSet));
   const shownFormer = formerView ? [] : former.filter(matches);
 
   const filtering = Boolean(query) || view !== "all" || tag !== "all" || planFilter !== "all";
@@ -305,10 +320,62 @@ export function MembersManager({
 
   function open(d: Draft) {
     setDraft(d);
+    setRecordEdit(!d.id);
+    setSavedNote(null);
     setErrors({});
     setDrawerError(null);
     setNotice(null);
     setDrawerOpen(true);
+  }
+
+  // Phone and history for the open member — again after a save (the record's updatedAt moves).
+  const editingId = editing?.id;
+  const editingUpdated = editing?.updatedAt;
+  React.useEffect(() => {
+    if (!drawerOpen || !editingId) return;
+    let live = true;
+    memberDetails(editingId)
+      .then((d) => live && setDetails({ id: editingId, ...d }))
+      .catch(() => live && setDetails({ id: editingId, phone: null, history: [] }));
+    return () => {
+      live = false;
+    };
+  }, [drawerOpen, editingId, editingUpdated]);
+  const shownDetails = details && details.id === editingId ? details : null;
+
+  // PREVIOUS / NEXT through the list as it's shown (sort and filters), j / k
+  // outside a text field — Applications' pattern. Not while editing: unsaved
+  // changes would be lost.
+  const navList = ordered(shownCurrent);
+  const navIndex = editing ? navList.findIndex((m) => m.id === editing.id) : -1;
+  const goTo = (step: number) => {
+    const next = navIndex >= 0 ? navList[navIndex + step] : undefined;
+    if (next) open(fromRow(next));
+  };
+  // The key handler reads the latest goTo through a ref, kept current after each render.
+  const goRef = React.useRef(goTo);
+  React.useEffect(() => {
+    goRef.current = goTo;
+  });
+  React.useEffect(() => {
+    if (!drawerOpen || recordEdit || !editingId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.closest("input, textarea, select, [contenteditable=true], [role=combobox], [role=listbox]") || t.isContentEditable)) return;
+      if (e.key === "j") goRef.current(1);
+      if (e.key === "k") goRef.current(-1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawerOpen, recordEdit, editingId]);
+
+  function cancelEdit() {
+    if (!editing) return close();
+    setDraft(fromRow(editing));
+    setErrors({});
+    setDrawerError(null);
+    setRecordEdit(false);
   }
 
   function onSave(e: React.FormEvent) {
@@ -335,12 +402,14 @@ export function MembersManager({
         notify: draft.notify,
       });
       if (res.ok) {
-        setNotice({
-          tone: "ok",
-          text: draft.id
-            ? `Saved.${res.note ? ` ${res.note}` : ""}`
-            : `${draft.name} is a member. They can sign in at /sign-in with ${draft.email}.${res.note ? ` ${res.note}` : ""}`,
-        });
+        if (draft.id) {
+          // Saved: back to the record, still open, with what happened said beside it.
+          setRecordEdit(false);
+          setSavedNote(`Saved.${res.note ? ` ${res.note}` : ""}`);
+          router.refresh();
+          return;
+        }
+        setNotice({ tone: "ok", text: `${draft.name} is a member. They can sign in at /sign-in with ${draft.email}.${res.note ? ` ${res.note}` : ""}` });
         setDrawerOpen(false);
         router.refresh();
       } else {
@@ -542,28 +611,70 @@ export function MembersManager({
         title={draft?.id ? editing?.name ?? "Member" : "Add a member"}
         description={
           editing ? (
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span>{editing.email}</span>
-              <MemberStatusLabel status={editing.status} />
+            <span className="flex flex-col gap-1.5">
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span>{editing.email}</span>
+                {shownDetails?.phone && <span className="tabular-nums">{shownDetails.phone}</span>}
+                <MemberStatusLabel status={editing.status} />
+              </span>
+              {/* Where to look further: their application (answers, write-up, decision) and their directory profile. */}
+              {(editing.applicationId || editing.profile?.listed !== false) && (
+                <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
+                  {editing.applicationId && (
+                    <Link href={`/portal/admin/applications/${editing.applicationId}`} target="_blank" className="inline-flex items-center gap-1 text-graphite underline decoration-clay decoration-1 underline-offset-2">
+                      Application
+                      <ArrowUpRight className="h-3 w-3" strokeWidth={1.7} aria-hidden="true" />
+                    </Link>
+                  )}
+                  {isCurrent(editing) && editing.profile?.listed !== false && (
+                    <Link href={`/portal/directory?m=${editing.id}`} target="_blank" className="inline-flex items-center gap-1 text-graphite underline decoration-clay decoration-1 underline-offset-2">
+                      Directory profile
+                      <ArrowUpRight className="h-3 w-3" strokeWidth={1.7} aria-hidden="true" />
+                    </Link>
+                  )}
+                </span>
+              )}
             </span>
           ) : (
             "They can sign in as soon as you add them. No email is sent."
           )
         }
         footer={
-          <>
-            <Button type="submit" form="member-form" variant="ink" disabled={pending || (Boolean(draft?.id) && !dirty)}>
-              {pending ? "Saving…" : draft?.id ? "Save changes" : "Add member"}
-            </Button>
-            <Button type="button" variant="ghost" onClick={close} disabled={pending}>
-              {draft?.id && !dirty ? "Close" : "Cancel"}
-            </Button>
-            {draft?.id && dirty && <span className="text-[13px] text-muted-foreground">Unsaved changes</span>}
-          </>
+          editing && !recordEdit ? (
+            // Reading: nothing to save. Close, and step through the list.
+            <>
+              <Button type="button" variant="ghost" onClick={close}>
+                Close
+              </Button>
+              {navIndex >= 0 && navList.length > 1 && (
+                <span className="ml-auto flex items-center gap-1 text-[13px] text-muted-foreground">
+                  <Button type="button" variant="ghost" size="sm" onClick={() => goTo(-1)} disabled={navIndex <= 0} aria-label="Previous member (k)">
+                    <ChevronLeft className="h-4 w-4" strokeWidth={1.8} />
+                  </Button>
+                  <span className="tabular-nums">
+                    {navIndex + 1} of {navList.length}
+                  </span>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => goTo(1)} disabled={navIndex >= navList.length - 1} aria-label="Next member (j)">
+                    <ChevronRight className="h-4 w-4" strokeWidth={1.8} />
+                  </Button>
+                </span>
+              )}
+            </>
+          ) : (
+            <>
+              <Button type="submit" form="member-form" variant="ink" disabled={pending || (Boolean(draft?.id) && !dirty)}>
+                {pending ? "Saving…" : draft?.id ? "Save changes" : "Add member"}
+              </Button>
+              <Button type="button" variant="ghost" onClick={editing ? cancelEdit : close} disabled={pending}>
+                Cancel
+              </Button>
+              {draft?.id && dirty && <span className="text-[13px] text-muted-foreground">Unsaved changes</span>}
+            </>
+          )
         }
       >
         {draft && (
-          <form id="member-form" onSubmit={onSave} noValidate className="flex flex-col gap-8">
+          <div className="flex flex-col gap-8">
             {/*
               WHAT STAFF OPEN A MEMBER FOR COMES FIRST (Jesse, December 2026):
               are they paying, and have they signed in — Billing, then Portal.
@@ -667,6 +778,25 @@ export function MembersManager({
                       <dd className="text-graphite">{editing.onboarding.done.length >= 4 ? "Done" : `${editing.onboarding.done.length} of 4 steps`}</dd>
                     </>
                   )}
+                  {/* How other members see them (lib/directory.ts): listed by default, their headline and topics. */}
+                  <dt className="text-muted-foreground">Directory</dt>
+                  <dd className="text-graphite">
+                    {editing.profile?.listed === false ? (
+                      <span className="text-muted-foreground">Hidden — they turned it off</span>
+                    ) : (
+                      <>
+                        Listed
+                        {editing.profile?.headline ? (
+                          <span className="block text-[13px] text-muted-foreground">&ldquo;{editing.profile.headline}&rdquo;</span>
+                        ) : (
+                          <span className="text-muted-foreground"> · no headline yet</span>
+                        )}
+                        {(editing.profile?.askMeAbout?.length ?? 0) > 0 && (
+                          <span className="block text-[13px] text-muted-foreground">Ask me about: {editing.profile!.askMeAbout.join(", ")}</span>
+                        )}
+                      </>
+                    )}
+                  </dd>
                   <dt className="text-muted-foreground">Invitation</dt>
                   <dd className="text-graphite">
                     {editing.portalInvitedAt ? `Sent ${longDate(editing.portalInvitedAt)}` : "Not sent"}
@@ -709,6 +839,37 @@ export function MembersManager({
               </RecordSection>
             )}
 
+        {/*
+          THE TEAM, for an owner — outside the form above, because it carries
+          its own add form (forms can't nest). Built from the list already on
+          the page: teammates are the members pointing at this one.
+        */}
+        {draft && editing && !editing.teamOwnerId && hasTeam(editing.plan) && (
+          <div>
+            <RecordSection title="Team">
+              <TeamCard
+                tone="plain"
+                team={{
+                  ownerName: editing.name,
+                  company: editing.company,
+                  plan: editing.plan === "enterprise" ? "enterprise" : "team",
+                  seats: planOf(editing.plan).seats,
+                  teammates: members
+                    .filter((m) => m.teamOwnerId === editing.id)
+                    .map((m) => ({ id: m.id, name: m.name, email: m.email, status: m.status })),
+                }}
+                add={(input) => addTeammateForOwner(editing.id, input)}
+                remove={(id) => removeTeammateForOwner(editing.id, id)}
+              />
+            </RecordSection>
+          </div>
+        )}
+
+            <form id="member-form" onSubmit={onSave} noValidate className="flex flex-col gap-8">
+            {editing && !recordEdit ? (
+              <MemberRecord member={editing} teams={teams} perks={perks} savedNote={savedNote} onEdit={() => { setSavedNote(null); setRecordEdit(true); }} />
+            ) : (
+            <>
             {/* Adding someone: who they are comes first. */}
             {!editing && (
             <RecordSection title="Member">
@@ -928,6 +1089,8 @@ export function MembersManager({
               </Row>
             </RecordSection>
 
+            </>
+            )}
             {editing && (
               <p className="text-[13px] text-muted-foreground">
                 Added by {{ admin: "staff", import: "the member import", application: "an approved application", team: "their team", stripe: "Stripe checkout" }[editing.source]}
@@ -939,31 +1102,10 @@ export function MembersManager({
                 {drawerError}
               </p>
             )}
-          </form>
-        )}
-        {/*
-          THE TEAM, for an owner — outside the form above, because it carries
-          its own add form (forms can't nest). Built from the list already on
-          the page: teammates are the members pointing at this one.
-        */}
-        {draft && editing && !editing.teamOwnerId && hasTeam(editing.plan) && (
-          <div className="mt-8">
-            <RecordSection title="Team">
-              <TeamCard
-                tone="plain"
-                team={{
-                  ownerName: editing.name,
-                  company: editing.company,
-                  plan: editing.plan === "enterprise" ? "enterprise" : "team",
-                  seats: planOf(editing.plan).seats,
-                  teammates: members
-                    .filter((m) => m.teamOwnerId === editing.id)
-                    .map((m) => ({ id: m.id, name: m.name, email: m.email, status: m.status })),
-                }}
-                add={(input) => addTeammateForOwner(editing.id, input)}
-                remove={(id) => removeTeammateForOwner(editing.id, id)}
-              />
-            </RecordSection>
+            </form>
+
+            {/* What has happened to them — the application, the record and the activity log, newest first. */}
+            {editing && <MemberHistory history={shownDetails?.history} />}
           </div>
         )}
       </Drawer>
@@ -1696,5 +1838,136 @@ function PortalEmail({ label, confirm, send, onSent }: { label: string; confirm:
         </span>
       )}
     </span>
+  );
+}
+
+/*
+  THE RECORD, READ (Jesse, December 2026). Membership, Member and Staff only
+  as facts; "Edit" turns all three into the form and brings the Save bar.
+  What was just saved is said under the first heading.
+*/
+function MemberRecord({
+  member: m,
+  teams,
+  perks,
+  savedNote,
+  onEdit,
+}: {
+  member: MemberRow;
+  teams: { id: string; name: string; plan: "team" | "enterprise"; ownerId: string }[];
+  perks: PerkTag[];
+  savedNote: string | null;
+  onEdit: () => void;
+}) {
+  const team = m.teamId ? teams.find((t) => t.id === m.teamId) : undefined;
+  const edit = (
+    <button type="button" onClick={onEdit} className="text-[13px] text-graphite underline decoration-clay decoration-1 underline-offset-2">
+      Edit
+    </button>
+  );
+  const DT = "text-muted-foreground";
+  const grid = "grid grid-cols-[8.5rem_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm";
+  return (
+    <>
+      <RecordSection title="Membership" note={edit}>
+        {savedNote && (
+          <p role="status" className="-mt-1 text-[13px] text-graphite">
+            {savedNote}
+          </p>
+        )}
+        <dl className={grid}>
+          <dt className={DT}>Plan</dt>
+          <dd className="text-graphite">{planOf(m.plan).name}</dd>
+          {m.teamId && (
+            <>
+              <dt className={DT}>Team</dt>
+              <dd className="text-graphite">
+                {team ? (
+                  <Link href="/portal/admin/members/teams" className="underline decoration-clay decoration-1 underline-offset-2">
+                    {team.name}
+                  </Link>
+                ) : (
+                  m.company || "Their team"
+                )}
+                <span className="text-muted-foreground"> · {m.teamOwnerId ? "on the team" : "pays for it"}</span>
+              </dd>
+            </>
+          )}
+          {!m.teamId && m.company && (
+            <>
+              <dt className={DT}>Company</dt>
+              <dd className="text-graphite">{m.company}</dd>
+            </>
+          )}
+          <dt className={DT}>Status</dt>
+          <dd>
+            <MemberStatusLabel status={m.status} />
+          </dd>
+          <dt className={DT}>Member since</dt>
+          <dd className="text-graphite">{longDate(m.joinedAt)}</dd>
+        </dl>
+      </RecordSection>
+
+      <RecordSection title="Member" note={edit}>
+        <dl className={grid}>
+          <dt className={DT}>Name</dt>
+          <dd className="text-graphite">{m.name}</dd>
+          <dt className={DT}>Email</dt>
+          <dd className="break-all text-graphite">{m.email}</dd>
+        </dl>
+      </RecordSection>
+
+      <RecordSection title="Staff only" note={edit}>
+        <dl className={grid}>
+          <dt className={DT}>Tags</dt>
+          <dd className={m.tags.length ? "text-graphite" : "text-muted-foreground"}>
+            {m.tags.length ? m.tags.map((t) => perks.find((p) => p.name === t)?.label ?? t).join(", ") : "None"}
+          </dd>
+          <dt className={DT}>Notes</dt>
+          <dd className={cn("whitespace-pre-line", m.notes ? "text-graphite" : "text-muted-foreground")}>{m.notes || "None"}</dd>
+        </dl>
+      </RecordSection>
+    </>
+  );
+}
+
+/*
+  HISTORY — newest first, ten shown, the rest behind "Show all". Who did it
+  when there's a who; a decision's note in a quieter line.
+*/
+const HISTORY_SHOWN = 10;
+
+function MemberHistory({ history }: { history: HistoryEvent[] | undefined }) {
+  const [all, setAll] = React.useState(false);
+  const fmt = (iso: string) =>
+    new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", year: "numeric" }).format(new Date(iso));
+  return (
+    <RecordSection title="History" note="Never shown to the member.">
+      {history === undefined ? (
+        <p className="text-sm text-muted-foreground">Reading their history…</p>
+      ) : history.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nothing recorded yet.</p>
+      ) : (
+        <>
+          <ol className="flex flex-col text-sm">
+            {(all ? history : history.slice(0, HISTORY_SHOWN)).map((h, i) => (
+              <li key={i} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-4 border-b border-border py-2 last:border-b-0">
+                <span className="tabular-nums text-muted-foreground">{fmt(h.at)}</span>
+                <span className="min-w-0">
+                  <span className="text-graphite">{h.what}</span>
+                  {h.who && <span className="text-muted-foreground"> · {h.who}</span>}
+                  {h.note && <span className="mt-0.5 block text-[13px] text-muted-foreground">{h.note}</span>}
+                </span>
+              </li>
+            ))}
+          </ol>
+          {history.length > HISTORY_SHOWN && (
+            <button type="button" onClick={() => setAll((v) => !v)} className="self-start text-sm text-graphite underline decoration-clay decoration-1 underline-offset-4">
+              {all ? "Show fewer" : `Show all ${history.length}`}
+            </button>
+          )}
+        </>
+      )}
+    </RecordSection>
   );
 }
