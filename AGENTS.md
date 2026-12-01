@@ -93,7 +93,7 @@ black and white). [scripts/grade-photos.mjs](scripts/grade-photos.mjs) does
 it per photograph toward one shared target:
 
 - **Originals live in `photos/originals/`** (not served, never edited).
-  `npm run photos:grade` writes the graded copy to `public/photos/` under the
+  `pnpm photos:grade` writes the graded copy to `public/photos/` under the
   same name, which is what `lib/photos.ts` imports. A new photo: drop the
   original in, run the script, import it as usual.
 - **Tune the constants and re-grade everything from source**; never grade a
@@ -460,7 +460,7 @@ same bug.
 
 ## Share cards and metadata
 
-- **Cards are Bone, type-led, and carry no shader.** `npm run og` photographs
+- **Cards are Bone, type-led, and carry no shader.** `pnpm og` photographs
   `/og-preview/[slug]` ([og-card.tsx](components/site/og-card.tsx)) into each
   route's `opengraph-image.png`. The primary wordmark in Geekdom Red is the
   only mark on them — no crown as decoration, flat or WebGL: the guide bans
@@ -468,7 +468,7 @@ same bug.
   and the cards were the shader crown's most distributed placement.
 - **Every card is in `OG_CARDS`** ([lib/og.ts](lib/og.ts)), and its two lines
   come from that page's own copy. A PNG with no entry there is an orphan that
-  `npm run og` never regenerates.
+  `pnpm og` never regenerates.
 - **A page with its own card passes `ownCard: true`** to `pageMetadata()`;
   without it the page gets the root card, with alt text and dimensions.
 - **Descriptions stay under 160 characters.** Google cuts at about 155, and
@@ -1268,7 +1268,7 @@ members use personal Gmail, and the hint hid their accounts.
   listed in the directory and where to change it — the directory is
   opt-out, so that line must stay.
 - **Geekdom's Airtable is imported by script**, not by hand:
-  `npm run import:airtable -- "<MASTER - ALL.csv>"` is a DRY RUN (counts
+  `pnpm import:airtable "<MASTER - ALL.csv>"` is a DRY RUN (counts
   only, names the database); add `--commit` to write
   ([scripts/import-airtable.mjs](scripts/import-airtable.mjs)). The CSV is
   the Airtable view's "Download CSV" — real people's details, so it lives
@@ -1685,7 +1685,7 @@ touching live data. The live site leaves it unset (the default database).
 - **Set-up, once:** create a Firestore database named `preview` in the
   `geekdomdotcom` project (Firebase console → Firestore → add database), set
   `FIREBASE_DATABASE_ID=preview` for Preview in Vercel, redeploy, then
-  `npm run preview:seed` ([scripts/seed-preview-data.mjs](scripts/seed-preview-data.mjs)).
+  `pnpm preview:seed` ([scripts/seed-preview-data.mjs](scripts/seed-preview-data.mjs)).
 - **The seed copies content, never people:** events, portfolio and settings
   (the photo-wall manifest, email copy, member resources). Never members,
   applications or activity — and never `fieldNotes`, because a note's
@@ -1846,8 +1846,16 @@ touching live data. The live site leaves it unset (the default database).
   ignores `*`, so every agent sits in ONE group with the same disallows —
   never give one a group of its own without copying them.
 
-- **npm, not pnpm.** There's a `package-lock.json` (the sibling `next-sasw` repo
-  is pnpm — don't copy its commands over).
+- **pnpm, like `next-sasw`** (December 2026 — Jesse: it should have been
+  pnpm from day one; `create-next-app` had been run with npm). The lockfile
+  is `pnpm-lock.yaml`, imported from the old `package-lock.json` with
+  `pnpm import` so every package stayed at the version already tested, and
+  `packageManager` in package.json pins pnpm for everyone and for Vercel.
+  Never commit a `package-lock.json` again. Scripts take arguments without
+  npm's `--`: `pnpm import:airtable "<CSV>" --commit`.
+  [pnpm-workspace.yaml](pnpm-workspace.yaml) lists the install scripts pnpm
+  may skip (protobufjs only warns; @firebase/util is Firebase Hosting
+  setup). `sharp` needs none — it ships prebuilt binaries.
 
 - **Three dependencies exist for one feature each, and none of them look it.**
   A dependency audit that goes by "is this imported from a page" will conclude
@@ -1987,7 +1995,7 @@ globals.css) and a single token background; that also keeps the second red
 (#AA2D29) in the supplied SVGs off the page. Don't reintroduce a shader, a
 gradient, or a crown used as decoration.
 
-**The press brand kit is generated, not hand-made.** `npm run brand:kit`
+**The press brand kit is generated, not hand-made.** `pnpm brand:kit`
 ([scripts/brand-kit.mjs](scripts/brand-kit.mjs)) writes the wordmark, G mark
 and crown in Red, Graphite and Bone (SVG + PNG) and a ZIP to
 `public/brand/kit/`, from the flattened `*-mask.svg` outlines — /media shows

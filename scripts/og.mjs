@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Renders the share cards to PNG.  `npm run og`
+ * Renders the share cards to PNG.  `pnpm og`
  *
  * WHY A SCRIPT AND NOT next/og. The cards are rendered by the app itself, on
  * a dev-only route, so they are set in Rubik through next/font with the real
@@ -81,7 +81,7 @@ async function main() {
     REUSE A RUNNING SERVER IF THERE IS ONE. Next 16 allows exactly one dev
     server per directory and refuses the second outright ("Another next dev
     server is already running"), so a script that unconditionally starts its own
-    fails for anyone who happens to have `npm run dev` open — which is everyone,
+    fails for anyone who happens to have `pnpm dev` open — which is everyone,
     most of the time. Probe first, start only if nothing answers, and kill only
     what this script started.
   */
@@ -95,7 +95,7 @@ async function main() {
     console.log(`· using the dev server already on ${PORT}`);
   } else {
     console.log(`· starting next dev on ${PORT}`);
-    dev = spawn("npx", ["next", "dev", "--port", String(PORT)], {
+    dev = spawn("pnpm", ["exec", "next", "dev", "--port", String(PORT)], {
       cwd: ROOT,
       stdio: "ignore",
     });
@@ -165,7 +165,7 @@ async function main() {
         throw new Error(
           `${slug}: rendered ${kb} KB, which is too small to contain the card — ` +
             `the page almost certainly had not rendered when the shot was ` +
-            `taken. Re-run \`npm run og\`.`,
+            `taken. Re-run \`pnpm og\`.`,
         );
       }
       console.log(`✓ ${slug.padEnd(16)} ${String(kb).padStart(4)} KB  ${card.out}`);

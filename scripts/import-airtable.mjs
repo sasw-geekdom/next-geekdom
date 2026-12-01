@@ -1,8 +1,8 @@
 // IMPORT GEEKDOM'S AIRTABLE ("MASTER - ALL") — the applications Geekdom
 // reviewed before the site ran the workflow, and the members they approved.
 //
-//   npm run import:airtable -- "<path to the CSV>"            dry run: counts only, writes nothing
-//   npm run import:airtable -- "<path to the CSV>" --commit   writes
+//   pnpm import:airtable "<path to the CSV>"            dry run: counts only, writes nothing
+//   pnpm import:airtable "<path to the CSV>" --commit   writes
 //
 // The CSV is the view's "Download CSV". It holds real people's details, so it
 // lives outside the repo — never commit it.
@@ -45,7 +45,7 @@ const args = process.argv.slice(2);
 const file = args.find((a) => !a.startsWith("--"));
 const commit = args.includes("--commit");
 if (!file) {
-  console.error('Usage: npm run import:airtable -- "<path to MASTER - ALL.csv>" [--commit]');
+  console.error('Usage: pnpm import:airtable "<path to MASTER - ALL.csv>" [--commit]');
   process.exit(1);
 }
 

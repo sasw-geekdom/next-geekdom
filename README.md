@@ -27,7 +27,7 @@ platform. See the Voice section of [AGENTS.md](AGENTS.md).
 
 - **Next.js 16** (App Router) · **React 19** · **TypeScript** · **Tailwind CSS v4**
 - **Geist Sans + Geist Mono** (variable, self-hosted via `next/font`)
-- **npm** · Node **≥ 20.19** (`.nvmrc`)
+- **pnpm** (`packageManager` in package.json) · Node **≥ 20.19** (`.nvmrc`)
 - **Firebase** (`geekdomdotcom`) — browser SDK for staff auth, **Admin SDK** for
   all data; **Firestore** (default database); **Storage** for assets
 - **Stripe** — one recurring membership price, Checkout + the hosted billing portal
@@ -96,16 +96,16 @@ with the apply-first flow intact.
 **Prerequisites:** Node **≥ 20.19** (`nvm use`).
 
 ```bash
-npm install
-npm run dev          # http://localhost:3000
+pnpm install
+pnpm dev          # http://localhost:3000
 ```
 
 | Command | Description |
 | --- | --- |
-| `npm run dev` | Dev server |
-| `npm run build` | Production build |
-| `npm start` | Serve the production build |
-| `npm run lint` | ESLint |
+| `pnpm dev` | Dev server |
+| `pnpm build` | Production build |
+| `pnpm start` | Serve the production build |
+| `pnpm lint` | ESLint |
 
 ## Environment
 
@@ -164,7 +164,7 @@ Firestore and Storage are deny-all to the client SDK
 access goes through the Admin SDK server-side. Deploy them with:
 
 ```bash
-npx firebase-tools deploy --only firestore:rules,storage
+pnpm dlx firebase-tools deploy --only firestore:rules,storage
 ```
 
 You will also need a composite index on `applications` (`status` ASC,

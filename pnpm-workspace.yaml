@@ -1,0 +1,7 @@
+# pnpm settings (this is a single app, not a workspace).
+# Install scripts pnpm may skip: protobufjs only prints a version warning;
+# @firebase/util sets up Firebase Hosting defaults, which this site does not use.
+# sharp needs no script: it ships prebuilt binaries.
+ignoredBuiltDependencies:
+  - "@firebase/util"
+  - protobufjs

@@ -1,5 +1,5 @@
 /**
- * THE PRESS BRAND KIT. `npm run brand:kit` writes public/brand/kit/:
+ * THE PRESS BRAND KIT. `pnpm brand:kit` writes public/brand/kit/:
  *
  *   geekdom-{wordmark,g-mark,crown}-{red,graphite,bone}.{svg,png}
  *   geekdom-brand-kit.zip   (all eighteen)

@@ -2,8 +2,8 @@
 // starts with real events, the portfolio wall and the site settings — and
 // nothing personal.
 //
-//   npm run preview:seed            → into the "preview" database
-//   npm run preview:seed -- staging → into a database named "staging"
+//   pnpm preview:seed            → into the "preview" database
+//   pnpm preview:seed staging → into a database named "staging"
 //
 // COPIES: events, portfolio, settings (the photo-wall manifest, email copy,
 // member resources). NEVER COPIES: members, applications, activity,

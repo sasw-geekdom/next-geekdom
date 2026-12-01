@@ -2,8 +2,8 @@
  * THE BRAND GRADE. Reads every original in photos/originals/, writes the
  * graded file the site serves to public/photos/ under the same name.
  *
- *   npm run photos:grade            grade everything
- *   npm run photos:grade -- a.jpg   grade just these
+ *   pnpm photos:grade            grade everything
+ *   pnpm photos:grade a.jpg   grade just these
  *
  * Geekdom asked that every photograph "run through the same treatment for
  * cohesion based on the Photography section of the brand guide" (2026 guide,
