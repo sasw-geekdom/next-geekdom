@@ -1,6 +1,7 @@
 import "server-only";
 
 import { unstable_cache } from "next/cache";
+import { cache } from "react";
 import type Stripe from "stripe";
 import { getStripe } from "@/lib/stripe/server";
 import { isClubSubscription } from "@/lib/stripe/link";
@@ -45,6 +46,15 @@ export interface ClubMoney {
   pastDue: number;
   owedCents: number;
   failed30: number;
+  /**
+   * THE COWORKS MOVE (December 2026): every OTHER live subscription on the
+   * account — Coworks' Community plans, passes, its mailbox, office rent.
+   * What it bills a month, and whose it is (Stripe customer ids), so the
+   * Overview can count members still on Coworks plans and payers not yet
+   * in the Club, and Members can filter to them.
+   */
+  coworksCents: number;
+  coworksCustomerIds: string[];
 }
 
 const DAY = 86_400;
@@ -69,6 +79,8 @@ const subIdOf = (inv: Stripe.Invoice): string | null => {
 async function readClubMoney(): Promise<ClubMoney> {
   const stripe = getStripe();
   const names = new Map<string, string>();
+  // Every product's name in one paged list (a few dozen) rather than one request per product.
+  for await (const p of stripe.products.list({ limit: 100 })) names.set(p.id, p.name ?? "");
   async function nameProducts(subs: Stripe.Subscription[]) {
     for (const s of subs)
       for (const i of s.items.data) {
@@ -112,26 +124,43 @@ async function readClubMoney(): Promise<ClubMoney> {
     recurringCents += s.items.data.reduce((sum, i) => sum + monthly(i), 0);
   }
 
+  // Everything else that's live is Coworks' billing — what's left to move.
+  let coworksCents = 0;
+  const coworksCustomers = new Set<string>();
+  for (const s of live) {
+    if (clubIds.has(s.id)) continue;
+    coworksCustomers.add(typeof s.customer === "string" ? s.customer : s.customer.id);
+    if (s.status !== "trialing" && !s.pause_collection) coworksCents += s.items.data.reduce((sum, i) => sum + monthly(i), 0);
+  }
+
   // A month of invoices, for what came in and what failed. A paid invoice
   // whose subscription has since ended isn't in `club`: look it up once.
   const since = Math.floor(Date.now() / 1000) - 30 * DAY;
-  const ended = new Map<string, boolean>();
-  async function isClubSub(id: string | null): Promise<boolean> {
+  // Live subscriptions are already known; one that has since ENDED is judged from
+  // the invoice itself — our metadata, or a Club product on its lines — not a
+  // lookup per invoice (that was ~300 calls on the live account).
+  const liveIds = new Set(live.map((s) => s.id));
+  const ours = [env(process.env.STRIPE_PRICE_SOLO), env(process.env.STRIPE_PRICE_TEAM), env(process.env.STRIPE_MEMBERSHIP_PRICE_ID)].filter(Boolean) as string[];
+  function isClubInvoice(inv: Stripe.Invoice): boolean {
+    const id = subIdOf(inv);
     if (!id) return false;
     if (clubIds.has(id)) return true;
-    if (!ended.has(id)) {
-      const sub = await stripe.subscriptions.retrieve(id).catch(() => null);
-      if (sub) await nameProducts([sub]);
-      ended.set(id, Boolean(sub && (isClubSubscription(sub, names) || sub.metadata?.kind === "mailbox")));
-    }
-    return ended.get(id)!;
+    if (liveIds.has(id)) return false;
+    const meta = inv.parent?.subscription_details?.metadata;
+    if (meta?.plan || meta?.kind === "mailbox") return true;
+    return (inv.lines?.data ?? []).some((l) => {
+      const d = l.pricing?.price_details;
+      const pid = typeof d?.product === "string" ? d.product : null;
+      const price = typeof d?.price === "string" ? d.price : null;
+      return Boolean((price && ours.includes(price)) || (pid && /club membership/i.test(names.get(pid) ?? "")));
+    });
   }
 
   let collectedCents = 0;
   let payments = 0;
   let failed30 = 0;
   for await (const inv of stripe.invoices.list({ created: { gte: since }, limit: 100 })) {
-    if (inv.status === "draft" || !(await isClubSub(subIdOf(inv)))) continue;
+    if (inv.status === "draft" || !isClubInvoice(inv)) continue;
     if (inv.status === "paid" && inv.amount_paid > 0) {
       collectedCents += inv.amount_paid;
       payments++;
@@ -157,16 +186,20 @@ async function readClubMoney(): Promise<ClubMoney> {
     pastDue,
     owedCents,
     failed30,
+    coworksCents: Math.round(coworksCents),
+    coworksCustomerIds: [...coworksCustomers],
   };
 }
 
 /** Null when Stripe isn't connected on this copy of the site. Throws if Stripe can't be read. */
-export async function getClubMoney(): Promise<ClubMoney | null> {
+// React's cache(): the Overview's money row and Coworks panel share ONE read per request
+// (two cold reads at once each paged the whole account).
+export const getClubMoney = cache(async (): Promise<ClubMoney | null> => {
   const key = env(process.env.STRIPE_SECRET_KEY);
   if (!key) return null;
   // Keyed by account mode, so a sandbox figure is never served as a live one.
-  return unstable_cache(readClubMoney, ["club-money:v1", key.startsWith("sk_test_") ? "test" : "live"], { revalidate: 300, tags: ["club-money"] })();
-}
+  return unstable_cache(readClubMoney, ["club-money:v4", key.startsWith("sk_test_") ? "test" : "live"], { revalidate: 300, tags: ["club-money"] })();
+});
 
 export const dollars = (cents: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);

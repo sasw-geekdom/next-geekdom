@@ -385,6 +385,19 @@ same bug.
     off the site) and the email links straight to sign-in. While Stripe isn't
     connected, the email says the payment link follows and staff use "Send
     payment link" once it is. Either decline sends the applicant a kind no.
+  - **Who's researching** (December 2026): "Pick it up" / "Take it over" /
+    "Hand it back" in the Next step card (`pickUpResearch`,
+    `handBackResearch`; `researcher` on the application) — every admin,
+    logged; saving the first write-up picks it up. The Research tab's
+    Progress reads "Picked up · Monica, today" until there's a draft.
+  - **Approved but unpaid** (December 2026): a daily cron
+    ([payment-reminders](app/api/cron/payment-reminders/route.ts),
+    vercel.json, 9:30 AM Central, CRON_SECRET-gated) emails an /apply
+    Solo/Team approval ONCE, 7+ days after its payment link, with a FRESH
+    link (`paymentReminderEmail` — checkout links expire); skips Airtable
+    imports, Enterprise, anyone already a member, and any copy that can't
+    take payment (view-only). The Approved tab reads "Waiting 9 days ·
+    reminded"; the Overview's unpaid row gives the oldest wait.
   - **Every move is checked in a transaction** against the table of
     allowed starting statuses, so a double click or two staff at once can't
     send two emails; emails, Stripe and member creation run after the
@@ -717,6 +730,35 @@ members use personal Gmail, and the hint hid their accounts.
     j / k do the same outside a text field. A decision moves on to the
     next item (else the one before, else the list) and says what it did
     there (`?done=`, cleared from the address once shown).
+  - **The Overview is ONE SCREEN, MOSTLY** (Jesse, December 2026: "too
+    busy and really long" — 2,324px became 1,236px at 1440 wide): one
+    inbox (Needs attention, with the Coworks rows in it), one row of
+    numbers (members, applications; Club revenue and collected for
+    Management — "Signed in" and "Past due" left, covered by Portal launch
+    and a Needs attention row), Portal launch, then four short lists of
+    FOUR one-line rows, each with its "All" link. Field Notes left the page
+    (unpublished changes are an attention row); "Why members leave" shows
+    only once someone has. **globals.css's heading/paragraph wrapping
+    (`text-wrap: balance` / `pretty`) lives in `@layer base`**: unlayered it
+    beat every utility, so `truncate` and `whitespace-nowrap` on a <p> or
+    h1–h3 silently wrapped — 12 places, admin portal tables and lists and
+    two member-portal spots. Keep site-wide element rules in a layer.
+  - **The Overview, December 2026 additions** (Jesse): **"You have N
+    applications picked up"** heads Needs attention (→ Applications
+    `?mine=1`, which filters to your research); **The move from Coworks**
+    — Club members still on a Coworks plan (→ Members, view "On a Coworks
+    plan") and people paying Coworks who aren't in the Club, counting down
+    to `COWORKS_DEADLINE` ([lib/transition.ts](lib/transition.ts) — Feb 28,
+    2027 until Geekdom names the day); dollars for Management only, and
+    the money row adds "Still billed through Coworks: $X/month". From the
+    same cached Stripe read (`coworksCents`, `coworksCustomerIds` in
+    money.ts), shared per request with React `cache()`; nothing on the
+    sandbox. **Portal launch** — invited / signed in / agreed to the terms
+    / finished the welcome / billing in hand, each "n of current".
+    **Rooms today** — the day's bookings, who, "in use". The money read
+    was ~300 Stripe calls on the live account (a retrieve per Coworks
+    invoice); it now names products in one list and judges ended
+    subscriptions from the invoice itself (~11s cold, cached 5 min).
   - **The Overview leads with "Needs attention"** — Linear's inbox: one
     row per kind of waiting work, each a count with a link to do it, and a
     row with nothing in it isn't shown (overdue applicants, initial and
@@ -1077,7 +1119,18 @@ members use personal Gmail, and the hint hid their accounts.
   / Membership / Member / Staff only / Team — what staff open a member for
   first, the editable record after (Jesse, December 2026: the old "at a
   glance" strip only repeated those sections, and went). ADDING keeps
-  Member first. Label left and control right, nothing folded; the cursor
+  Member first. **READ FIRST, EDIT ON PURPOSE** (December 2026): Billing
+  and Portal act at once; Membership, Member and Staff only open as facts
+  with an "Edit" that turns them into fields and brings Save/Cancel — so
+  nobody wonders whether a button needs saving. Saving keeps the drawer
+  open on the record ("Saved." under Membership). The header carries the
+  phone (from the application), "Application ↗" and "Directory profile ↗";
+  Portal has a Directory row (listed, headline, topics); a team's people
+  sit after Portal; **History** closes the panel — the application and its
+  decisions, the record's dates, and the activity log about them
+  ([member-history-actions.ts](lib/admin/member-history-actions.ts)).
+  Reading, the footer steps through the list as shown (‹ 14 of 71 ›, j / k
+  outside a text field) — not while editing. Label left and control right, nothing folded; the cursor
   only jumps into Name when ADDING; Save stays disabled until something
   changes, and Cancel reads Close), staff-only tags and notes, and each person's login
   state (no login / never signed in / last signed in) from ONE paged

@@ -6,6 +6,10 @@ import { requireAdmin } from "@/lib/auth/session";
 import { can } from "@/lib/auth/roles";
 import { dollars, getClubMoney } from "@/lib/stripe/money";
 import { ArrowRight, Check, Plus } from "lucide-react";
+import { termsCurrent } from "@/lib/terms";
+import { bookingsForDay } from "@/lib/rooms/rooms";
+import { centralDay } from "@/lib/rooms/rules";
+import { coworksDeadlineLabel, daysToCoworksDeadline } from "@/lib/transition";
 import { listApplications, listMembers } from "@/lib/admin/queries";
 import { loginStates } from "@/lib/admin/member-logins";
 import { listEvents } from "@/lib/content/events";
@@ -20,7 +24,7 @@ import { Tile } from "@/components/portal/tile";
 import { ARROW, FIGURE, LINK_ARROW } from "@/components/site/section";
 import { buttonClass } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { ADMIN_LABEL, MemberStatusLabel, Status, tableDate, type StatusKind } from "@/components/admin/admin-ui";
+import { ADMIN_LABEL, Status, tableDate, type StatusKind } from "@/components/admin/admin-ui";
 
 export const metadata = { title: "Overview" };
 
@@ -69,10 +73,12 @@ export default async function AdminOverview() {
     loginStates().catch(() => new Map()),
     listEvents().catch(() => []),
     listNotes().catch(() => []),
-    listActivity(8).catch(() => []),
+    listActivity(4).catch(() => []),
     listApplications({ limit: 2000 }).catch(() => []),
     listInquiries().catch(() => []),
   ]);
+  // Rooms today, for whoever's at the front desk (lib/rooms). Not fatal if it fails.
+  const roomsToday = await bookingsForDay(centralDay(new Date())).catch(() => []);
 
   // Server time, once.
   const now = new Date().getTime();
@@ -94,6 +100,15 @@ export default async function AdminOverview() {
   const signedIn = current.filter((m) => logins.get(m.email.toLowerCase())?.state === "active").length;
   const invited = current.filter((m) => m.portalInvitedAt).length;
   const recent = current.slice(0, 5); // listMembers is newest-joined first
+  // PORTAL LAUNCH — are we ready, and how is it going? Five steps, each "n of current".
+  const launch = [
+    { label: "Invited", n: invited, href: "/portal/admin/members/invitations" },
+    { label: "Signed in", n: signedIn, href: "/portal/admin/members?view=never" },
+    { label: "Agreed to the terms", n: current.filter((m) => m.terms && termsCurrent(m.terms)).length, href: "/portal/admin/members" },
+    { label: "Finished the welcome", n: current.filter((m) => m.onboarding.welcomedAt).length, href: "/portal/admin/members" },
+    // Billing in hand: linked to Stripe, complimentary, or on someone's team (the owner pays).
+    { label: "Billing in hand", n: current.filter((m) => m.stripeCustomerId || compRunning(m.comp, now) || m.teamOwnerId).length, href: "/portal/admin/members" },
+  ];
 
   // WHY MEMBERS LEAVE (lib/membership-exit.ts) — the exit survey and staff's
   // reasons, last 90 days: the answers were saved on each member, and
@@ -118,7 +133,10 @@ export default async function AdminOverview() {
   // /apply's two-week promise — only to people who applied through /apply (Airtable imports never got it).
   const overdue = open.filter((a) => a.source === "apply" && daysSince(a.createdAt) > PROMISE_DAYS).length;
   const oldest = (list: typeof applications) => Math.max(0, ...list.map((a) => daysSince(a.createdAt)));
-  const unpaid = applications.filter((a) => a.status === "approved" && a.plan !== "enterprise" && !a.paidAt && a.source === "apply").length;
+  const unpaidList = applications.filter((a) => a.status === "approved" && a.plan !== "enterprise" && !a.paidAt && a.source === "apply");
+  const unpaid = unpaidList.length;
+  const unpaidOldest = Math.max(0, ...unpaidList.map((a) => daysSince(a.reviewedAt ?? a.invitedAt ?? a.createdAt)));
+  const unpaidReminded = unpaidList.filter((a) => a.paymentRemindedAt).length;
   const apps30 = applications.filter((a) => a.source === "apply" && within(a.createdAt, 30)).length;
   const appsPrev30 = applications.filter((a) => a.source === "apply" && within(a.createdAt, 60, 30)).length;
   const newRequests = {
@@ -128,14 +146,19 @@ export default async function AdminOverview() {
 
   // ── Site ──
   const upcoming = events.filter((e) => Date.parse(e.endsAt) > now).slice(0, 5);
-  const drafts = notes.filter((n) => n.status === "draft");
   const waitingNotes = notes.filter((n) => n.status === "published" && n.changed);
-  const lastPublished = notes
-    .filter((n) => n.status === "published" && n.publishedAt)
-    .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""))[0];
 
   const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  // MINE: the research this admin has picked up (lib/admin/actions.ts pickUpResearch).
+  const mine = initial.filter((a) => a.researcher?.email === user.email);
   const attention: { kind: StatusKind; text: string; detail?: string; href: string; cta: string }[] = [
+    mine.length > 0 && {
+      kind: "todo" as const,
+      text: `You have ${plural(mine.length, "application")} picked up`,
+      detail: `in research${mine.some((a) => !a.research) ? ` · ${mine.filter((a) => !a.research).length} not started` : ""}`,
+      href: "/portal/admin/applications?status=initial_review&mine=1",
+      cta: "Yours",
+    },
     overdue > 0 && {
       kind: "danger" as const,
       text: `${plural(overdue, "applicant")} waiting longer than two weeks`,
@@ -160,7 +183,7 @@ export default async function AdminOverview() {
     unpaid > 0 && {
       kind: "progress" as const,
       text: `${plural(unpaid, "approved applicant")} haven't paid yet`,
-      detail: "they become members when they pay",
+      detail: `oldest ${plural(unpaidOldest, "day")} since approval${unpaidReminded ? ` · ${unpaidReminded} reminded` : " · reminded automatically after a week"}`,
       href: "/portal/admin/applications?status=approved",
       cta: "See them",
     },
@@ -205,7 +228,6 @@ export default async function AdminOverview() {
     },
   ].filter((r): r is Exclude<typeof r, false> => Boolean(r));
 
-  const pct = current.length ? Math.round((signedIn / current.length) * 100) : 0;
   const trend = apps30 - appsPrev30;
 
   return (
@@ -229,187 +251,135 @@ export default async function AdminOverview() {
       />
 
       <AdminSection>
-        {/* ── Needs attention ── */}
+        {/*
+          ONE SCREEN, MOSTLY (Jesse, December 2026: "too busy and really long").
+          One inbox — the Coworks move joins Needs attention instead of its own
+          panel; one row of numbers; Portal launch; then four short lists, four
+          items each, every one with its "All" link. Field Notes left the page
+          (unpublished changes are a Needs attention row), and "Why members
+          leave" appears only once someone has.
+        */}
         <section aria-labelledby="attention" className="border border-border bg-bone-light">
           <h2 id="attention" className={cn(ADMIN_LABEL, "border-b border-border px-5 py-3 text-muted-foreground")}>
             Needs attention
           </h2>
-          {attention.length === 0 ? (
-            <p className="flex items-center gap-2 px-5 py-4 text-sm text-graphite">
+          <ul>
+            {attention.map((r) => (
+              <AttentionRow key={r.text} {...r} />
+            ))}
+            {/* The move from Coworks — Stripe's figures, streamed in as two more rows. */}
+            <Suspense fallback={null}>
+              <CoworksRows linked={current.filter((m) => m.stripeCustomerId).map((m) => m.stripeCustomerId as string)} money={can(user.role, "members.money")} />
+            </Suspense>
+          </ul>
+          {attention.length === 0 && (
+            <p className="flex items-center gap-2 border-t border-border px-5 py-3 text-sm text-graphite first:border-t-0">
               <Check aria-hidden="true" className="h-4 w-4 text-muted-foreground" strokeWidth={1.8} />
-              Nothing waiting on you.
+              Nothing else waiting on you.
             </p>
-          ) : (
-            <ul>
-              {attention.map((r) => (
-                <li key={r.text} className="relative flex min-h-11 items-center gap-4 border-t border-border px-5 py-2 first:border-t-0 hover:bg-bone">
-                  <span className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-3">
-                    <Link
-                      href={r.href}
-                      className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-clay"
-                    >
-                      <Status kind={r.kind} className="font-medium">
-                        {r.text}
-                      </Status>
-                    </Link>
-                    {r.detail && <span className="block truncate pl-4 text-[13px] text-muted-foreground sm:pl-0">{r.detail}</span>}
-                  </span>
-                  {/* LINK_ARROW FIRST: after it, its inline-flex beat "hidden" in cn() and the
-                      link showed on phones, on top of the row's text. The whole row is the link there. */}
-                  <span className={cn(LINK_ARROW, "hidden shrink-0 text-sm sm:inline-flex")}>
-                    {r.cta}
-                    <ArrowRight aria-hidden="true" className={ARROW.internal} />
-                  </span>
-                </li>
-              ))}
-            </ul>
           )}
         </section>
 
-        {/* ── The numbers ── */}
-        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+        {/* ── The numbers: two for everyone, two more for Management ── */}
+        <div className={cn("mt-4 grid gap-4 sm:grid-cols-2", can(user.role, "members.money") && "lg:grid-cols-4")}>
           <Stat
             label="Current members"
             value={current.length}
             href="/portal/admin/members"
-            note={[joined30 > 0 ? `+${joined30} in the last 30 days` : "None joined in the last 30 days", former > 0 && `${former} former`].filter(Boolean).join(" · ")}
+            note={[joined30 > 0 ? `+${joined30} in 30 days` : "None joined in 30 days", former > 0 && `${former} former`].filter(Boolean).join(" · ")}
           />
           <Stat
-            label="Applications, last 30 days"
+            label="Applications, 30 days"
             value={apps30}
             href="/portal/admin/applications?status=all"
-            note={appsPrev30 || apps30 ? `${trend === 0 ? "Same as" : `${trend > 0 ? "+" : "−"}${Math.abs(trend)} on`} the 30 days before` : "Through /apply — imported ones aren't counted"}
+            note={appsPrev30 || apps30 ? `${trend === 0 ? "Same as" : `${trend > 0 ? "+" : "−"}${Math.abs(trend)} on`} the 30 before` : "Through /apply"}
           />
-          <Stat
-            label="Signed in to the portal"
-            value={`${signedIn} of ${current.length}`}
-            href="/portal/admin/members"
-            note={`${pct}% of current members${invited ? ` · ${invited} invited` : " · invitations not sent yet"}`}
-            meter={pct}
-          />
+          {can(user.role, "members.money") && (
+            <Suspense fallback={<MoneyNote text="Reading Stripe…" />}>
+              <MoneyStats />
+            </Suspense>
+          )}
         </div>
 
-        {/* ── The money (Management only) ── */}
-        {can(user.role, "members.money") && (
-          <Suspense fallback={<MoneyNote text="Reading Stripe…" />}>
-            <MoneyRow />
-          </Suspense>
-        )}
+        {/* ── Portal launch: the steps every member takes, counted ── */}
+        <section aria-labelledby="launch" className="mt-4 border border-border bg-bone-light">
+          <h2 id="launch" className={cn(ADMIN_LABEL, "flex items-baseline justify-between gap-4 border-b border-border px-5 py-3 text-muted-foreground")}>
+            <span>Portal launch</span>
+            <span className="text-[13px] font-normal">of {current.length} current members</span>
+          </h2>
+          <ul className="grid grid-cols-2 sm:grid-cols-5">
+            {launch.map((step, i) => {
+              const pct = current.length ? Math.round((step.n / current.length) * 100) : 0;
+              return (
+                <li key={step.label} className={cn("border-border", i > 0 && "sm:border-l", i % 2 === 1 && "border-l sm:border-l", i >= 2 && "border-t sm:border-t-0")}>
+                  <Link href={step.href} className="block px-5 py-3 hover:bg-bone">
+                    <span className="block text-[13px] text-muted-foreground">{step.label}</span>
+                    <span className="mt-0.5 block text-xl tabular-nums text-graphite">{step.n}</span>
+                    <span aria-hidden="true" className="mt-2 block h-1 bg-border">
+                      <span className="block h-1 bg-graphite" style={{ width: `${pct}%` }} />
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
 
-        {/* ── The site and the people ── */}
+        {/* ── Four short lists ── */}
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          <Tile
-            plainLabel
-            label="Next on the homepage"
-            action={
-              <Link href="/portal/admin/events" className={cn("text-sm", LINK_ARROW)}>
-                Events
-                <ArrowRight aria-hidden="true" className={ARROW.internal} />
-              </Link>
-            }
-          >
+          <Tile plainLabel label="Next on the homepage" action={<AllLink href="/portal/admin/events">Events</AllLink>}>
             {upcoming.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nothing upcoming — the homepage shows only the calendar link.</p>
+              <p className="text-sm text-muted-foreground">Nothing upcoming.</p>
             ) : (
-              <ul>
-                {upcoming.map((ev) => (
-                  <li key={ev.id} className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-3 border-t border-border py-2.5 first:border-t-0 first:pt-0">
-                    <span className="pt-px text-[13px] tabular-nums text-muted-foreground">
-                      {ev.dateLabel} · {eventTimeLabel(ev.startsAt)}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm text-graphite">{ev.title}</span>
-                      {ev.host && <span className="block truncate text-[13px] text-muted-foreground">Hosted by {ev.host}</span>}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <ShortList
+                rows={upcoming.slice(0, 4).map((ev) => ({ key: ev.id, when: `${ev.dateLabel} · ${eventTimeLabel(ev.startsAt)}`, what: ev.title, muted: false }))}
+              />
             )}
           </Tile>
 
-          {/* Who changed what, most recent first — the full history is a click away. */}
-          <Tile
-            plainLabel
-            label="Recent activity"
-            action={
-              <Link href="/portal/admin/activity" className={cn("text-sm", LINK_ARROW)}>
-                All activity
-                <ArrowRight aria-hidden="true" className={ARROW.internal} />
-              </Link>
-            }
-          >
-            <ActivityList entries={activity} compact />
+          <Tile plainLabel label={`Rooms today${roomsToday.length ? ` · ${roomsToday.length}` : ""}`} action={<AllLink href="/portal/admin/rooms">Rooms</AllLink>}>
+            {roomsToday.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Nothing booked today.</p>
+            ) : (
+              <ShortList
+                rows={roomsToday.slice(0, 4).map((b) => {
+                  const t = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+                  const live = Date.parse(b.start) <= now && Date.parse(b.end) > now;
+                  const who = b.kind === "block" ? (b.heldFor?.name ?? "Held by staff") : (b.memberName ?? "A member");
+                  return { key: b.id, when: `${t(b.start)} – ${t(b.end)}`, what: `${b.roomName} · ${who}${live ? " · in use" : ""}`, muted: Date.parse(b.end) <= now };
+                })}
+              />
+            )}
           </Tile>
 
-          <Tile
-            plainLabel
-            label="Recently joined"
-            action={
-              <Link href="/portal/admin/members" className={cn("text-sm", LINK_ARROW)}>
-                All members
-                <ArrowRight aria-hidden="true" className={ARROW.internal} />
-              </Link>
-            }
-          >
+          {/* Who changed what — four, one line each; the full history is a click away. */}
+          <Tile plainLabel label="Recent activity" action={<AllLink href="/portal/admin/activity">All activity</AllLink>}>
+            <ActivityList entries={activity.slice(0, 4)} compact />
+          </Tile>
+
+          <Tile plainLabel label="Recently joined" action={<AllLink href="/portal/admin/members">All members</AllLink>}>
             {recent.length === 0 ? (
               <p className="text-sm text-muted-foreground">No members yet.</p>
             ) : (
-              <ul>
-                {recent.map((m) => (
-                  <li key={m.id} className="flex items-center justify-between gap-4 border-t border-border py-2.5 first:border-t-0 first:pt-0">
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm text-graphite">{m.name}</span>
-                      <span className="block truncate text-[13px] text-muted-foreground">
-                        Joined {tableDate(m.joinedAt)}
-                        {logins.get(m.email.toLowerCase())?.state === "active" ? " · signed in" : ""}
-                      </span>
-                    </span>
-                    <MemberStatusLabel status={m.status} />
-                  </li>
-                ))}
-              </ul>
+              <ShortList
+                rows={recent.slice(0, 4).map((m) => ({
+                  key: m.id,
+                  when: tableDate(m.joinedAt),
+                  what: `${m.name}${logins.get(m.email.toLowerCase())?.state === "active" ? " · signed in" : ""}`,
+                  muted: false,
+                }))}
+              />
             )}
           </Tile>
+        </div>
 
-          <Tile
-            plainLabel
-            label="Field Notes"
-            action={
-              <Link href="/portal/admin/field-notes" className={cn("text-sm", LINK_ARROW)}>
-                All
-                <ArrowRight aria-hidden="true" className={ARROW.internal} />
-              </Link>
-            }
-          >
-            {notes.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No Field Notes yet.</p>
-            ) : (
-              <>
-                <ul>
-                  {[...waitingNotes, ...drafts].slice(0, 4).map((n) => (
-                    <li key={n.id} className="border-t border-border first:border-t-0">
-                      <Link href={`/portal/admin/field-notes/${n.id}`} className="group flex items-center justify-between gap-4 py-2.5">
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm text-graphite group-hover:underline">{n.title || "Untitled Field Note"}</span>
-                          <span className="block text-[13px] text-muted-foreground">Edited {tableDate(n.updatedAt)}</span>
-                        </span>
-                        <Status kind={n.status === "draft" ? "closed" : "progress"}>{n.status === "draft" ? "Draft" : "Unpublished changes"}</Status>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-3 text-[13px] text-muted-foreground">
-                  {lastPublished ? `Last published ${tableDate(lastPublished.publishedAt)}: ${lastPublished.title}` : "Nothing published yet."}
-                </p>
-              </>
-            )}
-          </Tile>
-
+        {/* ── Why members leave — only once someone has ── */}
+        {exits.length > 0 && (
+          <div className="mt-4">
           {/* ── Why members leave — the exit survey, added up ── */}
           <Tile
             plainLabel
             label="Why members leave · last 90 days"
-            className="lg:col-span-2"
             action={
               <Link href="/portal/admin/members" className={cn("text-sm", LINK_ARROW)}>
                 Members
@@ -461,46 +431,120 @@ export default async function AdminOverview() {
               </div>
             )}
           </Tile>
-        </div>
+          </div>
+        )}
       </AdminSection>
     </>
   );
 }
 
-async function MoneyRow() {
+/** Management's two money figures, as cells in the numbers row, with one line under the row. */
+async function MoneyStats() {
   const money = await getClubMoney().catch(() => undefined);
   if (money === undefined) return <MoneyNote text="Couldn't reach Stripe for the money figures just now." />;
   if (money === null) return <MoneyNote text="Stripe isn't connected on this copy of the site." />;
   const m = money;
-  const recurringNote = [
-    `${m.paying} paying`,
-    m.canceling > 0 && `${m.canceling} set to cancel`,
-    m.paused > 0 && `${m.paused} complimentary`,
-    m.startingLater > 0 && `${m.startingLater} starting later`,
-  ]
+  const recurringNote = [`${m.paying} paying`, m.canceling > 0 && `${m.canceling} cancelling`, m.paused > 0 && `${m.paused} complimentary`, m.startingLater > 0 && `${m.startingLater} starting later`]
     .filter(Boolean)
     .join(" · ");
   return (
     <>
-      <div className="mt-4 grid gap-4 sm:grid-cols-3">
-        <Stat label="Monthly recurring revenue" value={dollars(m.recurringCents)} href="/portal/admin/members" note={recurringNote} />
-        <Stat
-          label="Collected, last 30 days"
-          value={dollars(m.collectedCents)}
-          href="/portal/admin/members"
-          note={m.payments === 0 ? "No Club payments" : `${m.payments} ${m.payments === 1 ? "payment" : "payments"}`}
+      <Stat label={m.sandbox ? "Club revenue / month · sandbox" : "Club revenue / month"} value={dollars(m.recurringCents)} href="/portal/admin/members" note={recurringNote} />
+      <Stat
+        label="Collected, 30 days"
+        value={dollars(m.collectedCents)}
+        href="/portal/admin/members"
+        note={!m.sandbox && m.coworksCents > 0 ? `Coworks still bills ${dollars(m.coworksCents)}/mo` : m.payments === 0 ? "No Club payments" : `${m.payments} ${m.payments === 1 ? "payment" : "payments"}`}
+      />
+    </>
+  );
+}
+
+/** One Needs attention row — a status, a count, a detail, and where to do it. */
+function AttentionRow({ kind, text, detail, href, cta }: { kind: StatusKind; text: string; detail?: string; href?: string; cta?: string }) {
+  return (
+    <li className={cn("relative flex min-h-11 items-center gap-4 border-t border-border px-5 py-2 first:border-t-0", href && "hover:bg-bone")}>
+      <span className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-3">
+        {href ? (
+          <Link
+            href={href}
+            className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-clay"
+          >
+            <Status kind={kind} className="font-medium">
+              {text}
+            </Status>
+          </Link>
+        ) : (
+          <Status kind={kind} className="font-medium">
+            {text}
+          </Status>
+        )}
+        {detail && <span className="block truncate pl-4 text-[13px] text-muted-foreground sm:pl-0">{detail}</span>}
+      </span>
+      {/* LINK_ARROW FIRST: after it, its inline-flex beat "hidden" in cn() and the link showed on phones. */}
+      {href && cta && (
+        <span className={cn(LINK_ARROW, "hidden shrink-0 text-sm sm:inline-flex")}>
+          {cta}
+          <ArrowRight aria-hidden="true" className={ARROW.internal} />
+        </span>
+      )}
+    </li>
+  );
+}
+
+function AllLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link href={href} className={cn("text-sm", LINK_ARROW)}>
+      {children}
+      <ArrowRight aria-hidden="true" className={ARROW.internal} />
+    </Link>
+  );
+}
+
+/** Four one-line rows: when on the left, what on the right, truncated. */
+function ShortList({ rows }: { rows: { key: string; when: string; what: string; muted: boolean }[] }) {
+  return (
+    <ul>
+      {rows.map((r) => (
+        <li key={r.key} className={cn("grid grid-cols-[8.5rem_minmax(0,1fr)] gap-3 border-t border-border py-2 first:border-t-0 first:pt-0 text-sm", r.muted && "opacity-60")}>
+          <span className="truncate text-[13px] tabular-nums text-muted-foreground">{r.when}</span>
+          <span className="truncate text-graphite">{r.what}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/*
+  THE MOVE FROM COWORKS (Jesse, December 2026 — "the biggest job between now
+  and February" was invisible here). From the same cached Stripe read as the
+  money row: Club members still paying a Coworks plan (linked, so staff can
+  move them — Members → "On a Coworks plan"), people paying Coworks who
+  aren't in the Club yet, and the days to the deadline (lib/transition.ts).
+  Counts for every admin; the dollars are Management's (members.money).
+  Nothing on the sandbox, where there's no Coworks billing to see.
+*/
+async function CoworksRows({ linked, money }: { linked: string[]; money: boolean }) {
+  const m = await getClubMoney().catch(() => null);
+  if (!m || m.sandbox || m.coworksCustomerIds.length === 0) return null;
+  const coworks = new Set(m.coworksCustomerIds);
+  const linkedSet = new Set(linked);
+  const membersOnCoworks = linked.filter((id) => coworks.has(id)).length;
+  const notInClub = m.coworksCustomerIds.filter((id) => !linkedSet.has(id)).length;
+  const days = daysToCoworksDeadline();
+  const deadline = days > 0 ? `move by ${coworksDeadlineLabel()} · ${days} ${days === 1 ? "day" : "days"} left` : `${coworksDeadlineLabel()} has passed`;
+  return (
+    <>
+      {membersOnCoworks > 0 && (
+        <AttentionRow kind="todo" text={`${membersOnCoworks} ${membersOnCoworks === 1 ? "member is" : "members are"} still on a Coworks plan`} detail={deadline} href="/portal/admin/members?view=coworks" cta="See them" />
+      )}
+      {notInClub > 0 && (
+        <AttentionRow
+          kind="closed"
+          text={`${notInClub} ${notInClub === 1 ? "person pays" : "people pay"} Coworks and ${notInClub === 1 ? "isn't" : "aren't"} in the Club`}
+          detail={money ? `${dollars(m.coworksCents)}/month still billed through Coworks` : "they apply to move over"}
         />
-        <Stat
-          label="Past due"
-          value={m.pastDue}
-          href="/portal/admin/members?view=past_due"
-          alert={m.pastDue > 0}
-          note={[m.owedCents > 0 ? `${dollars(m.owedCents)} owed` : "Nothing owed", `${m.failed30} failed ${m.failed30 === 1 ? "charge" : "charges"} in 30 days`].join(" · ")}
-        />
-      </div>
-      <p className="mt-2 text-[13px] text-muted-foreground">
-        Club billing only, from Stripe{m.sandbox ? " — the SANDBOX: test payments, not Geekdom's revenue" : ""}. Updated every 5 minutes.
-      </p>
+      )}
     </>
   );
 }

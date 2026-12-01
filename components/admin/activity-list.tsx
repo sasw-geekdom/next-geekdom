@@ -38,12 +38,13 @@ export function ActivityList({ entries, compact = false }: { entries: ActivityEn
             key={e.id}
             className={cn(
               "grid gap-x-6 gap-y-0.5 border-t border-border py-3 first:border-t-0",
-              compact ? "sm:grid-cols-[1fr_auto]" : "sm:grid-cols-[9rem_10rem_1fr]",
+              compact ? "grid-cols-[minmax(0,1fr)_auto] items-baseline" : "sm:grid-cols-[9rem_10rem_1fr]",
             )}
           >
             {!compact && <span className={cn(ADMIN_LABEL, "text-muted-foreground tabular-nums sm:pt-0.5")}>{when(e.at)}</span>}
             {!compact && <span className="text-sm text-muted-foreground">{AREA_LABELS[e.area]}</span>}
-            <p className="min-w-0 text-sm leading-relaxed text-muted-foreground">
+            {/* Compact rows are one line (globals.css's paragraph wrapping is a base-layer default, so `truncate` wins). */}
+            <p className={cn("min-w-0 text-sm text-muted-foreground", compact ? "truncate" : "leading-relaxed")}>
               <span className="font-medium text-graphite">{e.actor}</span> {e.action} {label}
             </p>
             {compact && <span className={cn(ADMIN_LABEL, "text-muted-foreground tabular-nums")}>{when(e.at)}</span>}

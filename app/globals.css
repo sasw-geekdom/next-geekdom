@@ -169,20 +169,30 @@ body {
   (components/site/section.tsx), which is where size and tracking move
   together; this is only the floor for a heading that doesn't use the scale.
 */
-h1,
-h2,
-h3 {
-  letter-spacing: -0.01em;
-  text-wrap: balance;
-}
-
 /*
-  `text-wrap: pretty` on paragraphs prevents single-word last lines in the long
-  long-form prose, which is what is most likely to be read start to
-  finish.
+  IN THE BASE LAYER, ON PURPOSE (December 2026): these are DEFAULTS. Unlayered,
+  they beat every Tailwind utility, so a heading or paragraph that asked for
+  one line (`truncate`, `whitespace-nowrap`) wrapped anyway — in the admin
+  portal's tables and lists (Vercel-style one-line rows) and in two member-
+  portal spots (account menu, profile card). Layered, prose keeps its
+  balanced and pretty wrapping, and an explicit utility wins.
 */
-p {
-  text-wrap: pretty;
+@layer base {
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+
+  /*
+    `text-wrap: pretty` on paragraphs prevents single-word last lines in the long
+    long-form prose, which is what is most likely to be read start to
+    finish.
+  */
+  p {
+    text-wrap: pretty;
+  }
 }
 
 /*

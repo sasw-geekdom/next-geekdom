@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { stripeViewOnly } from "@/lib/stripe/server";
+import { getClubMoney } from "@/lib/stripe/money";
 import { Download, Send } from "lucide-react";
 import { listMembers } from "@/lib/admin/queries";
 import { loginStates } from "@/lib/admin/member-logins";
@@ -24,12 +25,14 @@ export default async function MembersPage(props: PageProps<"/portal/admin/member
   const me = await requireAdmin();
   const money = can(me.role, "members.money");
   const exports = can(me.role, "data.export");
-  const [members, logins, perks, teams] = await Promise.all([
+  const [members, logins, perks, teams, stripeMoney] = await Promise.all([
     listMembers(),
     // Firebase being slow or down shouldn't take the roster with it.
     loginStates().catch(() => new Map()),
     readPerkTags().catch(() => []),
     listTeams().catch(() => []),
+    // Who still pays Coworks (lib/stripe/money.ts, cached 5 min) — the "On a Coworks plan" view. Optional.
+    getClubMoney().catch(() => null),
   ]);
   const rows: MemberRow[] = members.map((m) => ({
     ...m,
@@ -74,7 +77,7 @@ export default async function MembersPage(props: PageProps<"/portal/admin/member
       <AdminSection>
         <MembersTabs active="people" people={active} teams={teams.length} />
         <div className="mt-6" />
-        <MembersManager teams={teams.map((t) => ({ id: t.id, name: t.name, plan: t.plan, ownerId: t.ownerId, seats: t.seats, used: t.used }))} members={rows} perks={perks} canManageMoney={money} billingViewOnly={stripeViewOnly()} startAdding={add === "1"} startView={typeof view === "string" ? view : undefined} startMemberId={typeof m === "string" ? m : undefined} />
+        <MembersManager teams={teams.map((t) => ({ id: t.id, name: t.name, plan: t.plan, ownerId: t.ownerId, seats: t.seats, used: t.used }))} members={rows} perks={perks} canManageMoney={money} billingViewOnly={stripeViewOnly()} coworksCustomers={stripeMoney?.coworksCustomerIds ?? []} startAdding={add === "1"} startView={typeof view === "string" ? view : undefined} startMemberId={typeof m === "string" ? m : undefined} />
       </AdminSection>
     </>
   );
