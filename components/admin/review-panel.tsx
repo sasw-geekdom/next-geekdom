@@ -3,7 +3,7 @@
 import { ADMIN_LABEL } from "@/components/admin/admin-ui";
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { moveApplication, sendPaymentLink } from "@/lib/admin/actions";
+import { moveApplication, sendPaymentLink, pickUpResearch, handBackResearch } from "@/lib/admin/actions";
 import type { Application } from "@/lib/admin/types";
 import { Button } from "@/components/ui/button";
 import { Field, Textarea } from "@/components/ui/field";
@@ -81,8 +81,11 @@ export function ReviewPanel({
   application,
   afterHref,
   canDecide,
+  me,
 }: {
   application: Application;
+  /** The signed-in admin's email — "You're on it" vs "Picked up by Monica". */
+  me: string;
   /** Where a decision lands: the next application in the queue, or the list when it's the last. */
   afterHref: string;
   /** Management (lib/auth/roles.ts `applications.decide`): approve, decline at team review, reopen. Staff see who decides instead. */
@@ -168,6 +171,36 @@ export function ReviewPanel({
         <section className={card} aria-labelledby="next-step">
           <h2 id="next-step" className={cn(ADMIN_LABEL, "text-graphite")}>Next step</h2>
           <Steps steps={APPLICATION_STEPS} current={0} />
+          {/* WHO HAS IT — so two staff don't research the same person, or each assume the other is. */}
+          {(() => {
+            const r = application.researcher;
+            const mine = r?.email === me;
+            const when = r ? new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric" }).format(new Date(r.at)) : "";
+            return (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border border-border bg-bone px-3 py-2 text-sm">
+                {r ? (
+                  mine ? (
+                    <span className="text-graphite">You&rsquo;re on it <span className="text-muted-foreground">· since {when}</span></span>
+                  ) : (
+                    <span className="text-graphite">
+                      {r.name} has it <span className="text-muted-foreground">· since {when}</span>
+                    </span>
+                  )
+                ) : (
+                  <span className="text-muted-foreground">Nobody has picked this up</span>
+                )}
+                <button
+                  type="button"
+                  disabled={pending !== null}
+                  onClick={() => run("pickup", () => (mine ? handBackResearch(application.id) : pickUpResearch(application.id)))}
+                  className="text-[13px] text-graphite underline decoration-clay decoration-1 underline-offset-2"
+                >
+                  {pending === "pickup" ? "…" : mine ? "Hand it back" : r ? "Take it over" : "Pick it up"}
+                </button>
+              </div>
+            );
+          })()}
+          {messageFor("pickup")}
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
             Finish the write-up, then send it on. The team makes the decision.
           </p>

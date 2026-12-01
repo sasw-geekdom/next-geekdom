@@ -299,6 +299,8 @@ export async function saveResearch(id: string, doc: unknown, recommendation: unk
       if (same) return false;
       tx.update(ref, {
         research: { doc: json, recommendation: rec, by: admin.name || admin.email, byEmail: admin.email, updatedAt: Timestamp.now() },
+        // Writing it is picking it up — unless someone already has.
+        ...(a.researcher ? {} : { researcher: { name: admin.name || admin.email, email: admin.email, at: Timestamp.now() } }),
       });
       return true;
     });
@@ -310,6 +312,50 @@ export async function saveResearch(id: string, doc: unknown, recommendation: unk
   revalidatePath(`/portal/admin/applications/${id}`);
   revalidatePath("/portal/admin/applications");
   return { ok: true, message: "Research saved." };
+}
+
+/**
+ * WHO'S RESEARCHING (Jesse, December 2026): research is anyone's, which is
+ * good for coverage — and meant two staff could research the same person,
+ * or each assume the other was. "Pick it up" says who has it; "Hand it back"
+ * frees it. Taking over someone else's is allowed (nothing stalls when one
+ * is away) and says whose it was. Every admin; logged; research stage only.
+ */
+export async function pickUpResearch(id: string): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  if (typeof id !== "string" || !id) return { ok: false, message: "Missing application." };
+  const ref = getAdminDb().collection(COLLECTIONS.applications).doc(id);
+  let name = "";
+  let from: string | null = null;
+  try {
+    await getAdminDb().runTransaction(async (tx) => {
+      const a = (await tx.get(ref)).data() as ApplicationDoc | undefined;
+      if (!a) throw new Error("Application not found.");
+      if (normalizeApplicationStatus(a.status) !== "initial_review") throw new Error("Research is over for this one.");
+      name = a.name;
+      if (a.researcher && a.researcher.email !== admin.email) from = a.researcher.name;
+      tx.update(ref, { researcher: { name: admin.name || admin.email, email: admin.email, at: Timestamp.now() } });
+    });
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Couldn't pick it up." };
+  }
+  await logActivity(admin, { area: "applications", action: from ? `took over the research (from ${from}) on` : "picked up the research on", label: name, href: `/portal/admin/applications/${id}` });
+  refresh(id);
+  return { ok: true, message: from ? `It's yours now — ${from} had it.` : "It's yours. Others will see you have it." };
+}
+
+export async function handBackResearch(id: string): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  if (typeof id !== "string" || !id) return { ok: false, message: "Missing application." };
+  const ref = getAdminDb().collection(COLLECTIONS.applications).doc(id);
+  const snap = await ref.get();
+  const a = snap.data() as ApplicationDoc | undefined;
+  if (!a) return { ok: false, message: "Application not found." };
+  if (!a.researcher) return { ok: true, message: "Nobody has it." };
+  await ref.update({ researcher: FieldValue.delete() });
+  await logActivity(admin, { area: "applications", action: "handed back the research on", label: a.name, href: `/portal/admin/applications/${id}` });
+  refresh(id);
+  return { ok: true, message: "Handed back — it's open for anyone." };
 }
 
 /**

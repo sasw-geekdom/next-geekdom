@@ -115,6 +115,27 @@ export function paymentLinkEmail(v: { name: string; plan?: PlanId; checkoutUrl: 
   );
 }
 
+/**
+ * THE PAYMENT REMINDER — sent once, automatically, a week after an approved
+ * Solo or Team applicant was sent their payment link and hasn't paid
+ * (app/api/cron/payment-reminders). A FRESH link: Stripe's checkout links
+ * expire, so the first one is likely dead by now. Warm, not a dun.
+ */
+export function paymentReminderEmail(v: { name: string; plan?: PlanId; checkoutUrl: string }): Email {
+  const plan = planOf(v.plan);
+  return email(
+    "Your Geekdom membership is waiting",
+    "Your place in the Club is held — one step to start it.",
+    eyebrow("Geekdom Club · Membership") +
+      h1(`${first(v.name)}, your place in the Club is waiting.`) +
+      p(`You were approved for a ${escapeHtml(plan.name)} membership, and we'd love to have you in the room. The last step is setting up your payment.`) +
+      details([["Membership", plainPlan(plan.id)]]) +
+      button(v.checkoutUrl, "Start your membership") +
+      muted("This link is new — the one we sent before may have expired. Questions, or need a different start date? Reply to this email."),
+    `${first(v.name)}, your place in the Club is waiting.\n\nStart your ${plan.name} membership: ${v.checkoutUrl}\n\nQuestions? Reply to this email.`,
+  );
+}
+
 // ─── To staff ───────────────────────────────────────────────────────────────
 
 interface StaffVars {

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireAdmin } from "@/lib/auth/session";
 import { can } from "@/lib/auth/roles";
 import { Download } from "lucide-react";
@@ -55,9 +56,11 @@ export default async function ApplicationsPage(
   const everything = await listApplications({ limit: 2000 }).catch(() => []);
   // SEARCH: name, email, company or city — after the one read, like the tabs.
   const needle = q.toLowerCase();
-  const all = needle
-    ? everything.filter((a) => [a.name, a.email, a.company, a.city].some((v) => v?.toLowerCase().includes(needle)))
-    : everything;
+  // MINE (?mine=1, the Overview's "You have N picked up"): only the research the signed-in admin has picked up.
+  const mine = params.mine === "1";
+  const all = (needle ? everything.filter((a) => [a.name, a.email, a.company, a.city].some((v) => v?.toLowerCase().includes(needle))) : everything).filter(
+    (a) => !mine || a.researcher?.email === me.email,
+  );
   const count = (s: ApplicationStatus) => all.filter((a) => a.status === s).length;
   const total = (s: ApplicationStatus) => everything.filter((a) => a.status === s).length;
   const applications = orderApplications(all, queue);
@@ -124,6 +127,14 @@ export default async function ApplicationsPage(
           </p>
         ) : (
           <>
+            {mine && (
+              <p className="mt-4 text-[13px] text-muted-foreground">
+                Only the ones you&rsquo;ve picked up ·{" "}
+                <Link href={withQ(href({ status }))} className="text-graphite underline decoration-clay decoration-1 underline-offset-2">
+                  Show everyone&rsquo;s
+                </Link>
+              </p>
+            )}
             {q && (
               <p className="mt-4 text-[13px] text-muted-foreground">
                 {applications.length} {applications.length === 1 ? "match" : "matches"} for “{q}”
@@ -243,6 +254,8 @@ function Progress({ app, now }: { app: Application; now: number }) {
   const r = app.research;
   switch (app.status) {
     case "initial_review":
+      // Picked up but nothing written yet — say who has it, so nobody doubles up.
+      if (!r && app.researcher) return <span>Picked up <span className="text-muted-foreground">· {app.researcher.name.split(" ")[0]}, {ago(app.researcher.at, now)}</span></span>;
       if (!r) return muted("Not started");
       if (r.fromNotes) return muted("Earlier notes");
       if (r.recommendation) return <span>Ready — recommends {RECOMMENDATION_LABELS[r.recommendation].split(" ")[0]}</span>;
@@ -257,7 +270,20 @@ function Progress({ app, now }: { app: Application; now: number }) {
       // Enterprise is a member at approval; Airtable's approved applicants were imported AS members.
       if (app.plan === "enterprise" || app.source === "airtable") return <span>Member</span>;
       if (app.paidAt) return <span>Paid</span>;
-      return app.invitedAt ? muted("Payment link sent") : <span>Waiting on payment</span>;
+      {
+        // How long since the yes, and whether the automatic reminder (day 7) has gone out.
+        const since = app.reviewedAt ?? app.invitedAt;
+        const days = since ? Math.max(0, Math.floor((now - Date.parse(since)) / 86_400_000)) : null;
+        // Short: the column is narrow, and the heading already says "Payment".
+        const waited = days === null ? "Waiting" : days === 0 ? "Approved today" : `Waiting ${days === 1 ? "1 day" : `${days} days`}`;
+        if (!app.invitedAt) return <span>{waited}<span className="text-muted-foreground"> · no link sent</span></span>;
+        return (
+          <span>
+            {waited}
+            <span className="text-muted-foreground">{app.paymentRemindedAt ? " · reminded" : " · link sent"}</span>
+          </span>
+        );
+      }
     case "declined":
       return muted(app.decisions.some((d) => d.outcome === "declined at research") ? "At research" : "By the team");
     default:

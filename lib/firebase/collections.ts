@@ -298,6 +298,10 @@ export interface ApplicationDoc {
   invitedAt?: Timestamp | null;
   /** Stamped by the Stripe webhook when they pay — the application became a member. */
   paidAt?: Timestamp | null;
+  /** The automatic "still waiting on your payment" email (app/api/cron/payment-reminders), sent once. */
+  paymentRemindedAt?: Timestamp | null;
+  /** Who picked up the research — so two staff don't research the same person, or each assume the other is. */
+  researcher?: { name: string; email: string; at: Timestamp } | null;
 
   createdAt: Timestamp;
 }

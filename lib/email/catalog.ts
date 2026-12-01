@@ -6,6 +6,7 @@ import {
   applicationReceivedEmail,
   newApplicationEmail,
   paymentLinkEmail,
+  paymentReminderEmail,
   teamReviewEmail,
 } from "@/lib/email/application-templates";
 import { inquiryAcceptedEmail, inquiryDeclinedEmail, inquiryReceivedEmail, inquiryStaffEmail } from "@/lib/email/inquiry-templates";
@@ -93,6 +94,7 @@ export const CATALOG: CatalogEntry[] = [
   { key: "application-approved", group: "Applications", title: "Approved — with the payment link", to: "The applicant", when: "The team approves a Solo or Team application. They become a member once they pay.", build: () => applicationApprovedEmail({ name: NAME, plan: "solo", checkoutUrl: CHECKOUT }) },
   { key: "application-approved-enterprise", group: "Applications", title: "Approved — Enterprise", to: "The applicant", when: "The team approves an Enterprise application. They're a member right away and can sign in.", build: () => applicationApprovedEmail({ name: NAME, plan: "enterprise", checkoutUrl: null }) },
   { key: "payment-link", group: "Applications", title: "Your payment link", to: "The applicant", when: "Staff send (or resend) the payment link to someone approved who hasn't paid yet.", build: () => paymentLinkEmail({ name: NAME, plan: "solo", checkoutUrl: CHECKOUT }) },
+  { key: "payment-reminder", group: "Applications", title: "Your membership is waiting", to: "The applicant", when: "Automatically, once, a week after an approved applicant was sent their payment link and hasn't paid. With a fresh link.", build: () => paymentReminderEmail({ name: NAME, plan: "solo", checkoutUrl: CHECKOUT }) },
   { key: "application-declined", group: "Applications", title: "Not this time", to: "The applicant", when: "An application is declined — at research or by the team.", build: () => applicationDeclinedEmail({ name: NAME }) },
 
   // ── Requests ──
