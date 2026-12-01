@@ -816,8 +816,8 @@ export function MembersManager({
                       />
                     </Row>
                   )}
+                  {/* On Team or Enterprise this NAMES the new team record (lib/teams.ts ensureTeamFor) — said so in the label; Solo keeps "Company". */}
                   {!editing?.teamOwnerId && !draft.teamId && (draft.plan !== "solo" || draft.company) && (
-                    {/* On Team or Enterprise this NAMES the new team record (lib/teams.ts ensureTeamFor) — said so in the label; Solo keeps "Company". */}
                     <Row
                       label={draft.plan === "team" ? "Team name" : draft.plan === "enterprise" ? "Account name" : "Company"}
                       htmlFor="m-company"
