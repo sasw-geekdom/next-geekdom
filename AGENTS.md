@@ -1295,6 +1295,16 @@ members use personal Gmail, and the hint hid their accounts.
   through the workflow; "Banned Camp" → banned. NO EMAIL IS SENT.
   Re-runnable: an email already imported, or an existing member, is
   skipped. First run (November 2026): 74 rows → 53 members.
+  **UNTIL LAUNCH GEEKDOM STILL DECIDES IN AIRTABLE** (new applications
+  arrive there too — /apply isn't on geekdom.com yet), so RE-RUN the import
+  with each fresh export (`pnpm import:airtable "<CSV>"`, then `--commit`).
+  A re-run moves an application still OPEN here forward to Airtable's
+  answer — never back, never one staff decided here. **"Denied" + Response
+  Sent → declined** (the no already went out; the first run had put 14 of
+  them in Research, where a decline would have emailed a second no). ALL-
+  CAPS names are tidied ("GABRIEL SALINAS" → "Gabriel Salinas"); anything
+  with a lowercase letter is kept as typed. Second run (December 2026, 97
+  rows): 14 approved → members (71), 14 → declined, 6 new.
 
 **Conference rooms (Phase 4) are booked in the portal** — `/portal/rooms`
 ("Book a room" in the member nav), run from `/portal/admin/rooms` (Members

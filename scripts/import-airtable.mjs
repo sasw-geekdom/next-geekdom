@@ -20,6 +20,7 @@
 //   Reviewed, recommended Deny    → initial review, the Deny in the notes
 //                                  (no response was ever sent: decline here,
 //                                  and the branded email goes out)
+//   Denied, response sent        → declined (the no already went out)
 //   Reviewed, "Banned Camp"       → banned
 //
 // NO EMAIL IS SENT. Logins are created unverified, exactly like "Add a
@@ -127,6 +128,16 @@ const headline = (s) => {
 const rows = parseCsv(readFileSync(file, "utf8"));
 const BY = "Geekdom (Airtable)";
 
+/**
+ * A name typed in ALL CAPITALS ("GABRIEL SALINAS") reads as shouting in the
+ * directory and in every email; it becomes "Gabriel Salinas". Anything with
+ * a lowercase letter is left exactly as typed (McArthur, de la Garza, DJ).
+ */
+function tidyName(v) {
+  if (!v || /[a-z]/.test(v) || !/[A-Z]/.test(v)) return v;
+  return v.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, sep, ch) => sep + ch.toUpperCase());
+}
+
 function plan(r) {
   const status = r["Status"];
   const rec = r["Recommendation"];
@@ -138,6 +149,12 @@ function plan(r) {
   if (rec === "Banned Camp") {
     to = "banned";
     decisions.push({ stage: "staff", outcome: "banned", by: BY, at: created, note: "Recommendation in Airtable: Banned Camp." });
+  } else if (status === "Denied" && sent) {
+    // Declined in Airtable AND told: the "no" already went out. Declined here
+    // too, never Research — a decline from Research would email a second no.
+    to = "declined";
+    if (rec) decisions.push({ stage: "initial", outcome: `recommended ${rec.toLowerCase()}`, by: BY, at: created });
+    decisions.push({ stage: "team", outcome: "declined (response sent)", by: BY, at: sent });
   } else if (status === "Approved" && sent) {
     to = "approved";
     if (rec) decisions.push({ stage: "initial", outcome: `recommended ${rec.toLowerCase()}`, by: BY, at: created });
@@ -156,9 +173,9 @@ function plan(r) {
 
   const describes = options(r["Which best describes you? Pick all that apply."]);
   const application = {
-    name: r["Full Name"] || `${r["First Name"]} ${r["Last Name"]}`.trim(),
-    firstName: r["First Name"],
-    lastName: r["Last Name"],
+    name: tidyName(r["Full Name"] || `${r["First Name"]} ${r["Last Name"]}`.trim()),
+    firstName: tidyName(r["First Name"]),
+    lastName: tidyName(r["Last Name"]),
     email: r["Email"].toLowerCase(),
     phone: r["Phone"],
     city: r["City"],
