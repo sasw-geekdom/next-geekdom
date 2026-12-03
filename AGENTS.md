@@ -1332,7 +1332,10 @@ members use personal Gmail, and the hint hid their accounts.
     of the period, pro rata, when it rides a billing Club subscription;
     else $50 on its own, and why), what the monthly bill becomes, and the
     receipt — then "Add mailbox · charge $46.77 to Visa •••• 4242".
-    Removing (no money moves) keeps a one-line confirm. The webhook's
+    Removing (no money moves) keeps a one-line confirm. **Club mailboxes
+    start JANUARY 1, 2027** (`CLUB_MAILBOX_FROM` in lib/transition.ts —
+    Geekdom: $50 from then; until then mailboxes stay on Coworks at $20):
+    before it, the review says so and `addMailbox` refuses. The webhook's
     receipt names that first partial charge "Mailbox · the rest of this
     month" (identified by STRIPE_PRICE_MAILBOX — a subscription line's
     metadata is the subscription's, not the item's).

@@ -6,6 +6,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS, type MemberDoc, type TeamDoc } from "@/lib/firebase/collections";
 import { getStripe, periodEnd, toMemberStatus } from "@/lib/stripe/server";
 import { env } from "@/lib/env";
+import { clubMailboxOpen } from "@/lib/transition";
 
 /*
   WHAT MANAGEMENT BILLS BEYOND THE PLAN PRICE (Geekdom, November 2026),
@@ -148,6 +149,8 @@ export async function setEnterpriseBilling(teamId: string, cents: number, startO
 
 /** Add a mailbox, charging the partial month now. Returns what happened, in words. */
 export async function addMailbox(memberId: string, by: string): Promise<string> {
+  // Club mailboxes start January 1; until then they stay on Coworks at $20 (lib/transition.ts).
+  if (!clubMailboxOpen()) throw new Error("Club mailboxes start January 1. Until then, a member's mailbox stays on Coworks at $20.");
   const price = env(process.env.STRIPE_PRICE_MAILBOX);
   if (!price) throw new Error("The mailbox price isn't set up on Stripe (STRIPE_PRICE_MAILBOX).");
   const { ref: selfRef, m: self } = await load(memberId);

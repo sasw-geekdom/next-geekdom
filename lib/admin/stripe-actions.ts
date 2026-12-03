@@ -19,6 +19,7 @@ import { addMailbox, createOneOffInvoice, invoicePayer, mailboxPlan, removeMailb
 import { sendSafely } from "@/lib/email/resend";
 import { getTeamRecord } from "@/lib/teams";
 import { invoiceEmail, receiptEmail } from "@/lib/email/member-templates";
+import { clubMailboxOpen } from "@/lib/transition";
 
 /*
   STAFF'S STRIPE CONTROLS in a member's slide-out (ADMIN ONLY):
@@ -503,7 +504,9 @@ export async function previewMailbox(memberId: string): Promise<{ ok: true; prev
       invoiceNumber: "assigned when it's charged",
       item: p.onClub ? "Mailbox · the rest of this month" : "Mailbox",
     });
-    const blocked = stripeViewOnly()
+    const blocked = !clubMailboxOpen()
+      ? "Club mailboxes start January 1 at $50/month. Until then, members' mailboxes stay on Coworks at $20 — add it here on or after January 1."
+      : stripeViewOnly()
       ? "Adding a mailbox is available on the live site, once Club billing moves from Coworks. Everything above is exactly what would happen."
       : p.hasMailbox
         ? `${p.name} already has a mailbox.`

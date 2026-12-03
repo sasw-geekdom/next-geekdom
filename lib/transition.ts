@@ -8,6 +8,14 @@
 */
 export const COWORKS_DEADLINE = "2027-02-28";
 
+/**
+ * THE CLUB MAILBOX STARTS JANUARY 1 (Geekdom, December 2026): $50/month from
+ * then. Until it, members' mailboxes stay on Coworks at $20, so the site
+ * doesn't add one (lib/stripe/extras.ts addMailbox refuses; the review says why).
+ */
+export const CLUB_MAILBOX_FROM = "2027-01-01";
+export const clubMailboxOpen = (now = Date.now()) => now >= Date.parse(`${CLUB_MAILBOX_FROM}T06:00:00Z`); // midnight Central
+
 /** "February 28" — the deadline as people say it. */
 export const coworksDeadlineLabel = () =>
   new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric" }).format(new Date(`${COWORKS_DEADLINE}T18:00:00Z`));
