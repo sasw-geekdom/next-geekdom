@@ -134,8 +134,12 @@ const BY = "Geekdom (Airtable)";
  * a lowercase letter is left exactly as typed (McArthur, de la Garza, DJ).
  */
 function tidyName(v) {
-  if (!v || /[a-z]/.test(v) || !/[A-Z]/.test(v)) return v;
-  return v.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, sep, ch) => sep + ch.toUpperCase());
+  if (!v || !/[A-Z]/.test(v)) return v;
+  const title = (w) => w.toLowerCase().replace(/(^|['-])(\p{L})/gu, (_, sep, ch) => sep + ch.toUpperCase());
+  // All capitals: every word. Mixed ("Akilah LITTLEJOHN"): only the all-caps
+  // words of four letters or more, so DJ, AI and III stay as typed.
+  if (!/[a-z]/.test(v)) return v.split(/(\s+)/).map((w) => (/\S/.test(w) ? title(w) : w)).join("");
+  return v.split(/(\s+)/).map((w) => (/^[\p{Lu}'-]{4,}$/u.test(w) ? title(w) : w)).join("");
 }
 
 function plan(r) {

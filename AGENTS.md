@@ -1422,9 +1422,11 @@ members use personal Gmail, and the hint hid their accounts.
   answer — never back, never one staff decided here. **"Denied" + Response
   Sent → declined** (the no already went out; the first run had put 14 of
   them in Research, where a decline would have emailed a second no). ALL-
-  CAPS names are tidied ("GABRIEL SALINAS" → "Gabriel Salinas"); anything
-  with a lowercase letter is kept as typed. Second run (December 2026, 97
-  rows): 14 approved → members (71), 14 → declined, 6 new.
+  CAPS names are tidied ("GABRIEL SALINAS" → "Gabriel Salinas"), and so
+  is an all-caps word of four letters or more in a mixed name ("Akilah
+  LITTLEJOHN" → "Akilah Littlejohn"); DJ, AI and III stay as typed. Second run (December 2026, 97
+  rows): 14 approved → members (71), 14 → declined, 6 new. Third run (Dec 3, 101 rows): 4 new
+  (2 to team review, 2 to research), nothing else changed.
 
 **Conference rooms (Phase 4) are booked in the portal** — `/portal/rooms`
 ("Book a room" in the member nav), run from `/portal/admin/rooms` (Members
