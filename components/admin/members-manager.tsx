@@ -91,6 +91,8 @@ const VIEWS = [
   { value: "comp", label: "Complimentary" },
   // The move from Coworks (lib/transition.ts): linked members whose Stripe customer still has a Coworks plan.
   { value: "coworks", label: "On a Coworks plan" },
+  // lib/stripe/refresh.ts: their Club billing ended in Stripe; still current here until a person decides.
+  { value: "billing_ended", label: "Club billing ended" },
   { value: "paused", label: "Paused" },
   { value: "canceled", label: "Canceled" },
   { value: "former", label: "All former members" },
@@ -103,6 +105,7 @@ const PLAN_FILTER = [{ value: "all", label: "All plans" }, ...PLANS.map((p) => (
 
 function inView(m: MemberRow, view: View, coworks: Set<string>): boolean {
   if (view === "coworks") return Boolean(m.stripeCustomerId && coworks.has(m.stripeCustomerId));
+  if (view === "billing_ended") return Boolean(m.billingEnded);
   if (view === "paused") return m.status === "inactive";
   if (view === "canceled") return m.status === "canceled";
   if (view === "former") return !isCurrent(m);
@@ -702,6 +705,15 @@ export function MembersManager({
                 onSnapshot={onBillingSnapshot}
                 rows={
                   <>
+                  {editing.billingEnded && (
+                    <>
+                      <dt className="text-muted-foreground">Ended</dt>
+                      <dd className="text-graphite">
+                        Club billing ended {compDate(editing.billingEnded.at)}
+                        <span className="block text-[13px] text-muted-foreground">Still active here. Confirm whether they&rsquo;re leaving — then set their status under Membership.</span>
+                      </dd>
+                    </>
+                  )}
                   {editing.comp && (
                     <>
                       <dt className="text-muted-foreground">Complimentary</dt>

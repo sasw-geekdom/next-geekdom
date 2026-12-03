@@ -902,6 +902,24 @@ members use personal Gmail, and the hint hid their accounts.
     goodbye email. Tested on the sandbox (7 cases). Testing tip: the
     sandbox's real events also reach STAGING (older code, live database) —
     create a QA member only after its fixtures' events have landed.
+  - **REFRESH FROM STRIPE** ([lib/stripe/refresh.ts](lib/stripe/refresh.ts);
+    Jesse, December 2026). A linked member's record keeps a COPY of their
+    Club billing (subscription, status, next charge, cancel flag); on a
+    view-only copy the webhook stands down, so the copy stood still while
+    Coworks billed (Dec 1: 15 renewals, 3 trials became paid, Julie
+    Navarro's Club plan canceled). The refresh re-reads Stripe (read only)
+    and rewrites the copy; when the subscription on the record ENDED it
+    sets `billingEnded` and KEEPS THE STATUS — a lapsed Coworks plan isn't
+    proof they left, and canceling cuts access — so a person decides
+    (Overview row, Members view "Club billing ended", a row in the Billing
+    box; changing their status clears it). No emails, nothing written to
+    Stripe; logged as "Stripe refresh". **It runs itself on a view-only
+    copy**: the Overview and Members call `after(refreshIfStale)` and run
+    one in the background when the last is over 20 hours old (lock:
+    `settings/stripeRefresh`; `maxDuration = 120` on both pages) — Vercel's
+    scheduled jobs don't run on preview deployments, so a cron couldn't.
+    First applied Dec 3: 15 updated, 1 billing ended. After launch the
+    webhook does this, and the refresh stands down (view-only off).
   - **VIEW-ONLY BILLING, `STRIPE_VIEW_ONLY=1`** (Jesse, December 2026 —
     staff hesitated because the 57 members showed "No billing on file"):
     a copy pointed at Geekdom's LIVE account with a READ-ONLY restricted

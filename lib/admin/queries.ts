@@ -119,6 +119,7 @@ function toMember(id: string, doc: MemberDoc): Member {
     },
     portalInvitedAt: iso(doc.portalInvitedAt),
     termsRemindedAt: iso(doc.termsRemindedAt),
+    billingEnded: doc.billingEnded ? { at: doc.billingEnded.at, subscriptionId: doc.billingEnded.subscriptionId } : null,
     terms: doc.terms ? { version: doc.terms.version, acceptedAt: iso(doc.terms.acceptedAt) ?? "" } : null,
     comp: doc.comp ?? null,
     cancellation: doc.cancellation ?? null,

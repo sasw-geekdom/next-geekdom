@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { refreshIfStale } from "@/lib/stripe/refresh";
 import Link from "next/link";
 import { stripeViewOnly } from "@/lib/stripe/server";
 import { getClubMoney } from "@/lib/stripe/money";
@@ -15,6 +17,8 @@ import { MembersTabs } from "@/components/admin/members-tabs";
 import { listTeams } from "@/lib/teams";
 
 export const metadata = { title: "Members" };
+// Room for the background billing refresh (lib/stripe/refresh.ts), which runs after the page is sent.
+export const maxDuration = 120;
 
 /**
  * The member roster: search, filters, "Add a member", and a slide-out per
@@ -22,6 +26,8 @@ export const metadata = { title: "Members" };
  * comps, plan changes — stay in Stripe, linked from each Stripe-billed record.
  */
 export default async function MembersPage(props: PageProps<"/portal/admin/members">) {
+  // On a view-only copy, keep members' billing copies current (at most daily, in the background).
+  after(refreshIfStale);
   const { add, view, m } = await props.searchParams;
   const me = await requireAdmin();
   const money = can(me.role, "members.money");

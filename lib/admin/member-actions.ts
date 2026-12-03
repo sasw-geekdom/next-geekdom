@@ -167,6 +167,8 @@ export async function saveMember(input: MemberInput): Promise<ActionResult> {
     // A team's people carry the TEAM's name as their company (lib/teams.ts); it changes on the team.
     ...(before?.teamId ? {} : data.company ? { company: data.company } : before?.company ? { company: FieldValue.delete() } : {}),
     joinedAt: Timestamp.fromDate(new Date(joined)),
+    // A person decided (lib/stripe/refresh.ts's "Club billing ended"): the flag has done its job.
+    ...(before?.billingEnded && before.status !== status ? { billingEnded: null } : {}),
     updatedAt: Timestamp.now(),
   };
   if (!before) {

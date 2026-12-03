@@ -352,6 +352,13 @@ export interface MemberDoc {
    * staff's reason (lib/membership-exit.ts). Cleared if they stay after all.
    */
   cancellation?: import("@/lib/membership-exit").Cancellation;
+  /**
+   * Their Club billing ENDED in Stripe (lib/stripe/refresh.ts) — set when a
+   * refresh finds the subscription on their record gone, so a person decides
+   * whether they're leaving. Status is NOT changed for them. Cleared when a
+   * Club subscription is found again, or once staff change their status.
+   */
+  billingEnded?: { at: string; subscriptionId: string; seenAt: string } | null;
   /** Their profile photo on Vercel Blob (lib/portal/photo-actions.ts) — kept OUT of `profile`, which saves replace whole. */
   photo?: string | null;
   /** The last successful payment (the webhook's invoice.paid) — when, and how much. */

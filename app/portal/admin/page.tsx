@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { refreshIfStale } from "@/lib/stripe/refresh";
 import { exitReasonLabel } from "@/lib/membership-exit";
 import { compRunning } from "@/lib/perks";
 import Link from "next/link";
@@ -28,6 +30,8 @@ import { cn } from "@/lib/utils";
 import { ADMIN_LABEL, Status, tableDate, type StatusKind } from "@/components/admin/admin-ui";
 
 export const metadata = { title: "Overview" };
+// Room for the background billing refresh (lib/stripe/refresh.ts), which runs after the page is sent.
+export const maxDuration = 120;
 
 /*
   THE ADMIN OVERVIEW — Linear's inbox and Vercel's project home, for
@@ -68,6 +72,8 @@ const DAY = 86_400_000;
 const PROMISE_DAYS = 14;
 
 export default async function AdminOverview() {
+  // On a view-only copy, keep members' billing copies current (at most daily, in the background).
+  after(refreshIfStale);
   const user = await requireAdmin();
   const [members, logins, events, notes, activity, applications, inquiries] = await Promise.all([
     listMembers(),
@@ -151,6 +157,8 @@ export default async function AdminOverview() {
   const waitingNotes = notes.filter((n) => n.status === "published" && n.changed);
 
   const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  // CLUB BILLING ENDED in Stripe (lib/stripe/refresh.ts): a person decides whether they're leaving.
+  const billingEnded = current.filter((m) => m.billingEnded).length;
   // MINE: the research this admin has picked up (lib/admin/actions.ts pickUpResearch).
   const mine = initial.filter((a) => a.researcher?.email === user.email);
   const attention: { kind: StatusKind; text: string; detail?: string; href: string; cta: string }[] = [
@@ -187,6 +195,13 @@ export default async function AdminOverview() {
       text: `${plural(unpaid, "approved applicant")} haven't paid yet`,
       detail: `oldest ${plural(unpaidOldest, "day")} since approval${unpaidReminded ? ` · ${unpaidReminded} reminded` : " · reminded automatically after a week"}`,
       href: "/portal/admin/applications?status=approved",
+      cta: "See them",
+    },
+    billingEnded > 0 && {
+      kind: "todo" as const,
+      text: billingEnded === 1 ? "1 member's Club billing ended in Coworks" : `${billingEnded} members' Club billing ended in Coworks`,
+      detail: "still active here — confirm whether they're leaving",
+      href: "/portal/admin/members?view=billing_ended",
       cta: "See them",
     },
     newRequests.event > 0 && {
