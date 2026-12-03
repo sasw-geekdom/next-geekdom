@@ -729,13 +729,25 @@ export function MembersManager({
                   )}
                   </>
                 }
-                mailbox={
+                mailboxFact={
+                  editing.mailbox ? (
+                    <>
+                      $50/month · since {compDate(editing.mailbox.since)}
+                      {editing.mailbox.separate && <span className="block text-[13px] text-muted-foreground">Billed on its own (their membership isn&rsquo;t billing).</span>}
+                    </>
+                  ) : (
+                    <span className="text-muted-foreground">None</span>
+                  )
+                }
+                mailboxActions={
                   <MailboxControl
+                    showFact={false}
                     key={`mb-${editing.id}`}
                     memberId={editing.id}
                     mailbox={editing.mailbox}
                     teammateOf={editing.teamOwnerId ? (members.find((x) => x.id === editing.teamOwnerId)?.name ?? "the team's owner") : null}
-                    canAct={canManageMoney && !billingViewOnly && !billingElsewhere}
+                    canAct={canManageMoney && !billingElsewhere}
+                    viewOnly={billingViewOnly}
                     onChanged={() => {
                       setBillingVersion((v) => v + 1);
                       router.refresh();
@@ -743,8 +755,9 @@ export function MembersManager({
                   />
                 }
                 invoice={
-                  canManageMoney && !billingViewOnly && !billingElsewhere ? (
+                  canManageMoney && !billingElsewhere ? (
                     <InvoiceComposer
+                      viewOnly={billingViewOnly}
                       key={`inv-${editing.id}`}
                       memberId={editing.id}
                       payerName={editing.teamOwnerId ? (members.find((x) => x.id === editing.teamOwnerId)?.name ?? "the team's owner") : null}
@@ -1484,7 +1497,8 @@ function BillingSection({
   onChanged,
   onSnapshot,
   rows,
-  mailbox,
+  mailboxFact,
+  mailboxActions,
   invoice,
 }: {
   memberId: string;
@@ -1494,7 +1508,10 @@ function BillingSection({
   onSnapshot?: (s: StripeSnapshot) => void;
   /** Record facts that belong beside billing: a complimentary period, why they're leaving. */
   rows: React.ReactNode;
-  mailbox: React.ReactNode;
+  /** The Mailbox row's fact: "None" or "$50/month · since …". */
+  mailboxFact: React.ReactNode;
+  /** Add / remove, with its review — in the actions strip. */
+  mailboxActions: React.ReactNode;
   invoice: React.ReactNode;
 }) {
   const [snap, setSnap] = React.useState<StripeSnapshot | null>(null);
@@ -1564,9 +1581,21 @@ function BillingSection({
     ) : undefined;
 
   const ROW_DT = "text-muted-foreground";
-  const box = (inner: React.ReactNode) => (
-    <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-4 gap-y-2 border border-border bg-bone-light px-4 py-3 text-sm">{inner}</dl>
+  /*
+    THE BILLING BOX (Jesse, December 2026 — "why is new invoice outside, not
+    part of it"): the facts on top, and every billing ACTION in one strip
+    along the box's foot, inside the same border — start or cancel Club
+    billing, the mailbox, a new invoice. Each opens its form or review in
+    place. Payments follow the box.
+  */
+  const box = (inner: React.ReactNode, actions?: React.ReactNode) => (
+    <div className="border border-border bg-bone-light text-sm">
+      <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-4 gap-y-2 px-4 py-3">{inner}</dl>
+      {actions && <div className="flex flex-col items-stretch gap-2.5 border-t border-border px-4 py-3">{actions}</div>}
+    </div>
   );
+  const ACTION = "self-start text-sm text-graphite underline decoration-clay decoration-1 underline-offset-2";
+  const LIVE_ONLY = "Available on the live site, once Club billing moves from Coworks.";
 
   return (
     <RecordSection title="Billing" note={note}>
@@ -1580,7 +1609,7 @@ function BillingSection({
           {box(
             <>
               <dt className={ROW_DT}>Mailbox</dt>
-              <dd className="text-graphite">{mailbox}</dd>
+              <dd className="text-graphite">{mailboxFact}</dd>
               {rows}
             </>,
           )}
@@ -1615,7 +1644,7 @@ function BillingSection({
                     {p.name} · {p.price}
                     <span className="text-muted-foreground">
                       {" "}
-                      · {p.status === "past_due" ? "past due" : "next charge"} {p.next ? compDate(p.next) : "—"}
+                      · {p.status === "past_due" ? "past due" : `next charge ${p.next ? compDate(p.next) : "—"}`}
                     </span>
                   </dd>
                 </React.Fragment>
@@ -1623,23 +1652,31 @@ function BillingSection({
               <dt className={ROW_DT}>Card</dt>
               <dd className={snap.card ? "text-graphite" : "text-muted-foreground"}>{snap.card ?? "None on file"}</dd>
               <dt className={ROW_DT}>Mailbox</dt>
-              <dd className="text-graphite">{mailbox}</dd>
+              <dd className="text-graphite">{mailboxFact}</dd>
               {rows}
             </>,
-          )}
-
-          {/* ACTIONS — Management, on a copy that can change billing. */}
-          {act && snap.club && snap.club.canceling && (
-            <Button type="button" variant="outline" size="sm" className="self-start" disabled={pending} onClick={() => runCancel(() => keepClubBilling(memberId))}>
-              {pending ? "Saving…" : "Keep their membership"}
-            </Button>
-          )}
-          {act && !snap.club && snap.card && !starting && (
-            <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setStarting(true)} disabled={pending}>
-              Start Club billing…
-            </Button>
-          )}
-          {starting && (
+            canAct ? (
+              <>
+                {/* Club billing: start it, keep it, or end it — Management; on a view-only copy, shown and switched off. */}
+                {snap.club && snap.club.canceling && (
+                  act ? (
+                    <button type="button" className={ACTION} disabled={pending} onClick={() => runCancel(() => keepClubBilling(memberId))}>
+                      {pending ? "Saving…" : "Keep their membership"}
+                    </button>
+                  ) : (
+                    <span className="text-[13px] text-muted-foreground">Keep their membership · {LIVE_ONLY}</span>
+                  )
+                )}
+                {!snap.club && snap.card && !starting && (
+                  act ? (
+                    <button type="button" className={ACTION} onClick={() => setStarting(true)} disabled={pending}>
+                      Start Club billing…
+                    </button>
+                  ) : (
+                    <span className="text-[13px] text-muted-foreground">Start Club billing · {LIVE_ONLY}</span>
+                  )
+                )}
+                {starting && (
             <div className="flex flex-col gap-2 border border-border bg-bone p-3">
               <p className="text-[13px] text-muted-foreground">
                 On {snap.card}. Nothing is charged before the start date{snap.otherPlans.length ? " — pick the day their Coworks plan ends, then end it in Coworks" : ""}.
@@ -1675,8 +1712,27 @@ function BillingSection({
               </div>
             </div>
           )}
-          {invoice}
-          {cancelling && snap.club && (
+                {mailboxActions}
+                {invoice}
+                {snap.club && !snap.club.canceling && !cancelling && (
+                  act ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMsg(null);
+                        setEndWhen("end_of_period");
+                        setExit({ reason: null, note: "" });
+                        setCancelling(true);
+                      }}
+                      className="self-start text-sm text-muted-foreground underline decoration-border underline-offset-2 hover:text-graphite hover:decoration-graphite"
+                    >
+                      Cancel Club membership…
+                    </button>
+                  ) : (
+                    <span className="text-[13px] text-muted-foreground">Cancel Club membership · {LIVE_ONLY}</span>
+                  )
+                )}
+                {cancelling && snap.club && (
             <div className="flex flex-col gap-3 border border-border bg-bone p-3">
               <div role="radiogroup" aria-label="When it ends" className="inline-flex self-start border border-border bg-bone-light">
                 {(["end_of_period", "now"] as const).map((v, i) => (
@@ -1709,22 +1765,11 @@ function BillingSection({
             </div>
           )}
 
-          <Payments key={`pay-${memberId}-${historyVersion}`} memberId={memberId} />
-
-          {act && snap.club && !snap.club.canceling && !cancelling && (
-            <button
-              type="button"
-              onClick={() => {
-                setMsg(null);
-                setEndWhen("end_of_period");
-                setExit({ reason: null, note: "" });
-                setCancelling(true);
-              }}
-              className="self-start text-sm text-muted-foreground underline decoration-border underline-offset-2 hover:text-graphite hover:decoration-graphite"
-            >
-              Cancel Club membership…
-            </button>
+              </>
+            ) : null,
           )}
+
+          <Payments key={`pay-${memberId}-${historyVersion}`} memberId={memberId} />
         </>
       ) : (
         <>
@@ -1743,9 +1788,15 @@ function BillingSection({
                 <span className="block text-[13px] text-muted-foreground">They add a card when they first sign in to the portal.</span>
               </dd>
               <dt className={ROW_DT}>Mailbox</dt>
-              <dd className="text-graphite">{mailbox}</dd>
+              <dd className="text-graphite">{mailboxFact}</dd>
               {rows}
             </>,
+            canAct ? (
+              <>
+                {mailboxActions}
+                {invoice}
+              </>
+            ) : null,
           )}
           {suggestion && (
             <div className="flex flex-col gap-2 border border-dashed border-border px-4 py-3 text-sm">
@@ -1774,7 +1825,6 @@ function BillingSection({
               )}
             </div>
           )}
-          {invoice}
         </>
       )}
       {msg && (

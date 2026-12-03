@@ -1288,6 +1288,36 @@ members use personal Gmail, and the hint hid their accounts.
     **A mailbox subscription is never the membership**: isClubSubscription
     and the webhook skip it (it would otherwise become their
     stripeSubscriptionId); the money row counts it as revenue, not a member.
+  - **Every billing ACTION lives in one strip at the foot of the Billing
+    box**, inside its border (Jesse, December 2026 — "New invoice" sat
+    outside the box, Start Club billing above Payments, Cancel below them):
+    Start / Keep / Cancel Club billing, Add or Remove mailbox, New invoice
+    — each opening its form or review in place. The Mailbox ROW shows only
+    the fact (`MailboxControl showFact={false}` sits in the strip). On a
+    view-only copy Management sees the money actions with "Available on the
+    live site…"; Staff see no strip.
+  - **Review before money moves; visible before launch** (Jesse, December
+    2026): "New invoice…" → lines → **Review** (`previewOneOffInvoice`,
+    read only): who pays (a teammate's goes to the owner), the card, the
+    due date, lines and total, and the EXACT email they'll get (receipt or
+    invoice, rendered in a sandboxed iframe) — then a button that names the
+    act ("Charge $1,200 to Visa •••• 3987"). The form reads in order —
+    "What it's for" (lines, total), "How they pay" as two CHOICES (square
+    markers, never button-shaped: a black "Charge their card now" toggle
+    above Review read as the action itself), then ONE button, "Review
+    invoice →", beside "Nothing is charged or sent yet." On a VIEW-ONLY copy
+    (staging) Management still sees the Mailbox option and the whole
+    invoice form and review; only the final step is off, saying it's
+    available on the live site. Staff see neither. **Adding a mailbox has
+    the same review** (`previewMailbox` → `mailboxPlan` in extras.ts, read
+    only): billed to whom and on which card, what's charged TODAY (the rest
+    of the period, pro rata, when it rides a billing Club subscription;
+    else $50 on its own, and why), what the monthly bill becomes, and the
+    receipt — then "Add mailbox · charge $46.77 to Visa •••• 4242".
+    Removing (no money moves) keeps a one-line confirm. The webhook's
+    receipt names that first partial charge "Mailbox · the rest of this
+    month" (identified by STRIPE_PRICE_MAILBOX — a subscription line's
+    metadata is the subscription's, not the item's).
   - **One-off invoices, card only** (a company event in the space): the
     slide-out's "New invoice…" — lines, then CHARGE the card on file now,
     or SEND it (due in 7/14/30 days, `invoiceEmail`) to pay with Pay now in

@@ -65,6 +65,28 @@ async function cardOn(customerId: string): Promise<string | null> {
   return (await stripe.paymentMethods.list({ customer: customerId, type: "card", limit: 1 })).data[0]?.id ?? null;
 }
 
+/**
+ * WHO PAYS A ONE-OFF INVOICE, and the card it would go to — read only, for the
+ * admin's review step (lib/admin/stripe-actions.ts previewOneOffInvoice). The
+ * same rules as createOneOffInvoice: a teammate's goes to their team's owner.
+ */
+export async function invoicePayer(memberId: string): Promise<{ name: string; email: string; teammateOf: string | null; card: string | null }> {
+  const self = await load(memberId);
+  const { m: payer } = await payerOf(memberId);
+  let card: string | null = null;
+  if (payer.stripeCustomerId) {
+    const c = await getStripe()
+      .customers.retrieve(payer.stripeCustomerId, { expand: ["invoice_settings.default_payment_method"] })
+      .catch(() => null);
+    if (c && !c.deleted) {
+      let pm = c.invoice_settings?.default_payment_method as Stripe.PaymentMethod | string | null;
+      if (!pm || typeof pm === "string") pm = (await getStripe().paymentMethods.list({ customer: c.id, type: "card", limit: 1 }).catch(() => null))?.data[0] ?? null;
+      if (pm && typeof pm !== "string" && pm.card) card = `${pm.card.brand.charAt(0).toUpperCase()}${pm.card.brand.slice(1)} •••• ${pm.card.last4}`;
+    }
+  }
+  return { name: payer.name, email: payer.email, teammateOf: self.m.teamOwnerId ? payer.name : null, card };
+}
+
 const NO_CARD = (name: string) => `There's no card on file for ${name}. Ask them to add one in the portal (Profile → Billing).`;
 const fmt = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
 const day = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric" }).format(d);
@@ -153,6 +175,69 @@ export async function addMailbox(memberId: string, by: string): Promise<string> 
   }
   await selfRef.set({ mailbox: record, updatedAt: Timestamp.now() }, { merge: true });
   return message;
+}
+
+/**
+ * WHAT ADDING A MAILBOX WOULD DO — read only, for the admin's review step.
+ * The same decision as addMailbox: on the payer's Club subscription if it's
+ * billing (the rest of the current period charged today, pro rata, then $50
+ * with each bill), else its own subscription ($50 today, then monthly).
+ */
+export async function mailboxPlan(memberId: string): Promise<{
+  name: string;
+  payer: string;
+  teammateOf: string | null;
+  card: string | null;
+  hasMailbox: boolean;
+  onClub: boolean;
+  /** Why it's billed on its own, when it is. */
+  separateWhy: string | null;
+  todayCents: number;
+  periodLabel: string | null;
+  nextBill: { date: string; cents: number } | null;
+  priceSet: boolean;
+}> {
+  const { m: self } = await load(memberId);
+  const who = await invoicePayer(memberId);
+  const { m: payer } = await payerOf(memberId);
+  const stripe = getStripe();
+  const club = payer.stripeSubscriptionId ? await stripe.subscriptions.retrieve(payer.stripeSubscriptionId).catch(() => null) : null;
+  const billing = club && (club.status === "active" || club.status === "past_due") && !club.pause_collection ? club : null;
+  const fmtDay = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric" }).format(d);
+  const base = {
+    name: self.name,
+    payer: who.name,
+    teammateOf: who.teammateOf,
+    card: who.card,
+    hasMailbox: Boolean(self.mailbox),
+    priceSet: Boolean(env(process.env.STRIPE_PRICE_MAILBOX)),
+  };
+  if (billing) {
+    const item = billing.items.data[0];
+    const start = item?.current_period_start ?? billing.start_date;
+    const end = periodEnd(billing);
+    const now = Date.now() / 1000;
+    const endS = end ? end.getTime() / 1000 : now + 30 * 86_400;
+    // Stripe prorates by the second; this is the same arithmetic, to the cent.
+    const todayCents = Math.max(0, Math.round((MAILBOX_CENTS * (endS - now)) / Math.max(1, endS - start)));
+    const current = billing.items.data.reduce((s, i) => s + (i.price.unit_amount ?? 0) * (i.quantity ?? 1), 0);
+    return {
+      ...base,
+      onClub: true,
+      separateWhy: null,
+      todayCents,
+      periodLabel: `${fmtDay(new Date())} – ${end ? fmtDay(end) : "the end of the month"}`,
+      nextBill: end ? { date: end.toISOString(), cents: current + MAILBOX_CENTS } : null,
+    };
+  }
+  return {
+    ...base,
+    onClub: false,
+    separateWhy: club?.pause_collection ? "Their membership is complimentary, so the mailbox is billed on its own." : "They aren't on Club billing yet, so the mailbox is billed on its own.",
+    todayCents: MAILBOX_CENTS,
+    periodLabel: null,
+    nextBill: { date: new Date(Date.now() + 30 * 86_400_000).toISOString(), cents: MAILBOX_CENTS },
+  };
 }
 
 /** Remove a mailbox from today. No refund for the rest of the month. */

@@ -15,10 +15,10 @@ import { compActive } from "@/lib/perks";
 import { env } from "@/lib/env";
 import { planOf } from "@/lib/membership";
 import * as z from "zod";
-import { addMailbox, createOneOffInvoice, removeMailbox, setEnterpriseBilling } from "@/lib/stripe/extras";
+import { addMailbox, createOneOffInvoice, invoicePayer, mailboxPlan, removeMailbox, setEnterpriseBilling } from "@/lib/stripe/extras";
 import { sendSafely } from "@/lib/email/resend";
 import { getTeamRecord } from "@/lib/teams";
-import { invoiceEmail } from "@/lib/email/member-templates";
+import { invoiceEmail, receiptEmail } from "@/lib/email/member-templates";
 
 /*
   STAFF'S STRIPE CONTROLS in a member's slide-out (ADMIN ONLY):
@@ -412,6 +412,111 @@ const invoiceSchema = z.object({
   mode: z.enum(["charge", "send"]),
   dueDays: z.number().int().min(1).max(60).default(7),
 });
+
+/*
+  THE REVIEW BEFORE AN INVOICE MOVES MONEY (Jesse, December 2026 — "are we
+  able to preview this before we charge"). Read only: who pays (a teammate's
+  goes to the owner), the card a charge would go to, the due date, the lines
+  and total, and the email they'll get exactly as rendered — the receipt
+  after a charge, the invoice email for "send". `ready` says whether this
+  copy can complete it: not when billing is view-only, and not a charge
+  with no card on file.
+*/
+export interface InvoicePreview {
+  payer: string;
+  email: string;
+  teammateOf: string | null;
+  card: string | null;
+  due: string | null;
+  lines: [string, string][];
+  total: string;
+  mail: { subject: string; html: string };
+  ready: boolean;
+  blocked: string | null;
+}
+
+export async function previewOneOffInvoice(memberId: string, input: z.input<typeof invoiceSchema>): Promise<{ ok: true; preview: InvoicePreview } | { ok: false; message: string }> {
+  const admin = await adminAllowed("members.money");
+  if (!admin) return { ok: false, message: MANAGEMENT_ONLY_MESSAGE };
+  const parsed = invoiceSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the invoice and try again." };
+  const { lines, mode, dueDays } = parsed.data;
+  try {
+    const who = await invoicePayer(memberId);
+    const cents = lines.reduce((s, l) => s + l.cents, 0);
+    const total = usd(cents);
+    const fmtDay = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric" }).format(d);
+    const due = mode === "send" ? new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric" }).format(new Date(Date.now() + dueDays * 86_400_000)) : null;
+    const rows: [string, string][] = lines.map((l) => [l.description, usd(l.cents)]);
+    const mail =
+      mode === "charge"
+        ? receiptEmail({ name: who.name, amount: total, date: fmtDay(new Date()), card: who.card ?? "their card", invoiceNumber: "assigned when it's charged", item: lines.map((l) => l.description).join(" · ") })
+        : invoiceEmail({ name: who.name, total, lines: rows, due: due ?? "", number: "assigned when it's sent" });
+    const blocked = stripeViewOnly()
+      ? "Charging and sending are available on the live site, once Club billing moves from Coworks. Everything above is exactly what would happen."
+      : mode === "charge" && !who.card
+        ? `There's no card on file for ${who.name}. Send it to pay in the portal instead, or ask them to add a card.`
+        : null;
+    return { ok: true, preview: { payer: who.name, email: who.email, teammateOf: who.teammateOf, card: who.card, due, lines: rows, total, mail: { subject: mail.subject, html: mail.html }, ready: !blocked, blocked } };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Couldn't prepare the review." };
+  }
+}
+
+/*
+  THE REVIEW BEFORE A MAILBOX IS ADDED (December 2026 — the invoice's review,
+  for the other control that charges a card at once). Read only: who it's
+  for, who pays and on which card, what's charged TODAY (the rest of the
+  month, pro rata, when it rides their Club bill — or $50 when it's billed
+  on its own, and why), what their monthly bill becomes, and the receipt
+  they'll get.
+*/
+export interface MailboxPreview {
+  name: string;
+  payer: string;
+  teammateOf: string | null;
+  card: string | null;
+  today: string;
+  periodLabel: string | null;
+  separateWhy: string | null;
+  then: string;
+  mail: { subject: string; html: string };
+  ready: boolean;
+  blocked: string | null;
+}
+
+export async function previewMailbox(memberId: string): Promise<{ ok: true; preview: MailboxPreview } | { ok: false; message: string }> {
+  const admin = await adminAllowed("members.money");
+  if (!admin) return { ok: false, message: MANAGEMENT_ONLY_MESSAGE };
+  try {
+    const p = await mailboxPlan(memberId);
+    const today = usd(p.todayCents);
+    const day = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric" }).format(new Date(iso));
+    const then = p.onClub
+      ? `Then ${usd(5000)} with each monthly bill — their bill becomes ${p.nextBill ? `${usd(p.nextBill.cents)}/month from ${day(p.nextBill.date)}` : `${usd(5000)} more a month`}.`
+      : `Then ${usd(5000)} every month${p.nextBill ? `, next on ${day(p.nextBill.date)}` : ""}.`;
+    const mail = receiptEmail({
+      name: p.payer,
+      amount: today,
+      date: new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric" }).format(new Date()),
+      card: p.card ?? "their card",
+      invoiceNumber: "assigned when it's charged",
+      item: p.onClub ? "Mailbox · the rest of this month" : "Mailbox",
+    });
+    const blocked = stripeViewOnly()
+      ? "Adding a mailbox is available on the live site, once Club billing moves from Coworks. Everything above is exactly what would happen."
+      : p.hasMailbox
+        ? `${p.name} already has a mailbox.`
+        : !p.card
+          ? `There's no card on file for ${p.payer}. Ask them to add one in the portal (Profile → Billing).`
+          : !p.priceSet
+            ? "The mailbox price isn't set up on Stripe yet."
+            : null;
+    return { ok: true, preview: { name: p.name, payer: p.payer, teammateOf: p.teammateOf, card: p.card, today, periodLabel: p.periodLabel, separateWhy: p.separateWhy, then, mail: { subject: mail.subject, html: mail.html }, ready: !blocked, blocked } };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Couldn't prepare the review." };
+  }
+}
 
 /** A one-off invoice, card only (lib/stripe/extras.ts). "send" emails them to pay it in the portal. */
 export async function oneOffInvoiceAction(memberId: string, input: z.input<typeof invoiceSchema>): Promise<Done> {

@@ -20,6 +20,7 @@ import { syncTeamStatus } from "@/lib/team";
 import type { ApplicationDoc } from "@/lib/firebase/collections";
 import { logActivity } from "@/lib/admin/activity";
 import { ensureTeamFor } from "@/lib/teams";
+import { env } from "@/lib/env";
 import { isClubSubscriptionLive } from "@/lib/stripe/link";
 
 /*
@@ -438,6 +439,17 @@ async function invoicePaid(inv: Stripe.Invoice) {
 function receiptItem(inv: Stripe.Invoice): string {
   if (inv.metadata?.kind === "one_off") return inv.description || "Invoice";
   if (inv.parent?.subscription_details?.metadata?.kind === "mailbox") return "Mailbox";
+  // A mailbox added mid-month rides the Club subscription: its first, partial
+  // charge is a subscription_update invoice whose charged lines are the
+  // MAILBOX PRICE. (A subscription line's metadata is the subscription's, not
+  // the item's, so the price is what identifies it.)
+  const mailboxPrice = env(process.env.STRIPE_PRICE_MAILBOX);
+  const lines = (inv.lines?.data ?? []).filter((l) => l.amount > 0);
+  const priceOf = (l: (typeof lines)[number]) => {
+    const p = l.pricing?.price_details?.price;
+    return typeof p === "string" ? p : (p?.id ?? null);
+  };
+  if (mailboxPrice && inv.billing_reason === "subscription_update" && lines.length && lines.every((l) => priceOf(l) === mailboxPrice)) return "Mailbox · the rest of this month";
   return "Club membership";
 }
 
