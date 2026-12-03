@@ -222,6 +222,7 @@ export function MembersManager({
   canManageMoney = false,
   billingViewOnly = false,
   coworksCustomers = [],
+  termsVersion = "",
 }: {
   members: MemberRow[];
   /** Team and Enterprise accounts — the slide-out's Team dropdown. */
@@ -236,6 +237,8 @@ export function MembersManager({
   billingViewOnly?: boolean;
   /** Stripe customers with a live Coworks plan (lib/stripe/money.ts) — the "On a Coworks plan" view. */
   coworksCustomers?: string[];
+  /** The Terms of Membership's current version (lib/terms-server.ts) — "Agreed" vs "Not agreed yet". */
+  termsVersion?: string;
   /** Tag definitions (Settings → Tags & perks) — for the slide-out's "what saving will do". */
   perks?: PerkTag[];
   /** Open "Add a member" straight away — the Overview's quick action (?add=1). */
@@ -813,8 +816,8 @@ export function MembersManager({
                   {/* The Terms of Membership (lib/terms.ts): the portal stays closed until the current version is agreed. */}
                   <dt className="text-muted-foreground">Terms</dt>
                   <dd className="text-graphite">
-                    {editing.terms && termsCurrent(editing.terms) ? (
-                      `Agreed ${tableDate(editing.terms.acceptedAt)}`
+                    {termsCurrent(editing.terms, termsVersion) ? (
+                      `Agreed ${tableDate(editing.terms!.acceptedAt)}`
                     ) : (
                       <>
                         Not agreed yet

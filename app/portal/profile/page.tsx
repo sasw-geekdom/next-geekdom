@@ -16,6 +16,7 @@ import type { Audience } from "@/lib/membership";
 import { ARROW, HEADING, LINK, LINK_ARROW, MONO } from "@/components/site/section";
 import { ArrowUpRight } from "lucide-react";
 import { TERMS_PATH, termsCurrent } from "@/lib/terms";
+import { currentTermsVersion } from "@/lib/terms-server";
 import { PortalPage } from "@/components/portal/portal-page";
 import { ProfileCard } from "@/components/portal/profile-card";
 import { ManageBillingButton } from "@/components/portal/billing-drawer";
@@ -283,7 +284,7 @@ export default async function ProfilePage(props: PageProps<"/portal/profile">) {
             <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-border px-6 py-4 text-sm sm:px-7">
               <span className="text-muted-foreground">
                 Terms of Membership
-                {member.terms && termsCurrent(member.terms) ? ` · you agreed on ${longDate(member.terms.acceptedAt)}` : ""}
+                {termsCurrent(member.terms, await currentTermsVersion()) ? ` · you agreed on ${longDate(member.terms!.acceptedAt)}` : ""}
               </span>
               <a href={TERMS_PATH} target="_blank" rel="noopener" className={cn(LINK_ARROW, "text-sm")}>
                 Read the terms

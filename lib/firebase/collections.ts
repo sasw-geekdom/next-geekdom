@@ -34,6 +34,8 @@ export const COLLECTIONS = {
   stripeEvents: "stripeEvents",
   /** Directory intros sent (who to whom, when — never the note) — see lib/portal/intro-actions.ts. */
   intros: "intros",
+  /** The Terms of Membership, one doc per published text — see lib/terms-server.ts. */
+  termsVersions: "termsVersions",
   /** The intro limits: `${memberId}_${day}` (5 a day) and `pair_${from}_${to}` (once a week). */
   introLimits: "introLimits",
   /** Team and Enterprise accounts — the company, its plan, seats and who pays (lib/teams.ts). */
@@ -114,7 +116,7 @@ export interface ActivityDoc {
   at: Timestamp;
   /** Who did it, as they were signed in at the time. */
   actor: { email: string; name: string | null };
-  area: "events" | "field-notes" | "portfolio" | "members" | "applications" | "photo-wall" | "member-resources" | "inquiries" | "rooms" | "site-copy" | "team" | "perks";
+  area: "events" | "field-notes" | "portfolio" | "members" | "applications" | "photo-wall" | "member-resources" | "inquiries" | "rooms" | "site-copy" | "terms" | "team" | "perks";
   /** Past tense, lower case: "published", "added", "deleted"… */
   action: string;
   /** What it was done to, in words: the note's title, the member's name. */

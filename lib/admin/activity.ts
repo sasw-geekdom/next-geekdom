@@ -35,6 +35,7 @@ export const AREA_LABELS: Record<ActivityArea, string> = {
   inquiries: "Requests",
   rooms: "Rooms",
   "site-copy": "Site copy",
+  terms: "Terms",
   team: "Admin access",
   perks: "Tags & perks",
 };

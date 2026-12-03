@@ -7,6 +7,7 @@ import { can } from "@/lib/auth/roles";
 import { dollars, getClubMoney } from "@/lib/stripe/money";
 import { ArrowRight, Check, Plus } from "lucide-react";
 import { termsCurrent } from "@/lib/terms";
+import { currentTermsVersion } from "@/lib/terms-server";
 import { bookingsForDay } from "@/lib/rooms/rooms";
 import { centralDay } from "@/lib/rooms/rules";
 import { coworksDeadlineLabel, daysToCoworksDeadline } from "@/lib/transition";
@@ -79,6 +80,7 @@ export default async function AdminOverview() {
   ]);
   // Rooms today, for whoever's at the front desk (lib/rooms). Not fatal if it fails.
   const roomsToday = await bookingsForDay(centralDay(new Date())).catch(() => []);
+  const termsVersion = await currentTermsVersion();
 
   // Server time, once.
   const now = new Date().getTime();
@@ -104,7 +106,7 @@ export default async function AdminOverview() {
   const launch = [
     { label: "Invited", n: invited, href: "/portal/admin/members/invitations" },
     { label: "Signed in", n: signedIn, href: "/portal/admin/members?view=never" },
-    { label: "Agreed to the terms", n: current.filter((m) => m.terms && termsCurrent(m.terms)).length, href: "/portal/admin/members" },
+    { label: "Agreed to the terms", n: current.filter((m) => termsCurrent(m.terms, termsVersion)).length, href: "/portal/admin/members" },
     { label: "Finished the welcome", n: current.filter((m) => m.onboarding.welcomedAt).length, href: "/portal/admin/members" },
     // Billing in hand: linked to Stripe, complimentary, or on someone's team (the owner pays).
     { label: "Billing in hand", n: current.filter((m) => m.stripeCustomerId || compRunning(m.comp, now) || m.teamOwnerId).length, href: "/portal/admin/members" },

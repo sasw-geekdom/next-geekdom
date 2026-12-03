@@ -20,6 +20,7 @@ import {
   Search,
   Mail,
   type LucideIcon,
+  Scale,
 } from "lucide-react";
 import { can, type Permission, type Role } from "@/lib/auth/roles";
 
@@ -108,6 +109,8 @@ export const ADMIN_NAV: NavGroup[] = [
       // The words on the public pages — the scope of work's "maintain
       // website content without developer assistance".
       { href: "/portal/admin/copy", label: "Site copy", icon: Type, permission: "site.claims" },
+      // The Terms of Membership — what members agree to before the portal opens; published from here.
+      { href: "/portal/admin/terms", label: "Terms", icon: Scale, permission: "site.claims" },
       { href: "/portal/admin/events", label: "Events", icon: CalendarDays },
       { href: "/portal/admin/field-notes", label: "Field Notes", icon: NotebookPen },
       { href: "/portal/admin/portfolio", label: "Portfolio", icon: Shapes, permission: "site.claims" },

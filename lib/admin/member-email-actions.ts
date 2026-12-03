@@ -10,6 +10,7 @@ import { sendSafely } from "@/lib/email/resend";
 import { portalInviteEmail, termsReminderEmail } from "@/lib/email/member-templates";
 import { logActivity } from "@/lib/admin/activity";
 import { termsCurrent } from "@/lib/terms";
+import { currentTermsVersion } from "@/lib/terms-server";
 
 /*
   ONE MEMBER'S PORTAL EMAILS, from their slide-out's Portal section (Jesse,
@@ -58,7 +59,7 @@ export async function sendTermsReminder(memberId: string): Promise<Done> {
   const admin = await requireAdmin();
   try {
     const { ref, m } = await load(memberId);
-    if (termsCurrent(m.terms)) return { ok: false, message: `${m.name} has already agreed to the current terms.` };
+    if (termsCurrent(m.terms, await currentTermsVersion())) return { ok: false, message: `${m.name} has already agreed to the current terms.` };
     const logins = await loginStates().catch(() => new Map());
     if (logins.get(m.email)?.state !== "active") return { ok: false, message: `${m.name} hasn't signed in yet. The invitation covers it: they agree on their first visit.` };
     const mail = termsReminderEmail({ name: m.name, updated: Boolean(m.terms) });

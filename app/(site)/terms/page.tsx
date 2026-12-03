@@ -7,6 +7,8 @@ import {
 } from "@/components/site/legal-page";
 import { CONTACT_EMAIL, LOCATION, SITE_NAME } from "@/lib/site";
 import { NOT_INCLUDED, priceLabel } from "@/lib/membership";
+import { getPublishedTerms } from "@/lib/terms-server";
+import { TermsText } from "@/components/site/terms-text";
 
 export const metadata: Metadata = pageMetadata({
   title: "Terms",
@@ -37,7 +39,35 @@ export const metadata: Metadata = pageMetadata({
  */
 const UPDATED = new Date(2026, 8, 20); // September 20, 2026
 
-export default function TermsPage() {
+/*
+  THE TEXT IS MANAGEMENT'S NOW (Settings → Terms of Membership in the admin,
+  lib/terms-server.ts — December 2026). Once a version is published there,
+  this page shows it, dated the day it was published; until then it shows
+  the text written below. The eyebrow, title and intro stay in code.
+*/
+export const revalidate = 60;
+
+export default async function TermsPage() {
+  const published = await getPublishedTerms();
+  if (published) {
+    return (
+      <LegalPage
+        eyebrow="Terms"
+        title="What membership commits us both to."
+        updated={new Date(published.publishedAt)}
+        intro={
+          <>
+            These cover what you get for the fee, how billing works, and what we
+            ask of each other on the third floor. They apply from the moment a
+            membership starts.
+          </>
+        }
+      >
+        <TermsText doc={published.doc} />
+      </LegalPage>
+    );
+  }
+
   const price = priceLabel();
 
   return (

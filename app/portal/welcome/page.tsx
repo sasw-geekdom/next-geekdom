@@ -16,6 +16,7 @@ import { listDirectory, topicsInUse } from "@/lib/directory";
 import { prefillFromApplication } from "@/lib/application-prefill";
 import { withStarters } from "@/lib/topics";
 import { termsCurrent } from "@/lib/terms";
+import { currentTermsVersion } from "@/lib/terms-server";
 
 export const metadata = { title: "Welcome" };
 
@@ -61,6 +62,10 @@ export default async function WelcomePage() {
       </PortalPage>
     );
   }
+
+  // Finished the welcome already, and only the TERMS changed (a new version
+  // published from the admin): one short page, not the whole flow again.
+  if (member.onboarding.welcomedAt && !termsCurrent(member.terms, await currentTermsVersion())) redirect("/portal/terms");
 
   if (stripeConfigured() && !member.stripeCustomerId && !member.teamOwnerId) {
     const linked = await autoLink(member);
@@ -125,7 +130,7 @@ export default async function WelcomePage() {
             linkedin: start.linkedin,
             listed: p?.listed !== false,
           },
-          termsAgreed: termsCurrent(member.terms),
+          termsAgreed: termsCurrent(member.terms, await currentTermsVersion()),
         }}
         membership={membership}
         topicSuggestions={await suggestedTopics()}

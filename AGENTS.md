@@ -1202,9 +1202,30 @@ members use personal Gmail, and the hint hid their accounts.
   the CURRENT version to /portal/welcome — a forged welcome cookie can't
   skip it (tested); sign-in also withholds the cookie until terms are
   current. Profile's membership panel shows "you agreed on …" and the
-  link; the admin slide-out has a Terms row. **GEEKDOM IS SENDING NEW
-  TERMS**: replace /terms's text and bump `TERMS_VERSION` — everyone is
-  asked again.
+  link; the admin slide-out has a Terms row.
+  **MANAGEMENT PUBLISHES THE TERMS FROM THE ADMIN** (Site content → Terms,
+  `/portal/admin/terms`, `site.claims`; Jesse, December 2026 — no developer
+  needed). [lib/terms-server.ts](lib/terms-server.ts): `termsVersions`, one
+  doc per publish (the Field Notes rich-text allowlist as JSON, version,
+  kind, note, who, when) and a private draft in `settings/termsDraft`.
+  **A new version** (dated, e.g. `2026-12-03`) asks every member to agree
+  again — "What changed" is required and members read it; **a small fix**
+  keeps the version, so nobody is asked again; older texts stay in the
+  history. /terms shows the newest text (in its legal-page shape — each
+  heading a section; title and intro stay in code), else its built-in text,
+  which is version `BASE_TERMS_VERSION` and the editor's starting point
+  ([lib/terms-builtin.ts](lib/terms-builtin.ts), captured from the page).
+  `currentTermsVersion()` (cached 60s, tag `terms`) is the one source —
+  `termsCurrent(t, version)` takes it everywhere: the gate, sign-in, the
+  welcome flow, Profile, the slide-out, the Overview, the reminder.
+  **A member who already finished the welcome goes to `/portal/terms`**,
+  one page (what changed, the terms, "I agree" → back into the portal,
+  welcome cookie restored), not the whole welcome flow; proxy.ts lets
+  `/portal/terms` through. The editor is the admin's shared
+  [rich-editor.tsx](components/admin/rich-editor.tsx) (the research
+  write-up uses it too). Tested end to end on the PREVIEW database. NOTE:
+  the built-in text's "Changes to these terms" promises to EMAIL members
+  before a material change — publishing doesn't email anyone yet.
 - **THE WELCOME FLOW IS REQUIRED** (Geekdom, November 2026) — no "Skip",
   no "Set this up later". Profile needs a PHOTO, a HEADLINE and "ABOUT YOU"
   (≥20 characters; links optional); a member with nothing on file must

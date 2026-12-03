@@ -36,7 +36,10 @@ export function proxy(request: NextRequest) {
     sign-in for anyone who already has. Not the admin, and not the welcome
     page itself. Typing /portal/directory can't skip it.
   */
-  const inMemberPortal = pathname.startsWith("/portal") && !pathname.startsWith("/portal/admin") && !pathname.startsWith("/portal/welcome");
+  // …nor /portal/terms: a member asked to agree to NEW terms has no welcome cookie
+  // yet (sign-in withholds it), and agreeing there gives it back.
+  const inMemberPortal =
+    pathname.startsWith("/portal") && !pathname.startsWith("/portal/admin") && !pathname.startsWith("/portal/welcome") && !pathname.startsWith("/portal/terms");
   if (inMemberPortal && !request.cookies.has(WELCOME_SEEN_COOKIE)) {
     return NextResponse.redirect(new URL("/portal/welcome", request.url));
   }

@@ -192,7 +192,7 @@ export function portalInviteEmail(v: { name: string }): Email {
 /**
  * THE TERMS, ASKED AGAIN — sent from a member's slide-out when they've used
  * the portal but haven't agreed to the CURRENT Terms of Membership (Geekdom
- * sends new terms; TERMS_VERSION changes; everyone is asked again). They
+ * publishes a new version in the admin; everyone is asked again). They
  * agree in the portal, which records it — this only tells them, and links.
  */
 export function termsReminderEmail(v: { name: string; updated: boolean }): Email {
