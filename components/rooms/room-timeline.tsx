@@ -51,7 +51,7 @@ export function RoomTimeline({
   onPick?: (slot: string) => void;
   /** Narrows which free cells can be picked (a member can't hold two rooms at once). */
   canPick?: (slot: string) => boolean;
-  /** "Book Cranberry at" — the cell's title prefix. */
+  /** "Book Weston at" — the cell's title prefix. */
   pickLabel?: string;
   /** Room for a label in each block (the admin). */
   tall?: boolean;

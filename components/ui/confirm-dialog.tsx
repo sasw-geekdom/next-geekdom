@@ -31,7 +31,7 @@ export function ConfirmDialog({
 }: {
   open: boolean;
   title: string;
-  /** The thing being acted on, as label/value rows — "Room: Pumpkin". */
+  /** The thing being acted on, as label/value rows — "Room: Weston". */
   details?: [string, string][];
   /** What will happen, in a sentence or two. */
   children?: React.ReactNode;

@@ -40,12 +40,16 @@ export interface Booking {
   createdAt: string;
 }
 
-// Thanksgiving names, as placeholders (Jesse, November 2026) — Geekdom renames them in the admin.
+// The four conference rooms on Geekdom's floor plan (December 2026), left to
+// right. The ids are the placeholders' (Cranberry, Cornbread, Pumpkin,
+// Harvest) because a room's id never changes under its bookings. Seats are
+// still placeholders and the equipment is blank until Geekdom confirms them;
+// the descriptions say where each room is, from the plan.
 export const DEFAULT_ROOMS: Room[] = [
-  { id: "room-cranberry", name: "Cranberry", capacity: 10, features: ["60-inch TV", "Whiteboard"], description: "A small room for a team meeting or a call.", active: true, order: 0 },
-  { id: "room-cornbread", name: "Cornbread", capacity: 10, features: ["60-inch TV", "Video-call camera"], description: "Set up for calls with people who aren't in the room.", active: true, order: 1 },
-  { id: "room-pumpkin", name: "Pumpkin", capacity: 20, features: ["75-inch TV", "Video-call camera", "Whiteboard"], description: "The larger room, for a workshop or a board meeting.", active: true, order: 2 },
-  { id: "room-harvest", name: "Harvest", capacity: 20, features: ["75-inch TV", "Whiteboard wall"], description: "A large room for planning sessions.", active: true, order: 3 },
+  { id: "room-cranberry", name: "Weston", capacity: 10, features: [], description: "On the Cafe side, beside the Jones and Dizon call rooms.", active: true, order: 0 },
+  { id: "room-cornbread", name: "Longo", capacity: 10, features: [], description: "Next to Weston, facing the Library, under the Japhet podcast studio.", active: true, order: 1 },
+  { id: "room-pumpkin", name: "Weinkrantz", capacity: 20, features: [], description: "Across the Library, beside the Nathani and Martinez call rooms.", active: true, order: 2 },
+  { id: "room-harvest", name: "Miggie Smalls", capacity: 20, features: [], description: "Next to Weinkrantz, by the Office's hot desks.", active: true, order: 3 },
 ];
 
 export async function listRooms(): Promise<{ rooms: Room[]; saved: boolean }> {

@@ -461,7 +461,7 @@ same bug.
   - **Requests follow the applications' patterns** (keep them in step):
     the list is a "Requester" cell (company, then contact · what they
     asked for), a Progress cell (Not answered yet / Accepted · no room
-    held yet / Room held · Pumpkin · Nov 23 / Accepted — talking /
+    held yet / Room held · Weston · Nov 23 / Accepted — talking /
     Declined), Waiting while New, and search; a request page's right
     column is **Next step** (a New → Decided line, the shared `Steps` in
     review-layout.tsx), then **Rooms** for an event (a room is what
@@ -1494,11 +1494,18 @@ members use personal Gmail, and the hint hid their accounts.
   them (with an optional reason). A member cancelling their own gets no
   email; booking sends a receipt ([room-templates.ts](lib/email/room-templates.ts)).
   Staff actions are in the activity log ("Rooms"); member bookings aren't.
-- **The rooms are PLACEHOLDERS** with Thanksgiving names — Cranberry and
-  Cornbread (up to 10, 60-inch TV), Pumpkin and Harvest (up to 20, 75-inch
-  TV) — until Geekdom names them;
+- **The rooms are Geekdom's four conference rooms** (their floor plan,
+  December 2026): **Weston, Longo, Weinkrantz, Miggie Smalls**. They were
+  Thanksgiving placeholders (Cranberry, Cornbread, Pumpkin, Harvest), and
+  KEEP THOSE IDS (`room-cranberry` = Weston, `room-cornbread` = Longo,
+  `room-pumpkin` = Weinkrantz, `room-harvest` = Miggie Smalls) — ids never
+  change under a booking; a booking keeps the name it was made under. SEATS
+  ARE STILL PLACEHOLDERS (10/10/20/20) and equipment is blank until Geekdom
+  confirms them; descriptions say where each room is. The plan also has four
+  CALL ROOMS (Jones, Dizon, Nathani, Martinez) — not bookable yet, pending
+  Geekdom's rules — and Japhet, the podcast studio (staff, not booked).
   `DEFAULT_ROOMS` in [rooms.ts](lib/rooms/rooms.ts) is the list until the
-  first admin save writes all four down (ids never change under a booking).
+  first admin save writes all four down.
 - **The admin Rooms page is LIVE**: it re-reads every 15 seconds while on
   screen and when the tab comes back ("Live · updated 2:14:05 PM"),
   paused while a slide-out is open — a member's booking appears without a
@@ -1520,7 +1527,7 @@ members use personal Gmail, and the hint hid their accounts.
 - **The admin Rooms page is a work tool, and a calm one**: one column —
   a WEEK STRIP picks the day (Sun–Sat, a count only on days with
   bookings, ‹ › by week, Today), the date with its
-  numbers in ONE LINE ("1 booking · 1 hr · Cranberry busiest"), the
+  numbers in ONE LINE ("1 booking · 1 hr · Weston busiest"), the
   day's reservations as a table (ended rows faded, "In use" on what's
   happening now), then the room-by-room schedule. The rooms and the rules
   are settings, so they live in a "Rooms" slide-out, not a side column. A
