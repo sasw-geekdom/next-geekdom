@@ -124,6 +124,7 @@ function toMember(id: string, doc: MemberDoc): Member {
     comp: doc.comp ?? null,
     cancellation: doc.cancellation ?? null,
     photo: doc.photo ?? null,
+    announcements: doc.emailPrefs?.announcements !== false,
   };
 }
 

@@ -57,9 +57,9 @@ export async function POST(request: Request) {
     const staff = inquiryStaffEmail(input.kind, ref.id, input);
     const notify = input.kind === "event" ? EVENTS_NOTIFY_TO : PARTNER_NOTIFY_TO;
     await Promise.all([
-      sendSafely({ to: input.email, subject: received.subject, html: received.html, text: received.text }),
+      sendSafely({ to: input.email, mail: received }),
       notify.length
-        ? sendSafely({ to: notify, subject: staff.subject, html: staff.html, text: staff.text, replyTo: input.email })
+        ? sendSafely({ to: notify, mail: staff, replyTo: input.email })
         : Promise.resolve(false),
     ]);
     return NextResponse.json({ ok: true, id: ref.id });

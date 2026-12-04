@@ -165,13 +165,13 @@ async function afterMove(id: string, move: Move, a: ApplicationDoc, by: string):
       by,
       recommendation: a.research?.recommendation ?? null,
     });
-    const sent = TEAM_NOTIFY_TO.length ? await sendSafely({ to: TEAM_NOTIFY_TO, subject: mail.subject, html: mail.html, text: mail.text }) : false;
+    const sent = TEAM_NOTIFY_TO.length ? await sendSafely({ to: TEAM_NOTIFY_TO, mail: mail }) : false;
     return sent ? "Sent to the team, with your research. They've been emailed a link." : "Sent to the team, with your research. (The team email didn't send — tell them directly.)";
   }
 
   if (move === "decline") {
     const mail = applicationDeclinedEmail({ name: a.name });
-    const sent = await sendSafely({ to: a.email, subject: mail.subject, html: mail.html, text: mail.text });
+    const sent = await sendSafely({ to: a.email, mail: mail });
     return sent ? "Declined. They've been emailed." : "Declined, but the email didn't send — let them know directly.";
   }
 
@@ -182,7 +182,7 @@ async function afterMove(id: string, move: Move, a: ApplicationDoc, by: string):
   if (plan.id === "enterprise") {
     const member = await addEnterpriseMember(id, a);
     const mail = applicationApprovedEmail({ name: a.name, plan: plan.id, checkoutUrl: null });
-    const sent = await sendSafely({ to: a.email, subject: mail.subject, html: mail.html, text: mail.text });
+    const sent = await sendSafely({ to: a.email, mail: mail });
     return [
       member ? "Approved and added as an Enterprise member." : "Approved, but their member record couldn't be created — add them on Members.",
       sent ? "The congratulations email went out." : "The congratulations email didn't send.",
@@ -191,7 +191,7 @@ async function afterMove(id: string, move: Move, a: ApplicationDoc, by: string):
 
   const checkoutUrl = await checkoutFor(id, a);
   const mail = applicationApprovedEmail({ name: a.name, plan: plan.id, checkoutUrl });
-  const sent = await sendSafely({ to: a.email, subject: mail.subject, html: mail.html, text: mail.text });
+  const sent = await sendSafely({ to: a.email, mail: mail });
   if (sent && checkoutUrl) await getAdminDb().collection(COLLECTIONS.applications).doc(id).update({ invitedAt: Timestamp.now() });
   if (!sent) return "Approved, but the congratulations email didn't send. Use “Send payment link” to try again.";
   return checkoutUrl
@@ -379,7 +379,7 @@ export async function sendPaymentLink(id: string): Promise<ActionResult> {
   const checkoutUrl = await checkoutFor(id, a);
   if (!checkoutUrl) return { ok: false, message: "Couldn't create a payment link. Check the Stripe configuration." };
   const mail = paymentLinkEmail({ name: a.name, plan: plan.id, checkoutUrl });
-  const sent = await sendSafely({ to: a.email, subject: mail.subject, html: mail.html, text: mail.text });
+  const sent = await sendSafely({ to: a.email, mail: mail });
   if (!sent) return { ok: false, message: "The email didn't send." };
 
   await ref.update({

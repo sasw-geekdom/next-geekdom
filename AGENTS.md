@@ -667,17 +667,76 @@ members use personal Gmail, and the hint hid their accounts.
   - Checked, not a bug: imported applications' dates come from Airtable's
     "Record Created" (noon Central) — a "today" date is a real, recent
     Airtable application.
-- **Settings → Emails** (Jesse, November 2026 — "let the admin team see
-  the automated emails"): every automated email the site sends through
-  Resend, exactly as received — grouped by when it goes out, with who
-  gets it, when, the subject and inbox preview line, desktop/phone width,
-  and "Send a test to me" (the signed-in admin's own address, "[Test]"
-  subject). VIEW ONLY; editing wording or announcements to members come
-  only if the team asks. [catalog.ts](lib/email/catalog.ts) builds each
-  from the REAL template with sample data — a new automated email needs an
-  entry there (two unused templates, email-changed and card-expiring, are
-  left out). Every admin can see it. Its own section, not Site copy (that's
-  the public pages' words).
+- **Settings → Emails** (Jesse, November 2026; editable and two-way
+  December 2026). **ONE START PAGE, TWO PLAIN LISTS, ONE BUTTON** (Jesse:
+  a two-pane browser — 45 emails beside a preview, under two tabs — left a
+  first visitor not knowing where to start): "Write to members" in the
+  header; **To members** (drafts, then sent) and **Sent automatically**,
+  FOLDED BY MOMENT — nine closed groups (native `<details>`), each heading
+  saying how many emails it holds and how many have edited wording, so a
+  change is never hidden (Jesse: 45 rows read as "a really long list").
+  Folded by group, not per email: each email is one line already. Each
+  automatic email opens on its own page (`/emails/automatic/[key]`), and
+  every page inside has "← All emails". Don't bring back the two-pane
+  browser or the tabs.
+  - **Sent automatically** — every email the site sends on its own, exactly
+    as received: who gets it, when, subject and preview line,
+    desktop/phone, "Send a test to me" (the admin's own address,
+    "[Test]"). [catalog.ts](lib/email/catalog.ts) builds each from
+    the REAL template with sample data; a new automated email needs an
+    entry there, and its key must match its template's key.
+    **Management edits the wording** ("Edit wording", `emails.manage`): each
+    template is built with `editable()` in
+    [member-templates.ts](lib/email/member-templates.ts) — its WORDS are
+    named fields with the shipped wording (subject, preview line, heading,
+    paragraphs, button, small print), `{merge fields}` fill in the person
+    (`{first name}`, `{amount}`, `{calendar link}`…), and the FACTS stay in
+    code (amounts, links, receipt tables, who it goes to). A blank field
+    drops out except the required ones; an unknown `{merge field}` is
+    refused on save. Edits are stored per field, only where they differ, in
+    `settings/emails` ([edits.ts](lib/email/edits.ts), cached 60s, tag
+    `email-copy`), and **applied inside `sendSafely`** — so call sites pass
+    the whole email (`sendSafely({ to, mail })`) and never know edits
+    exist. Variants are separate emails (approved with link / link to
+    follow / Enterprise; terms changed / first time; comp ending with
+    billing / add a card; one booking today / several; event vs Studio
+    requests). Plain text is DERIVED from the HTML (`htmlToText`), so an
+    edit can't leave it saying something else. Converting kept 36 of 39
+    emails word for word; the other three were fixes ("sent a event" →
+    "an event"; a stale "hours are back in your week").
+  - **To members** (`/portal/admin/emails/members/new`, `/members/[id]`) — emails staff WRITE:
+    the look (**Geekdom** — the shell with wordmark and footer — or a
+    **Plain letter**), subject, preview line, the message in the admin's
+    RichEditor (`{first name}` greets each person;
+    [letter.ts](lib/email/letter.ts) renders the allowlist to email HTML,
+    and the composer previews with the same function), an optional button
+    (https/mailto only), **who gets it** ([audience.ts](lib/email/audience.ts):
+    everyone current, a plan, a tag, never signed in, or people picked —
+    then untick anyone; former members never), and where replies go
+    (club@ by default, or the sender). Every admin drafts and tests;
+    **only Management sends** ("Review and send" → "Send to N members").
+    The server resolves the recipients again at send time, moves the draft
+    to "sending" in a transaction (no double send), and sends each person
+    their OWN copy in Resend batches of 100.
+  - **Unsubscribe**: every member email carries a signed link
+    (`/unsubscribe` — asks first, because mail scanners open links) and a
+    one-click `List-Unsubscribe` header (`/api/email/unsubscribe`, RFC
+    8058). It sets `MemberDoc.emailPrefs.announcements = false`; Profile
+    has the switch to turn it back on. Unsubscribed members are skipped and
+    counted. Billing, sign-in, Terms and booking emails always go. The
+    signing key derives from RESEND_API_KEY (nothing new to set).
+  - **Every send is recorded** ([log.ts](lib/email/log.ts), `emailLog`, one
+    doc per address — never the body) and shows in the member slide-out's
+    **History** ("Emailed: …" · Delivered / Bounced / on a test copy). A
+    sent member email shows each person's delivery.
+    [app/api/resend/webhook](app/api/resend/webhook/route.ts) takes
+    Resend's events (signed, `RESEND_WEBHOOK_SECRET`; unset → 503, and the
+    log just stays at "sent"); statuses only move forward.
+  - Tested on the PREVIEW database with email redirected: edit → preview →
+    save → test send; a bad merge field refused; a member email to 3 (1
+    unsubscribed skipped); unsubscribe page, forged link, one-click; the
+    History line; the webhook (forged 400, delivered, late "delayed"
+    ignored).
 - **The email logo is on Vercel Blob** (`EMAIL_LOGO` in
   member-templates.ts), not the site: the review and staging URLs are
   behind Vercel's login, and geekdom.com answers an automated image fetch

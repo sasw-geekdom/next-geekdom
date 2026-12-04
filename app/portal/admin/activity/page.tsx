@@ -19,7 +19,7 @@ export default async function AdminActivityPage(props: PageProps<"/portal/admin/
   const entries = pick ? all.filter((e) => e.area === pick) : all;
   // EVERY AREA, always, in the sidebar's order — not only those with entries
   // (Applications, Requests and Rooms were missing until someone acted there).
-  const areas: ActivityArea[] = ["applications", "inquiries", "members", "rooms", "member-resources", "site-copy", "events", "field-notes", "portfolio", "photo-wall", "team", "perks"];
+  const areas: ActivityArea[] = ["applications", "inquiries", "members", "rooms", "member-resources", "site-copy", "events", "field-notes", "portfolio", "photo-wall", "terms", "emails", "team", "perks"];
 
   return (
     <>

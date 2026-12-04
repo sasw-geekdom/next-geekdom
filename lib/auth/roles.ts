@@ -83,7 +83,9 @@ export type Permission =
   /** The rooms themselves and the booking rules. */
   | "rooms.configure"
   /** Geekdom's public claims: Site copy, Portfolio, the Photo archive sync. */
-  | "site.claims";
+  | "site.claims"
+  /** Speaking for Geekdom by email: the automated emails' wording, and sending an email to members. */
+  | "emails.manage";
 
 const MANAGEMENT_ONLY: readonly Permission[] = [
   "access.manage",
@@ -93,6 +95,7 @@ const MANAGEMENT_ONLY: readonly Permission[] = [
   "data.export",
   "rooms.configure",
   "site.claims",
+  "emails.manage",
 ];
 
 export function can(role: Role | null | undefined, permission: Permission): boolean {

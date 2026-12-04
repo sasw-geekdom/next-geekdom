@@ -49,7 +49,7 @@ export async function sendInvitations(memberIds: string[]): Promise<InviteResult
       continue;
     }
     const mail = portalInviteEmail({ name: m.name });
-    if (await sendSafely({ to: m.email, subject: mail.subject, html: mail.html, text: mail.text })) {
+    if (await sendSafely({ to: m.email, mail: mail })) {
       await ref.update({ portalInvitedAt: Timestamp.now() });
       sent++;
     }

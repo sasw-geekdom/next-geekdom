@@ -45,7 +45,7 @@ export async function sendPortalInvite(memberId: string): Promise<Done> {
     const { ref, m } = await load(memberId);
     const again = Boolean(m.portalInvitedAt);
     const mail = portalInviteEmail({ name: m.name });
-    if (!(await sendSafely({ to: m.email, subject: mail.subject, html: mail.html, text: mail.text }))) return { ok: false, message: "The email didn't go out. Try again in a minute." };
+    if (!(await sendSafely({ to: m.email, mail: mail }))) return { ok: false, message: "The email didn't go out. Try again in a minute." };
     await ref.update({ portalInvitedAt: Timestamp.now() });
     await logActivity(admin, { area: "members", action: again ? "resent the portal invitation to" : "sent the portal invitation to", label: m.name, href: `/portal/admin/members?m=${memberId}` });
     revalidatePath("/portal/admin/members");
@@ -63,7 +63,7 @@ export async function sendTermsReminder(memberId: string): Promise<Done> {
     const logins = await loginStates().catch(() => new Map());
     if (logins.get(m.email)?.state !== "active") return { ok: false, message: `${m.name} hasn't signed in yet. The invitation covers it: they agree on their first visit.` };
     const mail = termsReminderEmail({ name: m.name, updated: Boolean(m.terms) });
-    if (!(await sendSafely({ to: m.email, subject: mail.subject, html: mail.html, text: mail.text }))) return { ok: false, message: "The email didn't go out. Try again in a minute." };
+    if (!(await sendSafely({ to: m.email, mail: mail }))) return { ok: false, message: "The email didn't go out. Try again in a minute." };
     await ref.update({ termsRemindedAt: Timestamp.now() });
     await logActivity(admin, { area: "members", action: "sent a terms reminder to", label: m.name, href: `/portal/admin/members?m=${memberId}` });
     revalidatePath("/portal/admin/members");

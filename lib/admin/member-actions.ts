@@ -203,7 +203,7 @@ export async function saveMember(input: MemberInput): Promise<ActionResult> {
             ? membershipActiveAgainEmail({ name: data.name })
             : null;
     if (mail) {
-      const sent = await sendSafely({ to: data.email, subject: mail.subject, html: mail.html, text: mail.text });
+      const sent = await sendSafely({ to: data.email, mail: mail });
       mailNote = sent ? "We've emailed them." : "The email to them didn't send.";
     }
   }

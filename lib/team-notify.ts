@@ -53,7 +53,7 @@ export async function notifyTeammates(ownerId: string, change: TeamChange, endDa
               : change === "paused"
                 ? teammatePausedEmail({ name: m.name, team })
                 : teammateBackEmail({ name: m.name, team });
-      if (await sendSafely({ to: m.email, subject: mail.subject, html: mail.html, text: mail.text })) sent++;
+      if (await sendSafely({ to: m.email, mail: mail })) sent++;
     }
     return sent;
   } catch (e) {

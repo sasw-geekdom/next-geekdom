@@ -49,7 +49,7 @@ export async function GET(request: Request) {
     const billing = c.paused ? await getBilling(m).catch(() => null) : null;
     const resumes = billing?.card && billing.amount ? { amount: billing.amount, card: `${billing.card.brand} •••• ${billing.card.last4}` } : null;
     const mail = compEndingEmail({ name: m.name, label: c.label, endDate: compDate(c.until), resumes });
-    const ok = await sendSafely({ to: m.email, subject: mail.subject, html: mail.html, text: mail.text });
+    const ok = await sendSafely({ to: m.email, mail: mail });
     if (ok) {
       await doc.ref.set({ comp: { remindedAt: now.toISOString() } }, { merge: true });
       sent++;

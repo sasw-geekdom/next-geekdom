@@ -66,7 +66,7 @@ export async function GET(request: Request) {
     if (!checkoutUrl) { skip("couldn't make a payment link"); continue; }
 
     const mail = paymentReminderEmail({ name: a.name, plan: plan.id, checkoutUrl });
-    if (!(await sendSafely({ to: a.email, subject: mail.subject, html: mail.html, text: mail.text }))) { skip("email didn't send"); continue; }
+    if (!(await sendSafely({ to: a.email, mail: mail }))) { skip("email didn't send"); continue; }
     const now = Timestamp.now();
     await doc.ref.update({
       paymentRemindedAt: now,

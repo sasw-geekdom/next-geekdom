@@ -100,6 +100,8 @@ export interface Member {
   /** Why and how it ended or is ending (lib/membership-exit.ts). */
   cancellation: import("@/lib/membership-exit").Cancellation | null;
   photo: string | null;
+  /** Club announcements by email — off once they unsubscribe (lib/email/broadcasts.ts). */
+  announcements: boolean;
 }
 
 export interface DashboardStats {

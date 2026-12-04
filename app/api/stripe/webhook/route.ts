@@ -13,6 +13,7 @@ import {
   paymentFailedEmail,
   receiptEmail,
   welcomeBackEmail,
+  type Email,
 } from "@/lib/email/member-templates";
 import { cardOf } from "@/lib/stripe/billing";
 import { PLAN_IDS, type PlanId } from "@/lib/membership";
@@ -300,7 +301,7 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
   if (!existing && email) {
     // The branded welcome: sign in, fill in your profile, find your people.
     const mail = memberWelcomeEmail({ name });
-    await sendSafely({ to: email, subject: mail.subject, html: mail.html, text: mail.text });
+    await sendSafely({ to: email, mail: mail });
   }
 }
 
@@ -385,7 +386,7 @@ const usd = (cents: number, currency = "usd") =>
 
 async function subscriptionEmails(event: Stripe.Event, member: MemberDoc & { id: string }, sub: Stripe.Subscription) {
   if (!member.email) return;
-  const send = (m: { subject: string; html: string; text: string }) => sendSafely({ to: member.email, subject: m.subject, html: m.html, text: m.text });
+  const send = (m: Email) => sendSafely({ to: member.email, mail: m });
 
   if (event.type === "customer.subscription.deleted") {
     await send(membershipEndedEmail({ name: member.name }));
@@ -432,7 +433,7 @@ async function invoicePaid(inv: Stripe.Invoice) {
     invoiceNumber: inv.number ?? "",
     item: receiptItem(inv),
   });
-  await sendSafely({ to: m.email, subject: mail.subject, html: mail.html, text: mail.text });
+  await sendSafely({ to: m.email, mail: mail });
 }
 
 /** What a paid invoice was FOR, in the receipt's words: a one-off's description, a mailbox, or the membership. */
@@ -464,7 +465,7 @@ async function invoiceFailed(inv: Stripe.Invoice) {
   if (!(await isClubInvoice(inv, m))) return; // a Coworks charge failing is Coworks' to tell them
   // The subscription's own update event moves them to past due; this is the email.
   const mail = paymentFailedEmail({ name: m.name, amount: usd(inv.amount_due, inv.currency), card: await invoiceCard(inv) });
-  await sendSafely({ to: m.email, subject: mail.subject, html: mail.html, text: mail.text });
+  await sendSafely({ to: m.email, mail: mail });
 }
 
 function toTimestamp(date: Date | null): Timestamp | null {

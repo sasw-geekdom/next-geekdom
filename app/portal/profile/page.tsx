@@ -17,6 +17,7 @@ import { ARROW, HEADING, LINK, LINK_ARROW, MONO } from "@/components/site/sectio
 import { ArrowUpRight } from "lucide-react";
 import { TERMS_PATH, termsCurrent } from "@/lib/terms";
 import { currentTermsVersion } from "@/lib/terms-server";
+import { AnnouncementsSwitch } from "@/components/portal/announcements-switch";
 import { PortalPage } from "@/components/portal/portal-page";
 import { ProfileCard } from "@/components/portal/profile-card";
 import { ManageBillingButton } from "@/components/portal/billing-drawer";
@@ -279,6 +280,12 @@ export default async function ProfilePage(props: PageProps<"/portal/profile">) {
               </>
             )}
           </div>
+          {/* CLUB ANNOUNCEMENTS — the emails staff write from Settings → Emails; the unsubscribe link turns this off. */}
+          {member && (
+            <div className="border-t border-border px-6 py-4 sm:px-7">
+              <AnnouncementsSwitch initial={member.announcements} />
+            </div>
+          )}
           {/* THE TERMS they agreed to — readable any time (Geekdom, November 2026). Staff previews have none. */}
           {member && (
             <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-border px-6 py-4 text-sm sm:px-7">

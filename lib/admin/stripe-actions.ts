@@ -542,7 +542,7 @@ export async function oneOffInvoiceAction(memberId: string, input: z.input<typeo
     }
     const due = invoice.due_date ? new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric" }).format(new Date(invoice.due_date * 1000)) : `in ${dueDays} days`;
     const mail = invoiceEmail({ name: payer.name, total, lines: lines.map((l) => [l.description, usd(l.cents)]), due, number: invoice.number ?? "" });
-    const sent = await sendSafely({ to: payer.email, subject: mail.subject, html: mail.html, text: mail.text });
+    const sent = await sendSafely({ to: payer.email, mail: mail });
     return { ok: true, message: `${total} invoice sent to ${payer.name}, due ${due}.${sent ? "" : " (The email didn't send — tell them it's in Profile → Billing.)"}` };
   } catch (e) {
     return failed(e, "Couldn't create the invoice.");

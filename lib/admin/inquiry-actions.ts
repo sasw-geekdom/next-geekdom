@@ -66,7 +66,7 @@ export async function moveInquiry(id: string, move: Move, note?: string): Promis
   let message = "Reopened. No email was sent.";
   if (move !== "reopen") {
     const mail = (move === "accept" ? inquiryAcceptedEmail : inquiryDeclinedEmail)(inquiry.kind, inquiry);
-    const sent = await sendSafely({ to: inquiry.email, subject: mail.subject, html: mail.html, text: mail.text });
+    const sent = await sendSafely({ to: inquiry.email, mail: mail });
     message = `${move === "accept" ? "Accepted" : "Declined"}. ${sent ? `${inquiry.name} has been emailed.` : "The email didn't send — let them know directly."}`;
   }
   refresh(id);

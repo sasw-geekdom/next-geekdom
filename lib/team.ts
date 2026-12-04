@@ -163,7 +163,7 @@ export async function addTeammate(ownerId: string, input: { name: string; email:
 
   const login = await ensureLogin(email, name);
   const mail = teamInviteEmail({ name, ownerName, company });
-  const sent = await sendSafely({ to: email, subject: mail.subject, html: mail.html, text: mail.text });
+  const sent = await sendSafely({ to: email, mail: mail });
   if (!login.ok) return { ok: true, message: `${name} is on the team, but their sign-in couldn't be set up: ${login.error}` };
   return { ok: true, message: sent ? `${name} is on the team. We've emailed them how to sign in.` : `${name} is on the team. (The invitation email didn't send — tell them to sign in at /sign-in.)` };
 }
@@ -183,7 +183,7 @@ export async function removeTeammate(ownerId: string, teammateId: string): Promi
     updatedAt: Timestamp.now(),
   });
   const mail = teamRemovedEmail({ name: m.name, company: owner?.company ?? "" });
-  await sendSafely({ to: m.email, subject: mail.subject, html: mail.html, text: mail.text });
+  await sendSafely({ to: m.email, mail: mail });
   return { ok: true, message: `${m.name} is off the team.` };
 }
 

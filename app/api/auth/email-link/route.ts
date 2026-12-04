@@ -143,7 +143,7 @@ export async function POST(request: Request) {
     });
 
     const mail = signInLinkEmail({ link });
-    const sent = await sendSafely({ to: email, subject: mail.subject, html: mail.html, text: mail.text });
+    const sent = await sendSafely({ to: email, mail: mail });
     if (!sent) return FAILED();
     await throttle.set({ sentAt: Timestamp.now() });
     return SENT();

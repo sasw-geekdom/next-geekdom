@@ -156,7 +156,7 @@ export async function bookRoom(input: z.input<typeof bookSchema>): Promise<RoomR
   // After the commit, never undoing it: the receipt.
   const day = centralDay(new Date(start));
   const mail = bookingConfirmedEmail({ name: me.name, room: room.name, day, start: new Date(start).toISOString(), end: new Date(end).toISOString(), minutes });
-  await sendSafely({ to: me.email, subject: mail.subject, html: mail.html, text: mail.text });
+  await sendSafely({ to: me.email, mail: mail });
   refresh();
   return { ok: true, message: `Booked: ${room.name}, ${dayLabel(day)} ${timeLabel(new Date(start).toISOString())} – ${timeLabel(new Date(end).toISOString())}. We've emailed you the details.` };
 }
@@ -284,7 +284,7 @@ export async function cancelBooking(id: string, reason = ""): Promise<RoomResult
   let message = b.kind === "block" ? "Block removed." : "Canceled.";
   if (b.kind === "member" && b.memberEmail) {
     const mail = bookingCanceledByStaffEmail({ name: b.memberName ?? "", room: b.roomName, day, start: startIso, end: b.end.toDate().toISOString(), minutes: b.minutes, reason: reason.trim().slice(0, 300) });
-    const sent = await sendSafely({ to: b.memberEmail, subject: mail.subject, html: mail.html, text: mail.text });
+    const sent = await sendSafely({ to: b.memberEmail, mail: mail });
     message = sent ? `Canceled. ${b.memberName} has been emailed.` : "Canceled, but the email didn't send — let them know directly.";
   }
   refresh();

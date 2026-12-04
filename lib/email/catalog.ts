@@ -84,7 +84,7 @@ const applicant = {
 };
 const company = { name: NAME, company: "Acme Co." };
 
-export const EMAIL_GROUPS = ["Applications", "Event and Studio requests", "Signing in and access", "Membership", "Payments", "Cancelling", "Teams", "Rooms", "The directory"] as const;
+export const EMAIL_GROUPS = ["Applications", "Event and Studio requests", "Signing in and access", "Membership", "Payments", "Canceling", "Teams", "Rooms", "The directory"] as const;
 
 export const CATALOG: CatalogEntry[] = [
   // ── Applications ──
@@ -92,6 +92,7 @@ export const CATALOG: CatalogEntry[] = [
   { key: "application-new-staff", group: "Applications", title: "New application (to staff)", to: "The research team", when: "A new application arrives, so research can start.", build: () => newApplicationEmail(applicant) },
   { key: "application-team-review", group: "Applications", title: "Ready for the team (to staff)", to: "The team", when: "Research is written up and sent to the team.", build: () => teamReviewEmail({ ...applicant, by: "Monica", recommendation: "approve" }) },
   { key: "application-approved", group: "Applications", title: "Approved — with the payment link", to: "The applicant", when: "The team approves a Solo or Team application. They become a member once they pay.", build: () => applicationApprovedEmail({ name: NAME, plan: "solo", checkoutUrl: CHECKOUT }) },
+  { key: "application-approved-link-later", group: "Applications", title: "Approved — payment link to follow", to: "The applicant", when: "The team approves a Solo or Team application while Stripe can't make a payment link. Staff send it with “Send payment link”.", build: () => applicationApprovedEmail({ name: NAME, plan: "solo", checkoutUrl: null }) },
   { key: "application-approved-enterprise", group: "Applications", title: "Approved — Enterprise", to: "The applicant", when: "The team approves an Enterprise application. They're a member right away and can sign in.", build: () => applicationApprovedEmail({ name: NAME, plan: "enterprise", checkoutUrl: null }) },
   { key: "payment-link", group: "Applications", title: "Your payment link", to: "The applicant", when: "Staff send (or resend) the payment link to someone approved who hasn't paid yet.", build: () => paymentLinkEmail({ name: NAME, plan: "solo", checkoutUrl: CHECKOUT }) },
   { key: "payment-reminder", group: "Applications", title: "Your membership is waiting", to: "The applicant", when: "Automatically, once, a week after an approved applicant was sent their payment link and hasn't paid. With a fresh link.", build: () => paymentReminderEmail({ name: NAME, plan: "solo", checkoutUrl: CHECKOUT }) },
@@ -102,6 +103,8 @@ export const CATALOG: CatalogEntry[] = [
   { key: "event-request-staff", group: "Event and Studio requests", title: "New event request (to staff)", to: "The events team", when: "An event request arrives.", build: () => inquiryStaffEmail("event", "sample", { ...company, email: "dana@acme.co", eventType: "Offsite / planning day", headcount: "About 30", when: "Early December", details: "A planning day for our leadership team." }) },
   { key: "event-request-accepted", group: "Event and Studio requests", title: "Let's plan it", to: "The company asking", when: "Staff accept an event request.", build: () => inquiryAcceptedEmail("event", company) },
   { key: "event-request-declined", group: "Event and Studio requests", title: "Event request — not this time", to: "The company asking", when: "Staff decline an event request.", build: () => inquiryDeclinedEmail("event", company) },
+  { key: "partner-request-accepted", group: "Event and Studio requests", title: "Let's talk (Studio)", to: "The company asking", when: "Staff accept a Studio partner inquiry.", build: () => inquiryAcceptedEmail("partner", company) },
+  { key: "partner-request-declined", group: "Event and Studio requests", title: "Studio inquiry — not this time", to: "The company asking", when: "Staff decline a Studio partner inquiry.", build: () => inquiryDeclinedEmail("partner", company) },
   { key: "partner-request-received", group: "Event and Studio requests", title: "We have your Studio inquiry", to: "The company asking", when: "A company gets in touch about partnering with the Studio.", build: () => inquiryReceivedEmail("partner", company) },
   { key: "partner-request-staff", group: "Event and Studio requests", title: "New Studio inquiry (to staff)", to: "The Studio team", when: "A Studio partner inquiry arrives.", build: () => inquiryStaffEmail("partner", "sample", { ...company, email: "dana@acme.co", interest: "Corporate partnership", details: "We'd like to sponsor founders in health tech." }) },
 
@@ -109,6 +112,7 @@ export const CATALOG: CatalogEntry[] = [
   { key: "sign-in-link", group: "Signing in and access", title: "Your sign-in link", to: "A member or staff", when: "Someone asks for a sign-in link. There are no passwords.", build: () => signInLinkEmail({ link: url("/sign-in") }) },
   { key: "portal-invite", group: "Signing in and access", title: "Your member portal is open", to: "Members", when: "Staff send it from a member's slide-out (one at a time), or in waves at launch.", build: () => portalInviteEmail({ name: NAME }) },
   { key: "terms-reminder", group: "Signing in and access", title: "Our Terms of Membership have changed", to: "Members", when: "Staff send it from a member's slide-out, to someone who has used the portal but hasn't agreed to the current terms.", build: () => termsReminderEmail({ name: NAME, updated: true }) },
+  { key: "terms-reminder-first", group: "Signing in and access", title: "One step before the member portal (Terms)", to: "Members", when: "Staff send it from a member's slide-out, to someone who has never agreed to the Terms of Membership.", build: () => termsReminderEmail({ name: NAME, updated: false }) },
   { key: "admin-access", group: "Signing in and access", title: "You have access to the Geekdom admin", to: "A new admin", when: "Management gives someone admin access.", build: () => adminAccessEmail({ name: NAME, by: "Brooke Rodriguez", role: "Staff" }) },
 
   // ── Membership ──
@@ -121,11 +125,12 @@ export const CATALOG: CatalogEntry[] = [
   { key: "receipt", group: "Payments", title: "Your receipt", to: "The member", when: "Each monthly payment goes through.", build: () => receiptEmail({ name: NAME, amount: AMOUNT, date: day(0), card: "Visa •••• 4242", invoiceNumber: "GKDM-0007" }) },
   { key: "payment-failed", group: "Payments", title: "Your payment didn't go through", to: "The member", when: "A monthly payment fails. They keep access while they fix it.", build: () => paymentFailedEmail({ name: NAME, amount: AMOUNT, card: "Visa •••• 4242" }) },
   { key: "comp-ending", group: "Payments", title: "Your complimentary membership ends soon", to: "The member", when: "30 days before a complimentary period (e.g. DEVSA community) ends.", build: () => compEndingEmail({ name: NAME, label: "DEVSA community", endDate: day(30), resumes: { amount: AMOUNT, card: "Visa •••• 4242" } }) },
+  { key: "comp-ending-add-card", group: "Payments", title: "Your complimentary membership ends — add a card", to: "The member", when: "30 days before a complimentary period ends, for someone with no card on file.", build: () => compEndingEmail({ name: NAME, label: "DEVSA community", endDate: day(30), resumes: null }) },
 
-  // ── Cancelling ──
-  { key: "cancellation-confirmed", group: "Cancelling", title: "Your membership is set to end", to: "The member", when: "A member cancels (or Management cancels for them) at the end of the paid month.", build: () => cancellationConfirmedEmail({ name: NAME, endDate: day(29) }) },
-  { key: "welcome-back", group: "Cancelling", title: "Your membership continues", to: "The member", when: "They change their mind before their last day.", build: () => welcomeBackEmail({ name: NAME, nextPayment: day(29) }) },
-  { key: "membership-ended", group: "Cancelling", title: "Your membership has ended", to: "The member", when: "Their membership ends — at the end of a cancelled month, or when staff cancel it.", build: () => membershipEndedEmail({ name: NAME }) },
+  // ── Canceling ──
+  { key: "cancellation-confirmed", group: "Canceling", title: "Your membership is set to end", to: "The member", when: "A member cancels (or Management cancels for them) at the end of the paid month.", build: () => cancellationConfirmedEmail({ name: NAME, endDate: day(29) }) },
+  { key: "welcome-back", group: "Canceling", title: "Your membership continues", to: "The member", when: "They change their mind before their last day.", build: () => welcomeBackEmail({ name: NAME, nextPayment: day(29) }) },
+  { key: "membership-ended", group: "Canceling", title: "Your membership has ended", to: "The member", when: "Their membership ends — at the end of a canceled month, or when staff cancel it.", build: () => membershipEndedEmail({ name: NAME }) },
 
   // ── Teams ──
   { key: "team-invite", group: "Teams", title: "You're on a team membership", to: "A teammate", when: "A team owner (or staff) adds someone to their team.", build: () => teamInviteEmail({ name: NAME, ownerName: "Alex Kim", company: "Acme Co." }) },
@@ -139,7 +144,8 @@ export const CATALOG: CatalogEntry[] = [
   // ── Rooms ──
   { key: "booking-confirmed", group: "Rooms", title: "Booked: a conference room", to: "The member", when: "A member books a room.", build: () => bookingConfirmedEmail({ name: NAME, room: "Weston", day: tomorrow, start: at(tomorrow, 10), end: at(tomorrow, 11), minutes: 60 }) },
   { key: "booking-today", group: "Rooms", title: "Today: your room", to: "The member", when: "Each morning, to members with a booking that day.", build: () => bookingTodayEmail({ name: NAME, bookings: [{ room: "Weston", start: at(today, 10), end: at(today, 11) }] }) },
-  { key: "booking-canceled-by-staff", group: "Rooms", title: "Your booking was cancelled", to: "The member", when: "Staff cancel a member's booking (with an optional reason).", build: () => bookingCanceledByStaffEmail({ name: NAME, room: "Weston", day: tomorrow, start: at(tomorrow, 10), end: at(tomorrow, 11), minutes: 60, reason: "The room is needed for a Geekdom event." }) },
+  { key: "booking-today-several", group: "Rooms", title: "Today: your rooms (several)", to: "The member", when: "Each morning, to members with more than one booking that day.", build: () => bookingTodayEmail({ name: NAME, bookings: [{ room: "Weston", start: at(today, 10), end: at(today, 11) }, { room: "Longo", start: at(today, 14), end: at(today, 15) }] }) },
+  { key: "booking-canceled-by-staff", group: "Rooms", title: "Your booking was canceled", to: "The member", when: "Staff cancel a member's booking (with an optional reason).", build: () => bookingCanceledByStaffEmail({ name: NAME, room: "Weston", day: tomorrow, start: at(tomorrow, 10), end: at(tomorrow, 11), minutes: 60, reason: "The room is needed for a Geekdom event." }) },
 
   // ── Directory ──
   { key: "intro-request", group: "The directory", title: "Someone would like to meet you", to: "A member", when: "Another member asks them for an intro from the directory. Replying goes straight to the person asking.", build: () => introRequestEmail({ toName: NAME, fromName: "Alex Kim", fromHeadline: "Building a fintech for small businesses", fromTopics: ["Fundraising", "B2B sales"], note: "I saw you've sold into clinics — I'm about to start that process and would love 20 minutes of your time.", profileUrl: url("/portal/directory") }) },

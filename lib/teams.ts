@@ -212,6 +212,6 @@ export async function joinTeam(memberId: string, teamId: string): Promise<{ ok: 
     return { ok: false, error: e instanceof Error ? e.message : "Couldn't add them to the team." };
   }
   const mail = teamInviteEmail({ name, ownerName, company: teamName });
-  await sendSafely({ to: email, subject: mail.subject, html: mail.html, text: mail.text });
+  await sendSafely({ to: email, mail: mail });
   return { ok: true, message: `${name} is on ${teamName}. We've emailed them.` };
 }

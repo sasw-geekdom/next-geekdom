@@ -3,6 +3,9 @@ import "server-only";
 import { Resend } from "resend";
 import { env, envOr, hasEnv } from "@/lib/env";
 import { ON_LIVE_DOMAIN } from "@/lib/preview";
+import { withEdits } from "@/lib/email/edits";
+import { logEmail } from "@/lib/email/log";
+import type { Email } from "@/lib/email/member-templates";
 
 /**
  * Lazily constructed.
@@ -67,44 +70,60 @@ const list = (raw: string | undefined) =>
 export const EVENTS_NOTIFY_TO = list(process.env.EVENTS_NOTIFY_EMAILS);
 export const PARTNER_NOTIFY_TO = list(process.env.PARTNER_NOTIFY_EMAILS);
 
+/** Where a send really goes: EMAIL_REDIRECT_TO on a review copy, else the real address. */
+export function deliveryFor(to: string | string[], subject: string): { to: string | string[]; subject: string; redirected: boolean } {
+  const REDIRECT_TO = redirectTo();
+  return REDIRECT_TO ? { to: REDIRECT_TO, subject: `[to ${[to].flat().join(", ")}] ${subject}`, redirected: true } : { to, subject, redirected: false };
+}
+
 /**
  * Send, but never let a mail failure fail the request that triggered it.
  *
  * An application that saved to Firestore is a success even if the confirmation
  * bounces — the submitter should not see an error and re-submit, creating a
  * duplicate. Failures are logged for the server owner to notice.
+ *
+ * Takes the whole EMAIL (December 2026): staff's saved wording is applied
+ * here (lib/email/edits.ts), so no call site has to know edits exist, and
+ * every send is recorded (lib/email/log.ts) for the member's History.
  */
 export async function sendSafely(payload: {
   to: string | string[];
-  subject: string;
-  html: string;
-  /** Plain-text alternative. Spam filters and some clients read it. */
-  text?: string;
+  mail: Email;
   replyTo?: string;
+  /** "[Test] " for Settings → Emails' test sends. */
+  subjectPrefix?: string;
 }): Promise<boolean> {
+  const mail = await withEdits(payload.mail);
+  const subject = `${payload.subjectPrefix ?? ""}${mail.subject}`;
   if (!hasEnv(process.env.RESEND_API_KEY)) {
-    console.warn("[email] RESEND_API_KEY not set — skipping:", payload.subject);
+    console.warn("[email] RESEND_API_KEY not set — skipping:", subject);
     return false;
   }
 
   try {
-    const REDIRECT_TO = redirectTo();
-    const { error } = await getResend().emails.send({
+    const send = deliveryFor(payload.to, subject);
+    const { data, error } = await getResend().emails.send({
       from: EMAIL_FROM,
-      to: REDIRECT_TO ?? payload.to,
-      subject: REDIRECT_TO ? `[to ${[payload.to].flat().join(", ")}] ${payload.subject}` : payload.subject,
-      html: payload.html,
-      ...(payload.text ? { text: payload.text } : {}),
+      to: send.to,
+      subject: send.subject,
+      html: mail.html,
+      text: mail.text,
       replyTo: payload.replyTo ?? EMAIL_REPLY_TO,
     });
 
     if (error) {
-      console.error("[email] resend rejected:", payload.subject, error);
+      console.error("[email] resend rejected:", subject, error);
       return false;
+    }
+    if (!payload.subjectPrefix) {
+      await logEmail(
+        [payload.to].flat().map((to) => ({ to, key: mail.edit?.key ?? "other", subject, resendId: data?.id ?? null, ...(send.redirected ? { redirected: true } : {}) })),
+      );
     }
     return true;
   } catch (error) {
-    console.error("[email] send threw:", payload.subject, error);
+    console.error("[email] send threw:", subject, error);
     return false;
   }
 }

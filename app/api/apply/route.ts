@@ -128,16 +128,12 @@ export async function POST(request: Request) {
     await Promise.all([
       sendSafely({
         to: input.email,
-        subject: confirmation.subject,
-        html: confirmation.html,
-        text: confirmation.text,
+        mail: confirmation,
       }),
       INITIAL_REVIEW_TO.length && !banned
         ? sendSafely({
             to: INITIAL_REVIEW_TO,
-            subject: notify.subject,
-            html: notify.html,
-            text: notify.text,
+            mail: notify,
             // Replying to the notification reaches the applicant directly,
             // which is what staff instinctively try to do.
             replyTo: input.email,

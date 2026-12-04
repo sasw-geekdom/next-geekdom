@@ -91,7 +91,7 @@ export async function addAdmin(input: z.input<typeof addSchema>): Promise<TeamRe
   const label = ROLE_LABELS[role];
   await logActivity(me, { area: "team", action: `${restored ? "gave back" : "gave"} ${label} access to`, label: name ? `${name} (${email})` : email, href: "/portal/admin/team" });
   const mail = adminAccessEmail({ name: name || email, by: me.name || "The Geekdom team", role: label });
-  const sent = await sendSafely({ to: email, subject: mail.subject, html: mail.html, text: mail.text });
+  const sent = await sendSafely({ to: email, mail: mail });
   refresh();
   return { ok: true, message: `${name || email} has ${label} access.${sent ? " We've emailed them how to sign in." : " The email didn't send — tell them to sign in at /sign-in."}` };
 }

@@ -71,7 +71,7 @@ export async function requestIntro(toId: string, rawNote: string): Promise<{ ok:
     note,
     profileUrl: url(`/portal/directory?m=${me.id}`),
   });
-  const sent = await sendSafely({ to: to.email, subject: mail.subject, html: mail.html, text: mail.text, replyTo: me.email });
+  const sent = await sendSafely({ to: to.email, mail: mail, replyTo: me.email });
   if (!sent) return { ok: false, message: "Your note didn't send — try again in a minute." };
   return { ok: true, message: `Sent. If ${to.name.split(" ")[0]} replies, it comes straight to your email.` };
 }

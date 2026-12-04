@@ -38,6 +38,7 @@ export const AREA_LABELS: Record<ActivityArea, string> = {
   terms: "Terms",
   team: "Admin access",
   perks: "Tags & perks",
+  emails: "Emails",
 };
 
 export interface ActivityEntry {

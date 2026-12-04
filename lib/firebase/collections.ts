@@ -40,6 +40,10 @@ export const COLLECTIONS = {
   introLimits: "introLimits",
   /** Team and Enterprise accounts — the company, its plan, seats and who pays (lib/teams.ts). */
   teams: "teams",
+  /** One doc per email the site sent, per address: what, when, and Resend's delivery status (lib/email/log.ts). */
+  emailLog: "emailLog",
+  /** Emails staff wrote to members from the admin (Settings → Emails → New email) — drafts and sent. */
+  broadcasts: "broadcasts",
 } as const;
 
 /**
@@ -116,7 +120,7 @@ export interface ActivityDoc {
   at: Timestamp;
   /** Who did it, as they were signed in at the time. */
   actor: { email: string; name: string | null };
-  area: "events" | "field-notes" | "portfolio" | "members" | "applications" | "photo-wall" | "member-resources" | "inquiries" | "rooms" | "site-copy" | "terms" | "team" | "perks";
+  area: "events" | "field-notes" | "portfolio" | "members" | "applications" | "photo-wall" | "member-resources" | "inquiries" | "rooms" | "site-copy" | "terms" | "team" | "perks" | "emails";
   /** Past tense, lower case: "published", "added", "deleted"… */
   action: string;
   /** What it was done to, in words: the note's title, the member's name. */
@@ -166,8 +170,49 @@ export interface FieldNoteDoc {
   featured?: boolean;
 }
 
-/** Doc id in `settings` holding admin-edited email copy. */
+/** Doc id in `settings` holding staff's edits to the automated emails' words (lib/email/edits.ts). */
 export const EMAIL_SETTINGS_DOC = "emails";
+
+/**
+ * AN EMAIL THE SITE SENT — one doc per address (lib/email/log.ts). Never
+ * the body: a sign-in link or a receipt doesn't belong in a log. Resend's
+ * delivery events (app/api/resend/webhook) move `status` on.
+ */
+export interface EmailLogDoc {
+  to: string;
+  /** The catalog key ("receipt"), or "broadcast". */
+  key: string;
+  subject: string;
+  at: Timestamp;
+  resendId: string | null;
+  status: "sent" | "delivered" | "delayed" | "bounced" | "complained" | "failed";
+  statusAt?: Timestamp;
+  /** Went to EMAIL_REDIRECT_TO instead (a review copy) — never reached this address. */
+  redirected?: boolean;
+  broadcastId?: string;
+}
+
+/** AN EMAIL STAFF WROTE TO MEMBERS (lib/email/broadcasts.ts). */
+export interface BroadcastDoc {
+  subject: string;
+  preheader: string;
+  /** "branded" — the Geekdom shell; "plain" — a letter, no wordmark. */
+  look: "branded" | "plain";
+  /** The body: the admin rich-text allowlist, as a JSON string (like the research write-up). */
+  body: string;
+  button: { label: string; href: string } | null;
+  audience: import("@/lib/email/audience").Audience;
+  /** "club" — club@ (the default); "sender" — the person who sends it. */
+  replyTo: "club" | "sender";
+  status: "draft" | "sending" | "sent";
+  createdBy: { email: string; name: string | null };
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+  sentBy?: { email: string; name: string | null };
+  sentAt?: Timestamp;
+  /** How many it went to, how many didn't send, and how many were skipped for having unsubscribed. */
+  counts?: { sent: number; failed: number; unsubscribed: number };
+}
 
 /**
  * The /since-2011 photo wall's thumbnail manifest, in the settings collection.
@@ -389,6 +434,12 @@ export interface MemberDoc {
    * skipped, and whether they folded the panel away with "Not now".
    */
   onboarding?: { done: string[]; dismissed?: boolean; firstSeenAt?: Timestamp; welcomedAt?: Timestamp };
+  /**
+   * Club announcements — the emails staff write from Settings → Emails. Off
+   * when they unsubscribe (the link in every one, or Profile). Billing,
+   * sign-in, Terms and booking emails go out regardless.
+   */
+  emailPrefs?: { announcements: boolean; changedAt: Timestamp };
   /**
    * A MAILBOX ($50/month, lib/stripe/extras.ts): where it's billed — an item
    * on the payer's Club subscription, or a mailbox-only subscription when

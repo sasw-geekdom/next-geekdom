@@ -54,7 +54,7 @@ export async function GET(request: Request) {
       .sort((a, b) => a.start.toMillis() - b.start.toMillis())
       .map((b) => ({ room: b.roomName, start: b.start.toDate().toISOString(), end: b.end.toDate().toISOString() }));
     const mail = bookingTodayEmail({ name: m.name, bookings });
-    if (await sendSafely({ to: m.email, subject: mail.subject, html: mail.html, text: mail.text })) {
+    if (await sendSafely({ to: m.email, mail: mail })) {
       const batch = getAdminDb().batch();
       for (const d of m.docs) batch.update(d.ref, { remindedAt: Timestamp.now() });
       await batch.commit();
