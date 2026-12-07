@@ -68,6 +68,7 @@ export async function audienceMembers(): Promise<AudienceMember[]> {
       plan: planOf(m.plan).id,
       tags: (m.tags ?? []).map((t) => t.toLowerCase()),
       signedIn: logins.get(m.email.toLowerCase())?.state === "active",
+      welcomed: Boolean(m.onboarding?.welcomedAt),
       unsubscribed: m.emailPrefs?.announcements === false,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));

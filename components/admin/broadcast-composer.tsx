@@ -45,7 +45,7 @@ export interface DraftValues {
 
 type Result = { ok: boolean; message: string; fieldErrors?: Record<string, string> };
 
-const KINDS: AudienceKind[] = ["all", "plan", "tag", "never-signed-in", "people"];
+const KINDS: AudienceKind[] = ["all", "plan", "tag", "never-signed-in", "not-finished", "people"];
 const PLANS = [
   { value: "solo", label: "Solo" },
   { value: "team", label: "Team" },

@@ -19,7 +19,7 @@ import { acceptTerms } from "@/lib/portal/terms-actions";
 import { TERMS_PATH } from "@/lib/terms";
 
 /*
-  THE WELCOME FLOW (app/portal/welcome) — two steps and a send-off, in the
+  THE WELCOME FLOW (app/portal/welcome) — five short steps, in the
   member portal's brand: Bone, square, Rubik, a mono step line.
 
   REQUIRED (Geekdom, November 2026): no skipping. The profile step needs a
@@ -28,15 +28,9 @@ import { TERMS_PATH } from "@/lib/terms";
   before Continue (saving charges nothing). proxy.ts keeps every other
   portal page behind it until it's finished.
 
-  THE TERMS OF MEMBERSHIP are agreed on the profile step, a switch under
-  "List me in the member directory" (Geekdom's placement). Required: the
-  portal stays closed until it's recorded (lib/portal/gate.ts). A member
-  sent back here only because the terms changed sees their profile as
-  they left it, with the switch off.
-
-  SIZED FOR A LAPTOP: a compact header, and the profile step in two
-  columns from lg up, so a MacBook Air shows the whole step without
-  scrolling to find the button.
+  THE TERMS OF MEMBERSHIP are agreed on their own step, with the directory
+  switch. Required: the portal stays closed until it's recorded
+  (lib/portal/gate.ts).
 */
 
 export type MembershipCase =
@@ -62,9 +56,25 @@ interface Props {
   topicSuggestions?: string[];
   /** Some fields came from their application (lib/application-prefill.ts) — say so. */
   prefilled?: boolean;
+  /** Where to open: the first step they haven't finished (the server works it out from what's SAVED). */
+  startStep?: number;
 }
 
-const STEPS = ["Your profile", "Your membership", "You're in"];
+/*
+  ONE QUESTION PER SCREEN (Jesse, December 2026: the profile step asked for
+  seven fields, two switches and the Terms at once — "really busy", and
+  it's the first thing a member sees). The /apply rhythm Geekdom liked:
+    1. Your photo    photo + headline, beside the directory row they make
+    2. About you     a few sentences, "Ask me about"
+    3. The terms     whether to be listed, links (optional), and the terms
+    4. Membership    what applies to them (MembershipStep)
+    5. You're in     people to meet, where to start
+  The profile is SAVED at the end of step 2 and the terms at step 3, so a
+  member who closes the tab halfway keeps what they wrote — and comes BACK
+  to the first step they haven't finished (`startStep`, from the welcome
+  page), not to step 1.
+*/
+const STEPS = ["Your photo", "About you", "The terms", "Membership", "You're in"];
 
 /** Sample cases for the staff preview's "Preview as" switch. */
 const PREVIEW_CASES: { label: string; m: MembershipCase }[] = [
@@ -75,10 +85,13 @@ const PREVIEW_CASES: { label: string; m: MembershipCase }[] = [
   { label: "Teammate", m: { kind: "team", owner: "Ana Planner", company: "QA Clinic Group" } },
 ];
 
-export function WelcomeFlow({ member, membership, preview = false, topicSuggestions = [], prefilled = false }: Props) {
+export function WelcomeFlow({ member, membership, preview = false, topicSuggestions = [], prefilled = false, startStep = 0 }: Props) {
   const router = useRouter();
-  const [step, setStep] = React.useState(0);
+  // Back where they stopped — their answers are saved, so starting over at step 1 only felt like it.
+  const [step, setStep] = React.useState(Math.min(Math.max(startStep, 0), 3));
   const [leaving, setLeaving] = React.useState(false);
+  const [p, setP] = React.useState(member.profile);
+  const [photo, setPhoto] = React.useState<string | null>(member.photo);
 
   async function done(to = "/portal") {
     setLeaving(true);
@@ -86,35 +99,40 @@ export function WelcomeFlow({ member, membership, preview = false, topicSuggesti
     router.push(to);
   }
 
-  return (
-    <div className="flex max-w-6xl flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <ol aria-label="Getting started" className="flex flex-wrap items-center gap-3">
-          {STEPS.map((label, i) => (
-            <li key={label} className="flex items-center gap-3" aria-current={i === step ? "step" : undefined}>
-              {i > 0 && <span aria-hidden="true" className="h-px w-5 bg-border" />}
-              <span className={cn(MONO.label, "inline-flex items-center gap-2", i === step ? "text-graphite" : "text-muted-foreground")}>
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "flex h-5 w-5 items-center justify-center border text-[10px]",
-                    i < step ? "border-graphite bg-graphite text-bone" : i === step ? "border-graphite text-graphite" : "border-border",
-                  )}
-                >
-                  {i < step ? <Check className="h-3 w-3" strokeWidth={2.2} /> : i + 1}
-                </span>
-                {label}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </div>
+  const go = (n: number) => {
+    setStep(n);
+    window.scrollTo({ top: 0 });
+  };
 
-      {step === 0 && <ProfileStep member={member} preview={preview} topicSuggestions={topicSuggestions} prefilled={prefilled} onNext={() => setStep(1)} />}
+  return (
+    <div className="flex max-w-4xl flex-col gap-5">
+      <ol aria-label="Getting started" className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {STEPS.map((label, i) => (
+          <li key={label} className="flex items-center gap-3" aria-current={i === step ? "step" : undefined}>
+            {i > 0 && <span aria-hidden="true" className="h-px w-4 bg-border" />}
+            <span className={cn(MONO.label, "inline-flex items-center gap-2", i === step ? "text-graphite" : "text-muted-foreground")}>
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "flex h-5 w-5 items-center justify-center border text-[10px]",
+                  i < step ? "border-graphite bg-graphite text-bone" : i === step ? "border-graphite text-graphite" : "border-border",
+                )}
+              >
+                {i < step ? <Check className="h-3 w-3" strokeWidth={2.2} /> : i + 1}
+              </span>
+              <span className={cn(i !== step && "max-sm:sr-only")}>{label}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+
+      {step === 0 && <PhotoStep name={member.name} p={p} setP={setP} photo={photo} setPhoto={setPhoto} preview={preview} prefilled={prefilled} onNext={() => go(1)} />}
       {step === 1 && (
-        <MembershipStep membership={membership} plan={member.plan} preview={preview} onNext={() => setStep(2)} onBack={() => setStep(0)} />
+        <AboutStep name={member.name} p={p} setP={setP} preview={preview} prefilled={prefilled} topicSuggestions={topicSuggestions} onNext={() => go(2)} onBack={() => go(0)} />
       )}
-      {step === 2 && (
+      {step === 2 && <TermsStep name={member.name} p={p} setP={setP} agreedAlready={member.termsAgreed} preview={preview} onNext={() => go(3)} onBack={() => go(1)} />}
+      {step === 3 && <MembershipStep membership={membership} plan={member.plan} preview={preview} onNext={() => go(4)} onBack={() => go(2)} />}
+      {step === 4 && (
         <section className="border border-border bg-bone-light p-6 sm:p-8">
           <h2 className={cn(HEADING.subhead, "text-graphite")}>You&rsquo;re in.</h2>
           <p className="mt-2 max-w-xl leading-relaxed text-muted-foreground">
@@ -144,182 +162,290 @@ export function WelcomeFlow({ member, membership, preview = false, topicSuggesti
   );
 }
 
-function ProfileStep({
-  member,
+type Profile = Props["member"]["profile"];
+type SetProfile = React.Dispatch<React.SetStateAction<Profile>>;
+
+/** One step's frame: a question as the heading, one line under it, the fields, then Continue (and Back). */
+function StepCard({
+  title,
+  lede,
+  note,
+  children,
+  error,
+  pending,
+  next = "Continue",
+  onSubmit,
+  onBack,
+}: {
+  title: string;
+  lede: string;
+  note?: React.ReactNode;
+  children: React.ReactNode;
+  error?: string | null;
+  pending?: boolean;
+  next?: string;
+  onSubmit: () => void;
+  onBack?: () => void;
+}) {
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit();
+      }}
+      noValidate
+      className="border border-border bg-bone-light p-6 sm:p-8"
+    >
+      <h2 className={cn(HEADING.subhead, "text-graphite")}>{title}</h2>
+      <p className="mt-1.5 max-w-xl leading-relaxed text-muted-foreground">{lede}</p>
+      {note}
+      <div className="mt-5 flex flex-col gap-5">{children}</div>
+      {error && (
+        <p role="alert" className="mt-4 text-sm text-geekdom-red">
+          {error}
+        </p>
+      )}
+      <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-border pt-5">
+        <Button type="submit" variant="ink" disabled={pending}>
+          {pending ? "Saving…" : next}
+        </Button>
+        {onBack && (
+          <button type="button" onClick={onBack} className="text-sm text-muted-foreground underline underline-offset-2 hover:text-graphite">
+            Back
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+const PREFILLED = (
+  <p className="mt-3 max-w-xl border-l-2 border-clay pl-3 text-sm leading-relaxed text-graphite">We started this from your application. Change anything you like.</p>
+);
+
+function initials(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+}
+
+/** Step 1 — the photo and the one line under their name, beside the directory row they make. */
+function PhotoStep({
+  name,
+  p,
+  setP,
+  photo,
+  setPhoto,
   preview,
-  topicSuggestions,
   prefilled,
   onNext,
 }: {
-  member: Props["member"];
+  name: string;
+  p: Profile;
+  setP: SetProfile;
+  photo: string | null;
+  setPhoto: (v: string | null) => void;
   preview: boolean;
-  topicSuggestions: string[];
   prefilled: boolean;
   onNext: () => void;
 }) {
-  const [p, setP] = React.useState(member.profile);
-  const [photo, setPhoto] = React.useState<string | null>(member.photo);
-  const [agreed, setAgreed] = React.useState(member.termsAgreed);
+  const [errors, setErrors] = React.useState<Record<string, string>>({});
+  return (
+    <StepCard
+      title="How members will see you."
+      lede="Your photo and one line about what you do — the first thing members see when they look you up."
+      note={prefilled ? PREFILLED : undefined}
+      onSubmit={() => {
+        const missing: Record<string, string> = {};
+        if (!photo) missing.photo = "Add a photo — it's how members recognize you on the floor.";
+        if (!p.headline.trim()) missing.headline = "Add a line about what you do.";
+        setErrors(missing);
+        if (!Object.keys(missing).length) onNext();
+      }}
+    >
+      {/* Fields left, the row they make right — side by side, so Continue stays on a laptop screen. */}
+      <div className="grid gap-6 sm:grid-cols-[minmax(0,1fr)_15rem]">
+        <div className="flex flex-col gap-5">
+        <div>
+          <p className="mb-2 text-sm font-medium text-graphite">Photo</p>
+          <PhotoField photo={photo} name={name} onChange={setPhoto} local={preview} />
+          {errors.photo && (
+            <p role="alert" className="mt-2 text-sm text-geekdom-red">
+              {errors.photo}
+            </p>
+          )}
+        </div>
+        <Field label="Headline" htmlFor="w-headline" error={errors.headline}>
+          <HeadlineField
+            id="w-headline"
+            value={p.headline}
+            onChange={(v) => setP((x) => ({ ...x, headline: v }))}
+            placeholder="What you're building or what you do — e.g. Building scheduling tools for clinics"
+            invalid={Boolean(errors.headline)}
+          />
+        </Field>
+        </div>
+        {/* The directory's own row, live as they type — the answer to "how will members see me?" */}
+        <div className="sm:pt-7">
+          <p className={cn(MONO.label, "mb-2 text-muted-foreground")}>In the directory</p>
+          <div className="flex items-center gap-3 border border-border bg-bone px-3 py-2.5">
+            {photo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={photo} alt="" width={40} height={40} className="h-10 w-10 shrink-0 object-cover" />
+            ) : (
+              <span aria-hidden="true" className={cn(MONO.micro, "flex h-10 w-10 shrink-0 items-center justify-center bg-graphite text-bone")}>
+                {initials(name)}
+              </span>
+            )}
+            <span className="min-w-0 leading-tight">
+              <span className="block truncate font-medium text-graphite">{name}</span>
+              <span className="block truncate text-sm text-muted-foreground">{p.headline || "Your headline"}</span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </StepCard>
+  );
+}
+
+/** Step 2 — who they are and what to ask them. Saves the profile. */
+function AboutStep({
+  name,
+  p,
+  setP,
+  preview,
+  prefilled,
+  topicSuggestions,
+  onNext,
+  onBack,
+}: {
+  name: string;
+  p: Profile;
+  setP: SetProfile;
+  preview: boolean;
+  prefilled: boolean;
+  topicSuggestions: string[];
+  onNext: () => void;
+  onBack: () => void;
+}) {
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [error, setError] = React.useState<string | null>(null);
   const [pending, startTransition] = React.useTransition();
-  const set = (k: keyof typeof p) => (v: string) => setP((x) => ({ ...x, [k]: v }));
-
-  function save(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    // Required: a photo, a headline, a few words about you.
-    const missing: Record<string, string> = {};
-    if (!photo) missing.photo = "Add a photo — it's how members recognize you on the floor.";
-    if (!p.headline.trim()) missing.headline = "Add a headline.";
-    if (p.bio.trim().length < 20) missing.bio = "Add a few sentences about you.";
-    // The directory's reason to exist: who to ask about what.
-    if (!p.askMeAbout.length) missing.askMeAbout = "Add at least one thing members can ask you about.";
-    if (!agreed) missing.terms = "Agree to the Terms of Membership to continue.";
-    setErrors(missing);
-    if (Object.keys(missing).length) return;
-    if (preview) return onNext(); // the staff preview saves nothing
-    startTransition(async () => {
-      if (!member.termsAgreed) {
-        const t = await acceptTerms();
-        if (!t.ok) return setError(t.message);
-      }
-      const res = await saveMyProfile({ name: member.name, ...p });
-      if (res.ok) onNext();
-      else setError(res.message);
-    });
-  }
-
   return (
-    <form onSubmit={save} noValidate className="border border-border bg-bone-light p-6 sm:p-8">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-        <div>
-          <h2 className={cn(HEADING.subhead, "text-graphite")}>How members will see you.</h2>
-          {/* ONE line either way, so the step still fits a laptop screen (1440×780). */}
-          {prefilled ? (
-            <p className="mt-1.5 max-w-2xl border-l-2 border-clay pl-3 leading-relaxed text-graphite">
-              We started this from your application. Change anything — it&rsquo;s how other members will see you.
-            </p>
-          ) : (
-            <p className="mt-1.5 max-w-2xl leading-relaxed text-muted-foreground">The directory is how members find the person who knows the thing.</p>
-          )}
-        </div>
+    <StepCard
+      title="What should members ask you about?"
+      lede="The directory is how members find the person who knows the thing."
+      note={prefilled ? PREFILLED : undefined}
+      error={error}
+      pending={pending}
+      onBack={onBack}
+      onSubmit={() => {
+        setError(null);
+        const missing: Record<string, string> = {};
+        if (p.bio.trim().length < 20) missing.bio = "Add a few sentences about you.";
+        if (!p.askMeAbout.length) missing.askMeAbout = "Add at least one thing members can ask you about.";
+        setErrors(missing);
+        if (Object.keys(missing).length) return;
+        if (preview) return onNext(); // the staff preview saves nothing
+        startTransition(async () => {
+          const res = await saveMyProfile({ name, ...p });
+          if (res.ok) onNext();
+          else setError(res.message);
+        });
+      }}
+    >
+      <Field label="About you" htmlFor="w-bio" hint="A few sentences — what you're working on, what you'd like help with." error={errors.bio}>
+        <Textarea id="w-bio" rows={3} value={p.bio} maxLength={2000} onChange={(e) => setP((x) => ({ ...x, bio: e.target.value }))} />
+      </Field>
+      <Field label="Ask me about" htmlFor="w-topics" hint="Topics you're happy to be asked about — fundraising, B2B sales, Rails." error={errors.askMeAbout}>
+        <TopicInput id="w-topics" value={p.askMeAbout} onChange={(v) => setP((x) => ({ ...x, askMeAbout: v }))} suggestions={topicSuggestions} invalid={Boolean(errors.askMeAbout)} />
+      </Field>
+    </StepCard>
+  );
+}
+
+/** Step 3 — the Terms of Membership, and whether to be listed. Records the agreement. */
+function TermsStep({
+  name,
+  p,
+  setP,
+  agreedAlready,
+  preview,
+  onNext,
+  onBack,
+}: {
+  name: string;
+  p: Profile;
+  setP: SetProfile;
+  agreedAlready: boolean;
+  preview: boolean;
+  onNext: () => void;
+  onBack: () => void;
+}) {
+  const [agreed, setAgreed] = React.useState(agreedAlready);
+  const [links, setLinks] = React.useState(Boolean(p.website || p.linkedin));
+  const [error, setError] = React.useState<string | null>(null);
+  const [pending, startTransition] = React.useTransition();
+  return (
+    <StepCard
+      title="Almost done."
+      lede="How other members can find you, and the terms every member agrees to."
+      error={error}
+      pending={pending}
+      onBack={onBack}
+      onSubmit={() => {
+        setError(null);
+        if (!agreed) return setError("Agree to the Terms of Membership to continue.");
+        if (preview) return onNext();
+        startTransition(async () => {
+          if (!agreedAlready) {
+            const t = await acceptTerms();
+            if (!t.ok) return setError(t.message);
+          }
+          // The listing choice is part of the profile.
+          const res = await saveMyProfile({ name, ...p });
+          if (res.ok) onNext();
+          else setError(res.message);
+        });
+      }}
+    >
+      <div className="flex flex-col gap-1.5">
+        <Switch checked={p.listed} onChange={(v) => setP((x) => ({ ...x, listed: v }))} label="List me in the member directory" />
         <p className="text-sm text-muted-foreground">
-          <span className="text-geekdom-red">*</span> Required
+          {p.listed ? "Other members can find you and ask for an intro. Your email and phone are never shown." : "You're hidden — other members won't find you. Change it any time at Profile."}
         </p>
       </div>
-
-      {/* Two columns from lg up — the whole step fits a laptop screen. */}
-      <div className="mt-5 grid gap-6 lg:grid-cols-2 lg:gap-10">
-        <div className="flex flex-col gap-4">
-          <div>
-            <p className="mb-2 text-sm font-medium text-graphite">
-              Photo <span className="text-geekdom-red">*</span>
-            </p>
-            <PhotoField photo={photo} name={member.name} onChange={setPhoto} local={preview} />
-            {errors.photo && (
-              <p role="alert" className="mt-2 text-sm text-geekdom-red">
-                {errors.photo}
-              </p>
-            )}
-          </div>
-          <Field label="Headline" htmlFor="w-headline" error={errors.headline} required>
-            <HeadlineField id="w-headline" value={p.headline} onChange={set("headline")} placeholder="What you're building or what you do — e.g. Building scheduling tools for clinics" invalid={Boolean(errors.headline)} />
+      {links ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Website" htmlFor="w-site">
+            <Input id="w-site" value={p.website} onChange={(e) => setP((x) => ({ ...x, website: e.target.value }))} placeholder="yourcompany.com" />
           </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Website" htmlFor="w-site">
-              <Input id="w-site" value={p.website} onChange={(e) => set("website")(e.target.value)} placeholder="yourcompany.com" />
-            </Field>
-            <Field label="LinkedIn" htmlFor="w-li">
-              <Input id="w-li" value={p.linkedin} onChange={(e) => set("linkedin")(e.target.value)} placeholder="linkedin.com/in/you" />
-            </Field>
-          </div>
-        </div>
-        <div className="flex flex-col gap-5">
-          <Field label="About you" htmlFor="w-bio" hint="A few sentences — what you're working on, what you'd like help with." error={errors.bio} required>
-            <Textarea id="w-bio" rows={4} value={p.bio} maxLength={2000} onChange={(e) => set("bio")(e.target.value)} />
-          </Field>
-          <Field
-            label="Ask me about"
-            htmlFor="w-topics"
-            hint="Topics you're happy to be asked about — fundraising, B2B sales, Rails."
-            error={errors.askMeAbout}
-            required
-          >
-            <TopicInput
-              id="w-topics"
-              value={p.askMeAbout}
-              onChange={(v) => setP((x) => ({ ...x, askMeAbout: v }))}
-              suggestions={topicSuggestions}
-              invalid={Boolean(errors.askMeAbout)}
-            />
+          <Field label="LinkedIn" htmlFor="w-li">
+            <Input id="w-li" value={p.linkedin} onChange={(e) => setP((x) => ({ ...x, linkedin: e.target.value }))} placeholder="linkedin.com/in/you" />
           </Field>
         </div>
-      </div>
-
-      {(error || errors.terms) && (
-        <p role="alert" className="mt-4 text-sm text-geekdom-red">
-          {error ?? errors.terms}
-        </p>
+      ) : (
+        <button type="button" onClick={() => setLinks(true)} className="w-fit text-sm text-graphite underline decoration-clay decoration-1 underline-offset-4">
+          + Add your website or LinkedIn (optional)
+        </button>
       )}
-      <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border pt-4">
-        <Button type="submit" variant="ink" disabled={pending}>
-          {pending ? "Saving…" : "Save and continue"}
-        </Button>
-        {/* The directory choice, right here — beside the button, so the step still fits a laptop screen. */}
-        {/* The two choices STACKED: side by side they pushed the preview onto a second line, off a laptop screen. */}
-        <div className="flex flex-col gap-1.5">
-          <Switch checked={p.listed} onChange={(v) => setP((x) => ({ ...x, listed: v }))} label="List me in the member directory" />
-          {/* The terms (Geekdom's placement). The link is OUTSIDE the switch's label, so reading them doesn't flip it. */}
-          <span className="inline-flex items-center gap-2">
-            <Switch
-              checked={agreed}
-              onChange={(v) => {
-                setAgreed(v);
-                if (v)
-                  setErrors((e) => {
-                    const rest = { ...e };
-                    delete rest.terms;
-                    return rest;
-                  });
-              }}
-              label={
-                <>
-                  I agree to the Terms of Membership <span className="text-geekdom-red">*</span>
-                </>
-              }
-            />
-            <a href={TERMS_PATH} target="_blank" rel="noopener" className={cn(LINK_ARROW, "text-sm")}>
-              Read them
-              <ArrowUpRight aria-hidden="true" className={ARROW.external} />
-            </a>
-          </span>
-        </div>
-        {/*
-          HOW YOU'LL APPEAR — the directory's own row, live as they type (the
-          step is "How members will see you", so show it). In this row, beside
-          the switch it previews: in a column it pushed Save off a laptop screen.
-        */}
-        <div
-          aria-label={p.listed ? "How you'll appear in the directory" : "Hidden from the directory"}
-          // Hidden reads as a dashed border and the words, not faded type (that failed contrast).
-          className={cn("flex min-w-0 items-center gap-2.5 border bg-bone px-2.5 py-1.5 lg:ml-auto lg:max-w-sm", p.listed ? "border-border" : "border-dashed border-muted-foreground")}
-        >
-          {photo ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={photo} alt="" width={32} height={32} className="h-8 w-8 shrink-0 object-cover" />
-          ) : (
-            <span aria-hidden="true" className={cn(MONO.micro, "flex h-8 w-8 shrink-0 items-center justify-center bg-graphite text-bone")}>
-              {member.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}
-            </span>
-          )}
-          <span className="min-w-0 leading-tight">
-            <span className="block truncate text-sm font-medium text-graphite">{member.name}</span>
-            <span className="block truncate text-xs text-muted-foreground">{p.listed ? p.headline || "Your headline" : "Hidden from the directory"}</span>
-          </span>
-        </div>
+      <div className="flex flex-col gap-1.5 border-t border-border pt-5">
+        <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+          {/* The link is OUTSIDE the switch's label, so reading them doesn't flip it. */}
+          <Switch
+            checked={agreed}
+            onChange={(v) => {
+              setAgreed(v);
+              if (v) setError(null);
+            }}
+            label="I agree to the Terms of Membership"
+          />
+          <a href={TERMS_PATH} target="_blank" rel="noopener" className={cn(LINK_ARROW, "text-sm")}>
+            Read them
+            <ArrowUpRight aria-hidden="true" className={ARROW.external} />
+          </a>
+        </span>
+        <p className="text-sm text-muted-foreground">How the Club works — the space, guests, billing and leaving. Required to open the portal.</p>
       </div>
-    </form>
+    </StepCard>
   );
 }
 

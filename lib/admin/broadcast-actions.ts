@@ -36,7 +36,7 @@ import { hasEnv } from "@/lib/env";
 type Result = { ok: boolean; message: string; id?: string; fieldErrors?: Record<string, string> };
 
 const audienceSchema = z.object({
-  kind: z.enum(["all", "plan", "tag", "never-signed-in", "people"]),
+  kind: z.enum(["all", "plan", "tag", "never-signed-in", "not-finished", "people"]),
   plan: z.enum(["solo", "team", "enterprise"]).optional(),
   tag: z.string().trim().max(60).optional(),
   ids: z.array(z.string().max(80)).max(2000).optional(),

@@ -12,7 +12,7 @@
 
 import type { PlanId } from "@/lib/membership";
 
-export type AudienceKind = "all" | "plan" | "tag" | "never-signed-in" | "people";
+export type AudienceKind = "all" | "plan" | "tag" | "never-signed-in" | "not-finished" | "people";
 
 export interface Audience {
   kind: AudienceKind;
@@ -29,6 +29,7 @@ export const AUDIENCE_LABELS: Record<AudienceKind, string> = {
   plan: "By plan",
   tag: "By tag",
   "never-signed-in": "Never signed in to the portal",
+  "not-finished": "Signed in, hasn't finished setting up",
   people: "People I pick",
 };
 
@@ -39,6 +40,8 @@ export interface AudienceMember {
   plan: PlanId;
   tags: string[];
   signedIn: boolean;
+  /** Finished the welcome flow (profile, terms, membership). */
+  welcomed: boolean;
   /** Unsubscribed from Club announcements — never sent one. */
   unsubscribed: boolean;
 }
@@ -56,6 +59,8 @@ export function pick(members: AudienceMember[], a: Audience): AudienceMember[] {
         return Boolean(a.tag) && m.tags.includes(a.tag!.toLowerCase());
       case "never-signed-in":
         return !m.signedIn;
+      case "not-finished":
+        return m.signedIn && !m.welcomed;
       case "people":
         return (a.ids ?? []).includes(m.id);
     }

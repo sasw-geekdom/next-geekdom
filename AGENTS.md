@@ -711,7 +711,9 @@ members use personal Gmail, and the hint hid their accounts.
     [letter.ts](lib/email/letter.ts) renders the allowlist to email HTML,
     and the composer previews with the same function), an optional button
     (https/mailto only), **who gets it** ([audience.ts](lib/email/audience.ts):
-    everyone current, a plan, a tag, never signed in, or people picked —
+    everyone current, a plan, a tag, never signed in, signed in but
+    hasn't finished setting up (the welcome flow — how staff nudge anyone
+    who stalls, instead of an automatic reminder), or people picked —
     then untick anyone; former members never), and where replies go
     (club@ by default, or the sender). Every admin drafts and tests;
     **only Management sends** ("Review and send" → "Send to N members").
@@ -1053,10 +1055,8 @@ members use personal Gmail, and the hint hid their accounts.
   - **The headline is a two-line box** ([headline-field.tsx](components/portal/headline-field.tsx))
     with a count in its corner — one paragraph (Enter adds no break), 160
     max, here and in Profile → Edit (which capped it at 120).
-  - **The Save row holds the directory choice and its preview**: a "List
-    me in the member directory" switch, and a compact copy of their
-    directory row (photo, name, headline), live as they type. In a column
-    it pushed Save off a laptop screen. Step 1 fits 1440×780 (767px).
+  - **The directory row previews live** beside step 1's photo and headline
+    (photo, name, headline) — what "How members will see you" means.
   - **The membership step says what happens with money**: "Nothing is
     charged today. Your $100/month membership starts when the Club team
     confirms the date — you'll get an email first"; a card already on
@@ -1270,9 +1270,8 @@ members use personal Gmail, and the hint hid their accounts.
     here).
 - **THE TERMS OF MEMBERSHIP ARE AGREED BEFORE THE PORTAL OPENS** (Geekdom,
   November 2026; [lib/terms.ts](lib/terms.ts)): a REQUIRED switch, "I agree
-  to the Terms of Membership" + "Read them ↗", under the directory switch
-  on the welcome flow's profile step (the two stacked, so Save still fits
-  1440×780). Recorded as `MemberDoc.terms` {version, acceptedAt} by
+  to the Terms of Membership" + "Read them ↗", on the welcome flow's own
+  Terms step (step 3, with the directory switch). Recorded as `MemberDoc.terms` {version, acceptedAt} by
   `acceptTerms` (member from the session). **The gate is the SERVER**:
   every member page calls `requirePortalMember()`
   ([lib/portal/gate.ts](lib/portal/gate.ts)), which sends a member without
@@ -1306,13 +1305,26 @@ members use personal Gmail, and the hint hid their accounts.
 - **THE WELCOME FLOW IS REQUIRED** (Geekdom, November 2026) — no "Skip",
   no "Set this up later". Profile needs a PHOTO, a HEADLINE and "ABOUT YOU"
   (≥20 characters; links optional); a member with nothing on file must
-  SAVE A CARD before Continue (saving charges nothing). **proxy.ts is the
+  SAVE A CARD before Continue (saving charges nothing). **ONE QUESTION PER
+  SCREEN** (Jesse, December 2026: the profile step asked for seven fields,
+  two switches and the Terms at once — "really busy", and it's the first
+  thing a member sees): 1 Your photo (photo + headline, beside the
+  directory row they make) · 2 About you (about + "Ask me about"; SAVES
+  the profile) · 3 The terms (list me in the directory, website/LinkedIn
+  optional behind "+ Add", agree; SAVES the agreement) · 4 Membership ·
+  5 You're in. Every step fits 1440×780 with Continue in view (measured
+  for a member: 703 / 742 / 595px). Don't fold them back into one screen.
+  A member who stops partway COMES BACK TO THE FIRST STEP THEY HAVEN'T
+  FINISHED (`startStep`, worked out on the welcome page from what's SAVED
+  — an application prefill doesn't count). The photo line is "Your face —
+  a selfie is fine." (a logo defeats the directory; a headshot isn't
+  needed).
+  **proxy.ts is the
   gate**: every member-portal page (not /portal/admin, not the welcome
   page) redirects to /portal/welcome until the `gk_welcome_seen` cookie is
   set — by finishing (30 days), or at sign-in after launch for anyone who
   already finished. Typing /portal/directory can't skip it. Sized for a
-  MacBook Air: compact header (`PortalPage compact`), the profile step in
-  two columns from lg up — Save and continue in view at 1440×780. The
+  MacBook Air: compact header (`PortalPage compact`). The
   staff preview requires the same fields; its photo is shown locally
   (`PhotoField local`) and never uploaded.
 - **UNTIL LAUNCH, WELCOME AT EVERY SIGN-IN, FOR EVERYONE** (Jesse,

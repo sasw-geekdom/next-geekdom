@@ -110,6 +110,11 @@ export default async function WelcomePage() {
     company: p?.company || member.company || "",
   };
   const prefill = await prefillFromApplication(member, current);
+  // RESUME: the first step whose answers aren't SAVED yet (a prefill from the application isn't saved).
+  const termsAgreed = termsCurrent(member.terms, await currentTermsVersion());
+  const step1 = Boolean(member.photo && p?.headline?.trim());
+  const step2 = step1 && (p?.bio?.trim().length ?? 0) >= 20 && (p?.askMeAbout?.length ?? 0) > 0;
+  const startStep = !step1 ? 0 : !step2 ? 1 : !termsAgreed ? 2 : 3;
   const start = prefill?.fields ?? current;
   return (
     <PortalPage compact eyebrow="Welcome" title={`Welcome to Geekdom, ${member.name.split(" ")[0]}.`}>
@@ -130,8 +135,9 @@ export default async function WelcomePage() {
             linkedin: start.linkedin,
             listed: p?.listed !== false,
           },
-          termsAgreed: termsCurrent(member.terms, await currentTermsVersion()),
+          termsAgreed,
         }}
+        startStep={startStep}
         membership={membership}
         topicSuggestions={await suggestedTopics()}
         prefilled={Boolean(prefill)}
