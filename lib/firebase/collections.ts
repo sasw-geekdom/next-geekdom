@@ -440,6 +440,8 @@ export interface MemberDoc {
    * sign-in, Terms and booking emails go out regardless.
    */
   emailPrefs?: { announcements: boolean; changedAt: Timestamp };
+  /** Moved off a Coworks-made Club plan onto the site's own billing ("Move to Club billing"). */
+  movedFromCoworks?: { subscriptionId: string; at: Timestamp; by: string; startsOn: string };
   /**
    * A MAILBOX ($50/month, lib/stripe/extras.ts): where it's billed — an item
    * on the payer's Club subscription, or a mailbox-only subscription when

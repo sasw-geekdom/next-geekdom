@@ -10,7 +10,7 @@ import { COLLECTIONS, type MemberDoc } from "@/lib/firebase/collections";
 import { logActivity } from "@/lib/admin/activity";
 import { getStripe, periodEnd, stripeViewOnly, toMemberStatus, VIEW_ONLY_MESSAGE } from "@/lib/stripe/server";
 import { cardOf, getBilling, type BillingView } from "@/lib/stripe/billing";
-import { findBestCustomer, linkMember, summarize } from "@/lib/stripe/link";
+import { findBestCustomer, isSiteSubscription, linkMember, summarize } from "@/lib/stripe/link";
 import { compActive } from "@/lib/perks";
 import { env } from "@/lib/env";
 import { planOf } from "@/lib/membership";
@@ -60,10 +60,17 @@ export interface StripeSnapshot {
   viewOnly: boolean;
   customerId: string | null;
   card: string | null;
-  club: { status: string; price: string; next: string | null; canceling: boolean } | null;
+  club: {
+    status: string;
+    price: string;
+    next: string | null;
+    canceling: boolean;
+    /** Coworks set this Club plan up — "Move to Club billing" puts it on the site's own billing. */
+    fromCoworks: boolean;
+  } | null;
   other: string[];
   /** Each OTHER live plan they pay on Geekdom's account (Coworks' Community and the like): name, price, next charge. */
-  otherPlans: { name: string; price: string; next: string | null; status: string }[];
+  otherPlans: { name: string; price: string; next: string | null; status: string; ending: boolean }[];
   /** Linked to a customer this copy's Stripe account doesn't have (live vs test keys). */
   elsewhere?: boolean;
 }
@@ -107,7 +114,7 @@ export async function stripeSnapshot(memberId: string): Promise<StripeSnapshot> 
       cents += (i.price.unit_amount ?? 0) * (i.quantity ?? 1);
     }
     const interval = sub.items.data[0]?.price.recurring?.interval ?? "month";
-    otherPlans.push({ name: parts.join(" + "), price: `${usd(cents)}/${interval === "year" ? "year" : interval === "week" ? "week" : "month"}`, next: periodEnd(sub)?.toISOString() ?? null, status: sub.status });
+    otherPlans.push({ name: parts.join(" + "), price: `${usd(cents)}/${interval === "year" ? "year" : interval === "week" ? "week" : "month"}`, next: periodEnd(sub)?.toISOString() ?? null, status: sub.status, ending: sub.cancel_at_period_end });
   }
   return {
     configured,
@@ -120,6 +127,7 @@ export async function stripeSnapshot(memberId: string): Promise<StripeSnapshot> 
           price: item?.price.unit_amount != null ? `${usd(item.price.unit_amount)}/${item.price.recurring?.interval ?? "month"}` : "",
           next: periodEnd(s.club)?.toISOString() ?? null,
           canceling: s.club.cancel_at_period_end,
+          fromCoworks: !isSiteSubscription(s.club),
         }
       : null,
     other: s.activeOther,
@@ -287,6 +295,151 @@ export async function startClubBilling(memberId: string, startOn: string): Promi
     };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Couldn't start billing." };
+  }
+}
+
+/*
+  MOVE TO CLUB BILLING (December 2026). 18 members pay "Club Membership"
+  through a subscription COWORKS made in Geekdom's Stripe account. Ending
+  Coworks cleanly means each moves onto the site's OWN Club billing:
+
+    · a new subscription at the site's price for their plan, on the card the
+      Coworks plan uses, starting the day the Coworks plan would RENEW
+      (trial_end — nothing is charged before then);
+    · the Coworks plan set to end at the close of what they've paid for, and
+      MARKED (`geekdom_moved_to`) so the webhook ignores its winding down —
+      otherwise it would email "your membership is set to end" and, on the
+      day, "has ended" and cut their access;
+    · their record points at the new subscription.
+
+  One click, no double charge, nothing to do in Coworks. Anything else on
+  the Coworks plan (a $20 mailbox, parking) ends with it — the review says
+  so. A REVIEW first (read only, shown on a view-only copy too); Management
+  only; logged. If marking the Coworks plan fails, the new subscription is
+  canceled, so a member is never left with two.
+*/
+
+export interface MovePlan {
+  ok: true;
+  name: string;
+  plan: string;
+  /** What the site will bill, from the start date. */
+  newPrice: string;
+  /** The Coworks plan as it stands: its items and total. */
+  coworks: { items: string[]; total: string; collection: "automatic" | "invoice" };
+  /** The first charge on the site's billing — the day the Coworks plan would renew. */
+  startsOn: string;
+  card: string;
+  /** Items on the Coworks plan that aren't the Club — they end too. */
+  alsoEnding: string[];
+}
+
+async function movePlanFor(memberId: string) {
+  const { ref, m } = await member(memberId);
+  if (m.teamOwnerId) throw new Error("Teammates are billed through their team's owner.");
+  if (!m.stripeCustomerId || !m.stripeSubscriptionId) throw new Error("They have no Club plan to move.");
+  const plan = planOf(m.plan);
+  const price = plan.id === "team" ? env(process.env.STRIPE_PRICE_TEAM) : plan.id === "solo" ? env(process.env.STRIPE_PRICE_SOLO) : undefined;
+  if (!price) throw new Error(plan.id === "enterprise" ? "Enterprise is billed by agreement — set it on their team." : `There's no Stripe price for the ${plan.name} plan.`);
+
+  const stripe = getStripe();
+  const sub = await stripe.subscriptions.retrieve(m.stripeSubscriptionId, { expand: ["items.data.price.product", "default_payment_method"] });
+  if (isSiteSubscription(sub)) throw new Error("They're already on the site's Club billing.");
+  if (sub.metadata?.geekdom_moved_to) throw new Error("Already moved — their Coworks plan is ending.");
+  if (!["active", "trialing", "past_due"].includes(sub.status)) throw new Error("Their Coworks plan isn't active.");
+  if (sub.cancel_at_period_end) throw new Error("Their Coworks plan is already set to end — use Start Club billing once it has.");
+  if (sub.status === "past_due") throw new Error("Their Coworks plan is past due — sort that out before moving them.");
+
+  const itemName = (i: (typeof sub.items.data)[number]) => (typeof i.price.product === "string" ? "A plan" : "name" in i.price.product ? i.price.product.name : "A plan");
+  const items = sub.items.data.map((i) => `${itemName(i)} · ${usd((i.price.unit_amount ?? 0) * (i.quantity ?? 1))}`);
+  const total = usd(sub.items.data.reduce((sum, i) => sum + (i.price.unit_amount ?? 0) * (i.quantity ?? 1), 0));
+  const alsoEnding = sub.items.data.filter((i) => !/club membership/i.test(itemName(i))).map((i) => `${itemName(i)} (${usd((i.price.unit_amount ?? 0) * (i.quantity ?? 1))}/month)`);
+
+  // The card: the Coworks plan's own, else the customer's default, else any card on file.
+  const customer = await stripe.customers.retrieve(m.stripeCustomerId, { expand: ["invoice_settings.default_payment_method"] });
+  if (customer.deleted) throw new Error("Their Stripe customer was deleted.");
+  const subPm = sub.default_payment_method && typeof sub.default_payment_method !== "string" ? sub.default_payment_method : null;
+  const defPm = customer.invoice_settings?.default_payment_method && typeof customer.invoice_settings.default_payment_method !== "string" ? customer.invoice_settings.default_payment_method : null;
+  const anyPm = (await stripe.paymentMethods.list({ customer: customer.id, type: "card", limit: 1 })).data[0] ?? null;
+  const pm = (subPm?.type === "card" ? subPm : null) ?? (defPm?.type === "card" ? defPm : null) ?? anyPm;
+  if (!pm?.card) throw new Error("There's no card on file. Ask them to add one in the portal (Profile → Manage billing), then move them.");
+
+  // Starts when the Coworks plan would renew: its trial's end, else the end of the paid period.
+  const renews = sub.status === "trialing" && sub.trial_end ? new Date(sub.trial_end * 1000) : periodEnd(sub);
+  if (!renews) throw new Error("Couldn't tell when their Coworks plan renews.");
+
+  const priceObj = await stripe.prices.retrieve(price);
+  const view: MovePlan = {
+    ok: true,
+    name: m.name,
+    plan: plan.name,
+    newPrice: `${usd(priceObj.unit_amount ?? 0)}/month`,
+    coworks: { items, total: `${total}/month`, collection: sub.collection_method === "send_invoice" ? "invoice" : "automatic" },
+    startsOn: renews.toISOString(),
+    card: `${pm.card.brand.charAt(0).toUpperCase()}${pm.card.brand.slice(1)} •••• ${pm.card.last4}`,
+    alsoEnding,
+  };
+  return { ref, m, plan, price, sub, pm: pm.id, renews, view };
+}
+
+/** The review: what the move will do. Read only — shown on a view-only copy too. */
+export async function previewMoveToClub(memberId: string): Promise<MovePlan | { ok: false; message: string }> {
+  const admin = await adminAllowed("members.money");
+  if (!admin) return { ok: false, message: MANAGEMENT_ONLY_MESSAGE };
+  if (!env(process.env.STRIPE_SECRET_KEY)) return { ok: false, message: "Stripe isn't connected on this copy of the site." };
+  try {
+    return (await movePlanFor(memberId)).view;
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Couldn't read their billing." };
+  }
+}
+
+export async function moveToClubBilling(memberId: string): Promise<{ ok: boolean; message: string }> {
+  const admin = await adminAllowed("members.money");
+  if (!admin) return { ok: false, message: MANAGEMENT_ONLY_MESSAGE };
+  if (stripeViewOnly()) return { ok: false, message: VIEW_ONLY_MESSAGE };
+  if (!env(process.env.STRIPE_SECRET_KEY)) return { ok: false, message: "Stripe isn't connected on this copy of the site." };
+  let created: string | null = null;
+  try {
+    const { ref, m, plan, price, sub, pm, renews, view } = await movePlanFor(memberId);
+    const stripe = getStripe();
+    // Billing starts when the Coworks plan would renew — nothing charged before then.
+    const startsLater = renews.getTime() > Date.now() + 3600_000;
+    const next = await stripe.subscriptions.create({
+      customer: sub.customer as string,
+      items: [{ price }],
+      default_payment_method: pm,
+      ...(startsLater ? { trial_end: Math.floor(renews.getTime() / 1000) } : {}),
+      metadata: { plan: plan.id, name: m.name, memberId, startedBy: admin.email, movedFrom: sub.id },
+    });
+    created = next.id;
+    // The Coworks plan: ends at the close of what they've paid for, marked so the webhook leaves it alone.
+    await stripe.subscriptions.update(sub.id, { cancel_at_period_end: true, metadata: { geekdom_moved_to: next.id, geekdom_moved_by: admin.email } });
+    created = null; // both done — nothing to undo
+    const end = periodEnd(next) ?? renews;
+    await ref.set(
+      {
+        stripeSubscriptionId: next.id,
+        status: toMemberStatus(next.status),
+        currentPeriodEnd: Timestamp.fromDate(end),
+        cancelAtPeriodEnd: false,
+        movedFromCoworks: { subscriptionId: sub.id, at: Timestamp.now(), by: admin.email, startsOn: renews.toISOString() },
+        updatedAt: Timestamp.now(),
+      },
+      { merge: true },
+    );
+    const when = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric" }).format(renews);
+    await logActivity(admin, { area: "members", action: `moved to Club billing (from ${when}) —`, label: m.name, href: `/portal/admin/members?m=${memberId}` });
+    revalidatePath("/portal/admin/members");
+    revalidatePath("/portal/admin");
+    return {
+      ok: true,
+      message: `Moved. Club billing starts ${when} on ${view.card}, and their Coworks plan stops renewing — no double charge.${view.alsoEnding.length ? ` ${view.alsoEnding.join(" and ")} ends with it.` : ""}`,
+    };
+  } catch (e) {
+    // Never two subscriptions: if the Coworks plan couldn't be marked, take the new one back.
+    if (created) await getStripe().subscriptions.cancel(created).catch(() => {});
+    return { ok: false, message: e instanceof Error ? e.message : "Couldn't move their billing." };
   }
 }
 

@@ -22,7 +22,7 @@ import type { ApplicationDoc } from "@/lib/firebase/collections";
 import { logActivity } from "@/lib/admin/activity";
 import { ensureTeamFor } from "@/lib/teams";
 import { env } from "@/lib/env";
-import { isClubSubscriptionLive } from "@/lib/stripe/link";
+import { isClubSubscriptionLive, isMovedSubscription } from "@/lib/stripe/link";
 
 /*
   ONLY THE CLUB'S BILLING. Geekdom's Stripe account also bills Coworks'
@@ -322,6 +322,11 @@ async function syncSubscription(subscription: Stripe.Subscription) {
     }
     return null;
   }
+
+  // A Coworks plan MOVED to the site's own Club billing ("Move to Club
+  // billing") is winding down on purpose: its "set to end" and "ended" are
+  // not the member leaving. It changes nothing and emails no one.
+  if (isMovedSubscription(subscription)) return null;
 
   const { ref, existing } = await findMember(customerId);
 

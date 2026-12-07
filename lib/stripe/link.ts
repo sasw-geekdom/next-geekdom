@@ -29,9 +29,28 @@ import { env } from "@/lib/env";
 
 const ACTIVE = new Set(["active", "trialing", "past_due"]);
 
+/**
+ * A Coworks plan already MOVED to the site's own Club billing ("Move to Club
+ * billing", lib/admin/stripe-actions.ts): it runs out its paid period and
+ * ends, and it is nobody's membership any more — never the Club, never
+ * "still on Coworks", and the webhook ignores it (no "set to end" or
+ * "has ended" email to a member who is staying).
+ */
+export function isMovedSubscription(sub: Stripe.Subscription): boolean {
+  return Boolean(sub.metadata?.geekdom_moved_to);
+}
+
+/** Made by THIS site — checkout, "Start Club billing", the move, Enterprise: they stamp the plan, or use our prices. */
+export function isSiteSubscription(sub: Stripe.Subscription): boolean {
+  if (sub.metadata?.plan === "solo" || sub.metadata?.plan === "team" || sub.metadata?.plan === "enterprise") return true;
+  const ours = [env(process.env.STRIPE_PRICE_SOLO), env(process.env.STRIPE_PRICE_TEAM), env(process.env.STRIPE_MEMBERSHIP_PRICE_ID)].filter(Boolean);
+  return sub.items.data.some((i) => ours.includes(i.price.id));
+}
+
 export function isClubSubscription(sub: Stripe.Subscription, productNames: Map<string, string>): boolean {
   // A MAILBOX-ONLY subscription (lib/stripe/extras.ts) is an add-on, never the membership.
   if (sub.metadata?.kind === "mailbox") return false;
+  if (isMovedSubscription(sub)) return false;
   // Ours, made by this site: checkout, "Start Club billing", Enterprise billing — all stamp the plan.
   if (sub.metadata?.plan === "solo" || sub.metadata?.plan === "team" || sub.metadata?.plan === "enterprise") return true;
   const ours = [env(process.env.STRIPE_PRICE_SOLO), env(process.env.STRIPE_PRICE_TEAM), env(process.env.STRIPE_MEMBERSHIP_PRICE_ID)].filter(Boolean);

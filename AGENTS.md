@@ -1439,6 +1439,27 @@ members use personal Gmail, and the hint hid their accounts.
   before it; never inside a complimentary period). Staff handle the
   switch from Coworks: start on the day the Coworks plan ends, then end
   it in Coworks. Logged.
+  - **MOVE TO CLUB BILLING** (December 2026; `moveToClubBilling` /
+    `previewMoveToClub` in stripe-actions.ts). 18 members pay "Club
+    Membership" through a subscription COWORKS made (Stripe `application`
+    = the Coworks app) — "Start Club billing" refuses them, since they
+    already have a Club plan. The Billing box marks such a plan "set up by
+    Coworks" and offers **Move to Club billing…**: a REVIEW (now / from
+    <date> / also ends — e.g. a $20 Coworks mailbox; read only, shown on
+    view-only copies), then one click that creates the site's subscription
+    at the plan's price, on the Coworks plan's card, with `trial_end` = the
+    moment the Coworks plan would renew (nothing charged before), sets the
+    Coworks plan to `cancel_at_period_end` and MARKS it
+    (`metadata.geekdom_moved_to`), and points the record at the new one
+    (`movedFromCoworks`). If marking fails, the new subscription is
+    canceled — never two. **A moved plan is nobody's**
+    (`isMovedSubscription`): not Club billing, not "still on Coworks", and
+    the WEBHOOK IGNORES IT — otherwise its winding down would email "set to
+    end", then "has ended", and cut the member's access. **A Club plan
+    Coworks made counts as still on Coworks** in money.ts until it's
+    moved (the Overview's count went 27 → 45 with it; `isSiteSubscription`
+    tells ours from Coworks'). Tested on the sandbox end to end: same
+    moment, $0 charged, record moved, mark set.
   - **Billing history** under it (Jesse, November 2026 — Management had
     to open Stripe to see whether someone paid): the member's OWN Manage
     billing list — same read (`getBilling`, via `memberBilling`), same

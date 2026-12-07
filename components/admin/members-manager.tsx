@@ -18,7 +18,7 @@ import { hasTeam, PLANS, planOf, type PlanId } from "@/lib/membership";
 import { TeamCard } from "@/components/portal/team-card";
 import type { Member } from "@/lib/admin/types";
 import { compActive, compDate, compLine, compRunning, compUntil, isPerk, perkSummary, type PerkTag } from "@/lib/perks";
-import { cancelClubBilling, keepClubBilling, linkStripe, memberBilling, startClubBilling, stripeSnapshot, stripeSuggestion, type StripeSnapshot, type StripeSuggestion } from "@/lib/admin/stripe-actions";
+import { cancelClubBilling, keepClubBilling, linkStripe, memberBilling, moveToClubBilling, previewMoveToClub, startClubBilling, stripeSnapshot, stripeSuggestion, type MovePlan, type StripeSnapshot, type StripeSuggestion } from "@/lib/admin/stripe-actions";
 import { sendPortalInvite, sendTermsReminder } from "@/lib/admin/member-email-actions";
 import { memberDetails, type HistoryEvent } from "@/lib/admin/member-history-actions";
 import type { BillingView } from "@/lib/stripe/billing";
@@ -1530,6 +1530,8 @@ function BillingSection({
   const [failed, setFailed] = React.useState(false);
   const [suggestion, setSuggestion] = React.useState<StripeSuggestion | null>(null);
   const [starting, setStarting] = React.useState(false);
+  // Move to Club billing: the review, read when it opens.
+  const [moving, setMoving] = React.useState<MovePlan | { ok: false; message: string } | "loading" | null>(null);
   const [when, setWhen] = React.useState<"now" | "date">("now");
   const today = new Date();
   const [date, setDate] = React.useState({ month: String(today.getMonth() + 1).padStart(2, "0"), day: String(today.getDate()).padStart(2, "0"), year: String(today.getFullYear()) });
@@ -1568,6 +1570,14 @@ function BillingSection({
   }
   const runCancel = (fn: () => Promise<{ ok: boolean; message: string }>) => startTransition(async () => after(await fn(), () => setCancelling(false)));
   const link = (customerId: string) => startTransition(async () => after(await linkStripe(memberId, customerId), () => setSuggestion(null)));
+  const openMove = () => {
+    setMsg(null);
+    setMoving("loading");
+    previewMoveToClub(memberId)
+      .then(setMoving)
+      .catch(() => setMoving({ ok: false, message: "Couldn't read their billing." }));
+  };
+  const move = () => startTransition(async () => after(await moveToClubBilling(memberId), () => setMoving(null)));
   const start = () => {
     const iso = when === "now" ? "now" : `${date.year}-${date.month}-${date.day}T18:00:00.000Z`;
     startTransition(async () => after(await startClubBilling(memberId, iso), () => setStarting(false)));
@@ -1642,7 +1652,8 @@ function BillingSection({
                     {snap.club.price}
                     <span className="text-muted-foreground">
                       {" "}
-                      · {snap.club.canceling ? "ends" : "next charge"} {snap.club.next ? compDate(snap.club.next) : "—"}
+                      · {snap.club.canceling ? "ends" : snap.club.status === "trialing" ? "billing starts" : "next charge"} {snap.club.next ? compDate(snap.club.next) : "—"}
+                      {snap.club.fromCoworks && " · set up by Coworks"}
                     </span>
                   </>
                 ) : (
@@ -1656,7 +1667,7 @@ function BillingSection({
                     {p.name} · {p.price}
                     <span className="text-muted-foreground">
                       {" "}
-                      · {p.status === "past_due" ? "past due" : `next charge ${p.next ? compDate(p.next) : "—"}`}
+                      · {p.status === "past_due" ? "past due" : `${p.ending ? "ends" : "next charge"} ${p.next ? compDate(p.next) : "—"}`}
                     </span>
                   </dd>
                 </React.Fragment>
@@ -1678,6 +1689,62 @@ function BillingSection({
                   ) : (
                     <span className="text-[13px] text-muted-foreground">Keep their membership · {LIVE_ONLY}</span>
                   )
+                )}
+                {/* MOVE TO CLUB BILLING — a Club plan Coworks set up, onto the site's own billing (stripe-actions.ts). */}
+                {snap.club && snap.club.fromCoworks && !snap.club.canceling && !moving && (
+                  <button type="button" className={ACTION} onClick={openMove} disabled={pending}>
+                    Move to Club billing…
+                  </button>
+                )}
+                {moving && (
+                  <div className="flex flex-col gap-3 border border-border bg-bone p-3 text-sm">
+                    {moving === "loading" ? (
+                      <p className="text-muted-foreground">Reading their Coworks plan…</p>
+                    ) : !moving.ok ? (
+                      <p role="alert" className="text-geekdom-red">
+                        {moving.message}
+                      </p>
+                    ) : (
+                      <>
+                        <p className="font-medium text-graphite">Move {moving.name.split(" ")[0]} off Coworks billing</p>
+                        <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5">
+                          <dt className="text-muted-foreground">Now</dt>
+                          <dd className="text-graphite">
+                            Coworks · {moving.coworks.items.join(" + ")}
+                            {moving.coworks.collection === "invoice" && <span className="text-muted-foreground"> · paid by emailed invoice</span>}
+                          </dd>
+                          <dt className="text-muted-foreground">From {compDate(moving.startsOn)}</dt>
+                          <dd className="text-graphite">
+                            Club {moving.plan} · {moving.newPrice} on {moving.card}, charged automatically
+                          </dd>
+                          {moving.alsoEnding.length > 0 && (
+                            <>
+                              <dt className="text-muted-foreground">Also ends</dt>
+                              <dd className="text-graphite">
+                                {moving.alsoEnding.join(", ")} — it&rsquo;s on the Coworks plan. Add a Club mailbox from January 1 if they keep one.
+                              </dd>
+                            </>
+                          )}
+                        </dl>
+                        <p className="text-[13px] text-muted-foreground">
+                          Nothing is charged before {compDate(moving.startsOn)}, and no email goes to them. Their Coworks plan stops renewing on its own — nothing to do in Coworks.
+                        </p>
+                      </>
+                    )}
+                    <div className="flex flex-wrap items-center gap-3">
+                      {moving !== "loading" && moving.ok &&
+                        (act ? (
+                          <Button type="button" variant="ink" size="sm" onClick={move} disabled={pending}>
+                            {pending ? "Moving…" : `Move — Club billing from ${compDate(moving.startsOn)}`}
+                          </Button>
+                        ) : (
+                          <span className="text-[13px] text-muted-foreground">The move itself happens on the live site.</span>
+                        ))}
+                      <button type="button" onClick={() => setMoving(null)} className="text-sm text-muted-foreground underline underline-offset-2">
+                        {moving !== "loading" && moving.ok ? "Not now" : "Close"}
+                      </button>
+                    </div>
+                  </div>
                 )}
                 {!snap.club && snap.card && !starting && (
                   act ? (

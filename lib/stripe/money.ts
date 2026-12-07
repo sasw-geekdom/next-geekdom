@@ -4,7 +4,7 @@ import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import type Stripe from "stripe";
 import { getStripe } from "@/lib/stripe/server";
-import { isClubSubscription } from "@/lib/stripe/link";
+import { isClubSubscription, isMovedSubscription, isSiteSubscription } from "@/lib/stripe/link";
 import { env } from "@/lib/env";
 
 /*
@@ -125,10 +125,14 @@ async function readClubMoney(): Promise<ClubMoney> {
   }
 
   // Everything else that's live is Coworks' billing — what's left to move.
+  // So is a Club plan COWORKS made ("Club Membership" it set up): it's Club
+  // revenue above, and still to move here, until staff use "Move to Club
+  // billing". A plan already moved is winding down — counted nowhere.
   let coworksCents = 0;
   const coworksCustomers = new Set<string>();
   for (const s of live) {
-    if (clubIds.has(s.id)) continue;
+    if (isMovedSubscription(s)) continue;
+    if (clubIds.has(s.id) && (isSiteSubscription(s) || s.metadata?.kind === "mailbox")) continue;
     coworksCustomers.add(typeof s.customer === "string" ? s.customer : s.customer.id);
     if (s.status !== "trialing" && !s.pause_collection) coworksCents += s.items.data.reduce((sum, i) => sum + monthly(i), 0);
   }
