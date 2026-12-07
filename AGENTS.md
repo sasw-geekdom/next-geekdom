@@ -1506,7 +1506,10 @@ members use personal Gmail, and the hint hid their accounts.
   is an all-caps word of four letters or more in a mixed name ("Akilah
   LITTLEJOHN" → "Akilah Littlejohn"); DJ, AI and III stay as typed. Second run (December 2026, 97
   rows): 14 approved → members (71), 14 → declined, 6 new. Third run (Dec 3, 101 rows): 4 new
-  (2 to team review, 2 to research), nothing else changed.
+  (2 to team review, 2 to research), nothing else changed. Fourth run (Dec 7,
+  105 rows): 6 open applications approved in Airtable → members (77), 3 →
+  declined, 4 new (3 to team review, 1 to research). Every run now LISTS
+  who each change is about after the counts, dry run included.
 
 **Conference rooms (Phase 4) are booked in the portal** — `/portal/rooms`
 ("Book a room" in the member nav), run from `/portal/admin/rooms` (Members

@@ -227,6 +227,8 @@ const auth = getAuth(app);
 const OPEN = ["initial_review", "team_review"];
 const RANK = { initial_review: 0, team_review: 1, approved: 2, declined: 2, banned: 2 };
 
+// Who each change is about — printed after the counts, so a run says WHO, not just how many.
+const changes = [];
 const tally = { rows: rows.length, byStatus: {}, applicationsNew: 0, applicationsAdvanced: 0, applicationsSkipped: 0, membersNew: 0, membersSkipped: 0, loginsNew: 0, loginsExisting: 0 };
 for (const { application: a, member } of planned) {
   tally.byStatus[a.status] = (tally.byStatus[a.status] ?? 0) + 1;
@@ -243,6 +245,7 @@ for (const { application: a, member } of planned) {
     const was = already.data().status;
     if (OPEN.includes(was) && RANK[a.status] > RANK[was]) {
       tally.applicationsAdvanced++;
+      changes.push(`moves forward  ${a.name} — ${was.replace("_", " ")} → ${a.status.replace("_", " ")}`);
       const synced = { stage: "staff", outcome: `${a.status === "approved" ? "approved" : a.status.replace("_", " ")} in Airtable — synced by a later import`, by: BY, at: Timestamp.now() };
       if (commit)
         await already.ref.update({
@@ -253,6 +256,7 @@ for (const { application: a, member } of planned) {
     } else tally.applicationsSkipped++;
   } else {
     tally.applicationsNew++;
+    changes.push(`new application  ${a.name} — ${a.status.replace("_", " ")}`);
     if (commit) applicationId = (await db.collection("applications").add(a)).id;
   }
 
@@ -261,6 +265,7 @@ for (const { application: a, member } of planned) {
   if (!existingMember.empty) tally.membersSkipped++;
   else {
     tally.membersNew++;
+    changes.push(`new member  ${a.name}`);
     const links = site(a.website);
     const now = Timestamp.now();
     const doc = {
@@ -305,3 +310,4 @@ for (const { application: a, member } of planned) {
 console.log(commit ? "IMPORTED" : "DRY RUN — nothing written");
 console.log(`Database: ${dbId ?? "(default) — the live database"}`);
 console.log(JSON.stringify(tally, null, 2));
+if (changes.length) console.log(`\n${changes.sort().join("\n")}`);
