@@ -14,6 +14,7 @@ import { EMAIL_FROM, deliveryFor, getResend, sendSafely } from "@/lib/email/rese
 import { logEmail } from "@/lib/email/log";
 import { logActivity } from "@/lib/admin/activity";
 import { CONTACT_EMAIL } from "@/lib/site";
+import { url } from "@/lib/email/member-templates";
 import { hasEnv } from "@/lib/env";
 
 /*
@@ -210,4 +211,35 @@ export async function sendBroadcast(id: string): Promise<Result> {
     ok: true,
     message: `Sent to ${sent} member${sent === 1 ? "" : "s"}.${failed ? ` ${failed} didn't send.` : ""}${unsubscribed.length ? ` ${unsubscribed.length} skipped (unsubscribed).` : ""}`,
   };
+}
+
+/*
+  THE COWORKS HEADS-UP (Move from Coworks, December 2026): a DRAFT, not a
+  send — written for exactly the members picked, opened in the composer so
+  the team reads it, changes anything, and Management sends it like any
+  member email. Same card, same price, nothing to do: no dollar figure in
+  the words (it lives in Stripe, never in copy).
+*/
+const para = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+const HEADS_UP_BODY = JSON.stringify({
+  type: "doc",
+  content: [
+    para("Hi {first name},"),
+    para("Your Geekdom Club membership is billed through Coworks today. We're moving it to Geekdom's own billing, where you'll see it in the member portal alongside your profile and receipts."),
+    para("Nothing changes for you: the same card, the same price, on the same day of the month. You won't be charged twice, and there's nothing you need to do."),
+    para("Questions? Reply to this email and the Club team will answer."),
+  ],
+});
+
+export async function draftCoworksHeadsUp(memberIds: string[]): Promise<Result> {
+  if (!Array.isArray(memberIds) || !memberIds.length) return { ok: false, message: "Pick at least one member." };
+  return saveBroadcast(null, {
+    subject: "Your Club billing is moving to Geekdom",
+    preheader: "Same card, same price, same day of the month. Nothing to do.",
+    look: "branded",
+    body: HEADS_UP_BODY,
+    button: { label: "Open the member portal", href: url("/portal") },
+    audience: { kind: "people", ids: memberIds.filter((id) => typeof id === "string").slice(0, 2000) },
+    replyTo: "club",
+  });
 }

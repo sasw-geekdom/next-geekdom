@@ -44,6 +44,8 @@ export const COLLECTIONS = {
   emailLog: "emailLog",
   /** Emails staff wrote to members from the admin (Settings → Emails → New email) — drafts and sent. */
   broadcasts: "broadcasts",
+  /** A subscription the site is changing on purpose (undoing a Coworks move): the webhook ignores its events until `until`. */
+  stripeQuiet: "stripeQuiet",
 } as const;
 
 /**

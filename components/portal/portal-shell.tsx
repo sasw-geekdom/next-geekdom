@@ -281,7 +281,7 @@ export function PortalShell({
 
         <nav aria-label={admin ? "Admin" : "Portal"} className="px-3 py-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:py-0 lg:pb-4">
           {groups.map((group, i) => (
-            <div key={group.label ?? i} className={cn(i > 0 && "mt-3")}>
+            <div key={group.label ?? i} className={cn(i > 0 && (admin ? "mt-2" : "mt-3"))}>
               {group.label && (
                 <p className="px-3 pb-1 text-[13px] font-medium text-muted-foreground">
                   {group.label}
@@ -300,7 +300,9 @@ export function PortalShell({
                           // Square, with a Clay rule on the active row rather
                           // than a tinted pill: the accent is a marker, the
                           // words stay Graphite (Clay can't carry small text).
-                          "flex items-center gap-3 border-l-2 px-3 py-[7px] text-sm transition-colors",
+                          "flex items-center gap-3 border-l-2 px-3 text-sm transition-colors",
+                          // 30px rows in the admin: the rail must fit a 900px window with Move from Coworks in it (measured: 770px of rows in 687px).
+                          admin ? "py-[5px]" : "py-[7px]",
                           isActive
                             ? "border-clay bg-bone font-medium text-graphite"
                             : "border-transparent text-graphite/70 hover:bg-bone hover:text-graphite",

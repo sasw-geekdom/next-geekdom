@@ -1717,6 +1717,12 @@ function BillingSection({
                           <dd className="text-graphite">
                             Club {moving.plan} · {moving.newPrice} on {moving.card}, charged automatically
                           </dd>
+                          {moving.carries.length > 0 && (
+                            <>
+                              <dt className="text-muted-foreground">Moves too</dt>
+                              <dd className="text-graphite">{moving.carries.join(", ")} — on the same Club billing, same price</dd>
+                            </>
+                          )}
                           {moving.alsoEnding.length > 0 && (
                             <>
                               <dt className="text-muted-foreground">Also ends</dt>

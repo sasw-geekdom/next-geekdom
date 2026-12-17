@@ -1450,7 +1450,7 @@ members use personal Gmail, and the hint hid their accounts.
   switch from Coworks: start on the day the Coworks plan ends, then end
   it in Coworks. Logged.
   - **MOVE TO CLUB BILLING** (December 2026; `moveToClubBilling` /
-    `previewMoveToClub` in stripe-actions.ts). 18 members pay "Club
+    `previewMoveToClub` in stripe-actions.ts). 42 members pay "Club
     Membership" through a subscription COWORKS made (Stripe `application`
     = the Coworks app) — "Start Club billing" refuses them, since they
     already have a Club plan. The Billing box marks such a plan "set up by
@@ -1470,6 +1470,36 @@ members use personal Gmail, and the hint hid their accounts.
     moved (the Overview's count went 27 → 45 with it; `isSiteSubscription`
     tells ours from Coworks'). Tested on the sandbox end to end: same
     moment, $0 charged, record moved, mark set.
+  - **MOVE FROM COWORKS — TEMPORARY** (December 2026; Members → **Move from
+    Coworks**, `/portal/admin/coworks`, [coworks-move.ts](lib/admin/coworks-move.ts),
+    [coworks-move.tsx](components/admin/coworks-move.tsx)). The admin team
+    wanted the least-friction way over, and the answer is that **nobody
+    needs to log into Coworks**: Coworks' billing is subscriptions in
+    Geekdom's own Stripe account, so the move ends them from Stripe. One
+    page, one live read, everyone billed by Coworks in four groups: **Ready**
+    (one click, or **Move all** after a review list), **Moved** (Club billing
+    starts on the date shown; **Undo** until that first charge), **Need a
+    conversation** (each says why), **Need Geekdom's decision** (Club
+    members on a different Coworks plan, like Community: moving them changes
+    what they pay). **Draft the heads-up email** opens a composer draft
+    addressed to the ready members ("same card, same price, nothing to
+    do"); Management sends it. The Overview's Coworks row links here.
+    Live read, December 17: **42** members on a Coworks "Club Membership"
+    plan (not 18 — 24 records had NO subscription on file, because Coworks
+    set their Club plans up after we linked them; the move now FINDS the
+    plan itself), of which 38 are one click; 4 need a conversation; 3 need
+    a decision. A **Coworks mailbox at the Club's price moves too**, as a
+    Club mailbox on the same new subscription (only extra, same amount,
+    renewing on/after `CLUB_MAILBOX_FROM`). **Undo** restores the Coworks
+    plan, cancels the site's, and clears a carried mailbox — with both
+    plans in `stripeQuiet` for 15 minutes so the webhook doesn't read it as
+    the member leaving and coming back. Tested on the sandbox in the
+    browser: Move all (one with no plan on record + a mailbox, one plain),
+    Undo, the heads-up draft. **DELETE WHEN DONE**: the page folder,
+    lib/admin/coworks-move.ts, components/admin/coworks-move.tsx and the
+    sidebar line in lib/portal/nav.ts, together. The admin rail's rows are
+    30px (`py-[5px]`) and its group gaps 8px so it still fits a 900px window
+    with this link in it (measured 770px of rows in 687px before).
   - **Billing history** under it (Jesse, November 2026 — Management had
     to open Stripe to see whether someone paid): the member's OWN Manage
     billing list — same read (`getBilling`, via `memberBilling`), same

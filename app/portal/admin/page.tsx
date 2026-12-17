@@ -553,7 +553,7 @@ async function CoworksRows({ linked, money }: { linked: string[]; money: boolean
   return (
     <>
       {membersOnCoworks > 0 && (
-        <AttentionRow kind="todo" text={`${membersOnCoworks} ${membersOnCoworks === 1 ? "member is" : "members are"} still on a Coworks plan`} detail={deadline} href="/portal/admin/members?view=coworks" cta="See them" />
+        <AttentionRow kind="todo" text={`${membersOnCoworks} ${membersOnCoworks === 1 ? "member is" : "members are"} still on a Coworks plan`} detail={deadline} href="/portal/admin/coworks" cta="Move them" />
       )}
       {notInClub > 0 && (
         <AttentionRow

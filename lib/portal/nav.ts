@@ -17,6 +17,7 @@ import {
   Type,
   UserRound,
   Users,
+  ArrowRightLeft,
   Search,
   Mail,
   type LucideIcon,
@@ -94,6 +95,9 @@ export const ADMIN_NAV: NavGroup[] = [
     label: "Members",
     items: [
       { href: "/portal/admin/members", label: "Members", icon: Users },
+      // TEMPORARY (December 2026): the move from Coworks billing. Delete this
+      // line together with app/portal/admin/coworks once nobody is left on it.
+      { href: "/portal/admin/coworks", label: "Move from Coworks", icon: ArrowRightLeft },
       // Conference-room bookings and the rooms themselves.
       { href: "/portal/admin/rooms", label: "Rooms", icon: DoorOpen },
       // What members read on FAQ & resources, and the dashboard's Slack tile.

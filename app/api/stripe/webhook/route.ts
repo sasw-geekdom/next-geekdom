@@ -312,6 +312,11 @@ async function syncSubscription(subscription: Stripe.Subscription) {
   // billing") is winding down on purpose: its "set to end" and "ended" are
   // not the member leaving. It changes nothing and emails no one.
   if (isMovedSubscription(subscription)) return null;
+  // A subscription the site is changing on purpose right now — undoing a
+  // Coworks move cancels one plan and restores another, and neither is the
+  // member leaving or coming back. Quiet for a few minutes (stripe-actions.ts).
+  const quiet = (await getAdminDb().collection(COLLECTIONS.stripeQuiet).doc(subscription.id).get()).data() as { until?: Timestamp } | undefined;
+  if (quiet?.until && quiet.until.toMillis() > Date.now()) return null;
 
   const { ref, existing } = await findMember(customerId);
 
