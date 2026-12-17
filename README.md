@@ -1,198 +1,192 @@
 # Geekdom
 
-The application for **Geekdom** — a membership club for serious founders and
-builders in San Antonio. Public site plus a gated staff portal, built for the
-Geekdom team.
+The application behind **geekdom.com**: Geekdom's public site, the **member
+portal** for the Club, and the **admin portal** the Geekdom team runs the
+Club from.
 
-> _"Make people your unfair advantage."_
+> **Geekdom is San Antonio's club for serious founders and builders.**
 
-Starting in October, Geekdom stops being a coworking space and becomes a club.
-One membership, **$100/month**. No dedicated desks. No offices. The site tells
-that story, takes applications, and runs the membership behind it.
+Geekdom runs two things you can join — **the Club** (an application-based
+members' club on the third floor of the Rand Building) and **the Studio** (a
+venture layer that backs a few founders a year, by invitation) — and it
+convenes San Antonio's startup community beyond them. The one rule for every
+word on the site: the thinking partner is a **person**, in a room. Not a tool.
 
-### The positioning
-
-Every tool pitch this year says to make software your unfair advantage. Geekdom's
-argument is that the advantage was always the person sitting next to you — which
-is also what the members letter says, from the other direction. The copy leads
-with that claim (`HOOK`), follows with what you do about it (`PROMISE` — "Find
-your thinking partner"), and treats the third floor as the evidence.
-
-The one rule: **the thinking partner is a person, in a room.** Not a tool, not a
-platform. See the Voice section of [AGENTS.md](AGENTS.md).
+**Read [AGENTS.md](AGENTS.md) before changing anything.** It holds the
+decisions, the brand rules, and the reasons behind them; this file is the
+front door.
 
 ---
 
+## The three areas
+
+### Public site — `app/(site)`
+
+| Route | What it is |
+| --- | --- |
+| `/` | What Geekdom is in 2026: the claim, the Club and the Studio side by side, this month's events, the origin, the portfolio, one ask |
+| `/club` | The Club's story, what's included, the three plans, and "Host an event" for companies |
+| `/studio` | The Studio — no open application; "Contact us" for corporate partners |
+| `/apply` | The application, one question at a time |
+| `/about`, `/contact`, `/media` | Who Geekdom is, how to find the floor, the press kit |
+| `/field-notes` | The blog — carousels of frames, written in the admin |
+| `/terms`, `/privacy` | The Terms of Membership (edited in the admin) and the privacy policy |
+| `/since-2011` | The throwback photo wall — an easter egg, out of the nav and sitemap |
+| `/unsubscribe` | The link in emails the team writes to members |
+
+The words on the main pages are edited in the admin (Site content → Site
+copy). About 3,250 coworking-era URLs redirect to their counterparts
+(`LEGACY_REDIRECTS` in [next.config.ts](next.config.ts)).
+
+### Member portal — `app/portal`
+
+Members sign in at **`/sign-in`** with an email link — no passwords.
+
+- **Welcome** — five short steps the first time: photo and headline, about
+  them and what to ask them about, the directory and the Terms, their
+  membership (a card if Geekdom has none; nothing is charged), and "You're
+  in". Required, and it resumes where they stopped.
+- **Dashboard**, **Directory** (find the person who knows the thing; ask for
+  an intro), **Book a room**, **FAQ & resources**, and **Profile** (their
+  directory profile, billing, and their team if they run one).
+
+### Admin portal — `app/portal/admin`
+
+For Geekdom staff — the same sign-in, by email link or Google. Three roles:
+**Staff** do the daily work; **Management** makes the calls that admit
+people, move money, or speak for Geekdom; the **Developer** keeps the keys.
+
+- **Overview** — what needs attention, the numbers, the move from Coworks.
+- **Reviews** — Applications (research, then the team's decision) and
+  Requests (event and Studio partner inquiries).
+- **Members** — the roster with each member's billing, portal and history;
+  Teams; Invitations; Rooms; Member resources.
+- **Site content** — Site copy, Terms, Events, Field Notes, Portfolio, Photo
+  archive.
+- **Settings** — Admin access, Tags & perks, Emails (every automatic email,
+  editable, and emails to members), the Activity log. **Search** from
+  anywhere with `/`.
+
+## How membership works
+
+1. **Apply** at `/apply` → saved, a "we have it" email to the applicant, a
+   notice to the team.
+2. **Research** — staff look the applicant up and write a recommendation.
+3. **The team decides** in its meeting; Management records Approve or
+   Decline, and the email goes out on its own.
+4. **Approved Solo or Team** applicants get a Stripe payment link; the
+   **Stripe webhook** — never a redirect — makes them a member when it's
+   paid. Enterprise accounts are members at approval.
+5. They sign in and go through the welcome flow.
+
+**Plans** live in `PLANS` in [lib/membership.ts](lib/membership.ts): Solo
+$100/month, Team $500/month for up to 10 people, Enterprise priced per
+account; a mailbox is $50/month from January 1, 2027. Figures are rendered
+from there — never typed into copy.
+
+**Billing** is Stripe, card only, shown inside the portal (members never see
+Stripe's pages). Management handles the rest from a member's Billing box:
+start Club billing, **move a Club plan Coworks set up** onto the site's own
+billing, mailboxes, one-off invoices, canceling. Geekdom's Stripe account
+still bills Coworks' plans during the move; the site acts only on the Club's.
+
+**Email** is Resend, in Geekdom's brand. Every email sent is logged per
+person (shown in their admin history), and Resend's webhook records whether
+it arrived.
+
 ## Stack
 
-- **Next.js 16** (App Router) · **React 19** · **TypeScript** · **Tailwind CSS v4**
-- **Geist Sans + Geist Mono** (variable, self-hosted via `next/font`)
-- **pnpm** (`packageManager` in package.json) · Node **≥ 20.19** (`.nvmrc`)
-- **Firebase** (`geekdomdotcom`) — browser SDK for staff auth, **Admin SDK** for
-  all data; **Firestore** (default database); **Storage** for assets
-- **Stripe** — one recurring membership price, Checkout + the hosted billing portal
-- **Resend** — branded transactional email
-- **Luma** — hosts the public calendar; the site links to it (no API)
-- **Vercel BotID** — invisible CAPTCHA on both public POST endpoints
-
-## How the membership actually works
-
-The flow is apply-first, because who's in the room is the product:
-
-1. Someone applies at **`/apply`** → validated (zod) → written to Firestore →
-   confirmation email to them, notification to the team.
-2. Staff review in the portal at **`/admin/applications`**.
-3. **Approve** mints a Stripe Checkout session and emails the applicant an
-   invitation containing that link. Approving twice does not send two links.
-4. They check out. **The Stripe webhook** — not the success redirect — creates
-   the `members` record and sends the welcome email.
-5. Members manage billing at **`/account`** by requesting a portal link by email.
-   There is no member login: possession of the inbox is the proof of identity,
-   and the endpoint answers identically for unknown addresses so it can't be
-   used to test who belongs to the club.
-
-Membership is **$100/month**, set once in `MEMBERSHIP_PRICE_CENTS` in
-[lib/membership.ts](lib/membership.ts) and rendered everywhere through
-`priceLabel()` — the pricing card, `/apply`, the FAQ, the invitation email, and
-the search-result descriptions. **Never type a dollar figure into copy.**
-
-Nothing enforces that this constant matches the Stripe price it mirrors
-(`STRIPE_MEMBERSHIP_PRICE_ID`); the constant is display copy and Stripe decides
-what the card is actually charged. Change both together. Setting it back to
-`null` is supported and makes every surface fall back to "pricing coming soon"
-with the apply-first flow intact.
-
-## Features
-
-### Public site (`app/(site)`)
-
-- **`/`** — the pitch: the hook, the mission, how the room works, who's in it,
-  the origin story, what's included, and what's on. Auto-aging transition banner
-  that counts down to the September 25 contract wind-down and switches to past
-  tense on its own.
-- **`/membership`** — what the one membership includes, what it explicitly isn't.
-- **`/the-floor`** — the third floor and the rhythm that fills it.
-- **`/events`** — redirects to the public Luma calendar.
-- **`/whats-changing`** — the letter to members, reproduced in full.
-- **`/faq`** — the practical questions the letter raises.
-- **`/apply`**, **`/account`**, **`/welcome`** — the membership flow.
-- SEO: metadata, `next/og` share card, `robots.txt`, `sitemap.xml`, legacy
-  redirects from the coworking-era site.
-
-### Staff portal (`app/admin`, gated)
-
-- **Auth** — Google sign-in restricted to the `@geekdom.com` workspace, plus a
-  superadmin escape hatch. Sessions are Admin-SDK-verified httpOnly cookies.
-- **Dashboard** — application and membership counts, 14-day application chart.
-- **Applications** — filterable queue, full detail view, staff notes, and a
-  decision panel that sends the right email for each outcome.
-- **Members** — roster with subscription status, renewal dates, and deep links
-  into Stripe (billing changes belong in Stripe's own UI, not a copy of it).
-- **This month in the Club** — the homepage event list, edited in the admin.
-- CSV export for applications and members, formula-injection safe.
+- **Next.js 16** (App Router; middleware is `proxy.ts`) · **React 19** ·
+  **TypeScript** · **Tailwind CSS v4**
+- **Rubik**, **IBM Plex Mono** and **Fraunces** (italic, editorial moments
+  only), self-hosted with `next/font`
+- **Firebase** (`geekdomdotcom`) — Auth for sign-in; Firestore through the
+  **Admin SDK only** (pinned to v12 — see AGENTS.md); Storage for archive
+  originals
+- **Stripe** · **Resend** · **Vercel Blob** (photos, logos, uploads) ·
+  **Vercel BotID** on the public forms
+- **pnpm** (pinned in `packageManager`) · Node **≥ 20.19** (`.nvmrc`)
 
 ## Getting started
 
-**Prerequisites:** Node **≥ 20.19** (`nvm use`).
-
 ```bash
+nvm use
 pnpm install
-pnpm dev          # http://localhost:3000
+cp .env.example .env.local   # then fill it in
+pnpm dev                     # http://localhost:3000
 ```
 
-| Command | Description |
+> **Local development uses the LIVE database** unless `FIREBASE_DATABASE_ID`
+> is set — and real email unless `EMAIL_REDIRECT_TO` is. Set
+> `EMAIL_REDIRECT_TO=delivered@resend.dev` before trying anything that sends
+> email. Local Stripe keys should be the sandbox's.
+
+| Command | What it does |
 | --- | --- |
-| `pnpm dev` | Dev server |
-| `pnpm build` | Production build |
-| `pnpm start` | Serve the production build |
-| `pnpm lint` | ESLint |
+| `pnpm dev` / `pnpm build` / `pnpm start` | Develop, build, serve the build |
+| `pnpm lint` | ESLint (`pnpm exec tsc --noEmit` for types) |
+| `pnpm import:airtable "<CSV>"` | Import Geekdom's Airtable export — a dry run that lists every change; add `--commit` to write |
+| `pnpm photos:grade` | Apply the brand's photo grade from `photos/originals/` to `public/photos/` |
+| `pnpm og` | Regenerate the share cards |
+| `pnpm brand:kit` | Regenerate the press brand kit in `public/brand/kit/` |
+| `pnpm preview:seed` | Fill an empty preview database with content (never people) |
 
 ## Environment
 
-Copy [.env.example](.env.example) to `.env.local` and fill it in. On Vercel, set
-the same keys in **Project Settings → Environment Variables**.
+Every key is listed, with what it does, in [.env.example](.env.example). Set
+the same keys on Vercel. A missing key degrades rather than crashes — every
+SDK client is built lazily, so `next build` needs no secrets.
 
-The app is built so that a missing key degrades rather than crashes: every SDK
-client is constructed lazily, and email failures never fail the request that triggered them. The
-build itself needs no secrets.
+| Where | Production (geekdom.com) | Preview (staging) |
+| --- | --- | --- |
+| Database | the default Firestore database | the default database too (staff review real data); `FIREBASE_DATABASE_ID=preview` separates it |
+| Email | real | `EMAIL_REDIRECT_TO` sends everything to one test inbox |
+| Stripe | Geekdom's live account | read-only live key + `STRIPE_VIEW_ONLY=1` (shows real billing, changes nothing), or the sandbox |
 
-### Preview mode
+**Webhooks**
 
-Set `NEXT_PUBLIC_PREVIEW_MODE=1` to run the whole site for design and copy
-review before any service is wired up:
+- **Stripe** → `/api/stripe/webhook`, events `checkout.session.completed`,
+  `customer.subscription.updated`, `.deleted`, `.paused`, `.resumed`,
+  `invoice.paid`, `invoice.payment_failed`; secret `STRIPE_WEBHOOK_SECRET`.
+  Locally: `stripe listen --forward-to localhost:3000/api/stripe/webhook`.
+- **Resend** → `/api/resend/webhook`, events `email.delivered`,
+  `.delivery_delayed`, `.bounced`, `.complained`, `.failed`; secret
+  `RESEND_WEBHOOK_SECRET`.
 
-- `/apply` completes into its success state and `/apply/thanks` — **after**
-  validation, so the error states stay reachable. Nothing is written.
-- The whole deployment goes `noindex` and `Disallow: /`, in both robots.txt and
-  the meta tag. A public copy of the site left crawlable competes with
-  geekdom.com for its own content.
-- A "Preview · sample data" badge sits in the corner, so nobody mistakes an
-  invented event for a real one or thinks their application landed.
+**Daily jobs** ([vercel.json](vercel.json), production only, sent
+`CRON_SECRET`): room reminders the morning of a booking, complimentary
+memberships ending within 30 days, and approved applicants who haven't paid
+after a week.
 
-**The gate is the domain, not the environment.** This ships to
-`next-geekdom.vercel.app`, which is a *production* Vercel deployment, so
-`VERCEL_ENV` can't be used to tell review from live. Preview mode switches
-itself off as soon as `NEXT_PUBLIC_SITE_URL` points at `geekdom.com` — a
-forgotten flag cannot put sample data on the real site. See
-[lib/preview.ts](lib/preview.ts).
+**BotID** protects `/api/apply`, `/api/inquiries` and `/api/auth/email-link`.
+Each must be listed in [instrumentation-client.ts](instrumentation-client.ts)
+as well as call `isBot()` — a route in only one place looks protected and
+isn't. It only enforces on Vercel.
 
-### Stripe setup
-
-1. Create a **recurring price** for the membership → `STRIPE_MEMBERSHIP_PRICE_ID`.
-2. Add a webhook endpoint at `https://<your-domain>/api/stripe/webhook`
-   subscribed to `checkout.session.completed` and `customer.subscription.*`.
-   Its signing secret is `STRIPE_WEBHOOK_SECRET`.
-3. Locally: `stripe listen --forward-to localhost:3000/api/stripe/webhook`.
-4. Enable the **billing portal** in the Stripe dashboard, or `/account` 500s.
-
-### BotID
-
-`/api/apply` and `/api/billing/portal` are gated by `checkBotId()`. It needs no
-keys, but it **only enforces on Vercel** — under `next dev` it always reports
-"not a bot" so the forms stay usable locally. That also means a local pass
-proves nothing; verify on a deployment. The protected paths are declared twice
-and must be kept in step: [instrumentation-client.ts](instrumentation-client.ts)
-arms the client signal, and each route handler calls `checkBotId()` itself. A
-path listed in only one place looks protected and isn't.
-
-Enable BotID in the Vercel project's **Firewall** settings after deploying.
-
-### Security rules
-
-Firestore and Storage are deny-all to the client SDK
-([firestore.rules](firestore.rules), [storage.rules](storage.rules)) — all
-access goes through the Admin SDK server-side. Deploy them with:
-
-```bash
-pnpm dlx firebase-tools deploy --only firestore:rules,storage
-```
-
-You will also need a composite index on `applications` (`status` ASC,
-`createdAt` DESC) for the filtered admin queue. Firestore's error message links
-straight to the one-click creation form the first time you filter.
+**Firestore and Storage rules** are deny-all to the browser
+([firestore.rules](firestore.rules), [storage.rules](storage.rules)); all
+data goes through the Admin SDK on the server.
+`pnpm dlx firebase-tools deploy --only firestore:rules,storage` deploys them.
 
 ## Project structure
 
 ```
 app/
-  (site)/            # public site
-  admin/             # login + gated staff portal
-  api/               # auth session, apply, billing portal, Stripe webhook, exports
-  opengraph-image.tsx, robots.ts, sitemap.ts
-components/          # ui primitives, site, admin, forms, auth
+  (site)/              public site
+  portal/              member portal
+  portal/admin/        admin portal
+  sign-in/             one sign-in for members and staff
+  api/                 apply, inquiries, auth, Stripe + Resend webhooks, cron jobs, unsubscribe
+components/            ui, site, portal, admin, forms, auth
 lib/
-  firebase/          # Admin + client init, collection schemas
-  auth/              # roles, sessions, guards
-  admin/             # queries, server actions, nav, CSV
-  stripe/            # client, checkout, portal
-  email/             # Resend client, templates
-  validation/        # zod schemas
-  site.ts            # identity, dates, nav
-  membership.ts      # the one membership: price, benefits, audiences
-proxy.ts             # /admin/* fast-path guard (Next 16 renamed middleware → proxy)
+  auth/                roles, sessions, admin access
+  admin/               the admin's server actions and queries
+  email/               templates (editable wording), sending, the send log, member emails
+  stripe/              billing, linking, the money summary, extras (mailbox, invoices)
+  rooms/  content/  field-notes/  portal/
+  membership.ts        the plans
+  site.ts              Geekdom's facts, in one place
+scripts/               Airtable import, photo grade, share cards, brand kit, preview seed
+proxy.ts               the /portal/* fast-path guard (every page re-checks)
+AGENTS.md              decisions, rules and gotchas — read first
 ```
-
-> **Note:** this project tracks a fast-moving Next.js. When in doubt, read the
-> bundled guides in `node_modules/next/dist/docs/` — and read
-> [AGENTS.md](AGENTS.md) before changing anything in the list of gotchas there.
-
