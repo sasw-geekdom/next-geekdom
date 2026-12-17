@@ -938,6 +938,16 @@ members use personal Gmail, and the hint hid their accounts.
     earlier invoices", and anything older is a line pointing to club@.
     Every member is on autopay (the subscription charges the card); there's
     no pay-by-invoice or ACH.
+  - **The portal only ever pays THE CLUB'S invoices** (December 2026;
+    `isClubInvoice` in lib/stripe/link.ts, shared with the webhook).
+    Geekdom's Stripe account bills Coworks' plans on the SAME customers, so
+    "update card" (which pays what's owed with the new card) and "Pay now"
+    skip a Coworks invoice, and the billing view never offers "Pay now" on
+    one — Coworks collects its own. Tested on the sandbox: a $100 Club and a
+    $75 Coworks invoice open on one customer; only the Club one is payable.
+    (Updating the card still sets the CUSTOMER's default, which Coworks'
+    plans also charge — 201 of 278 live subscriptions have no card of their
+    own. One card everywhere is usually what the member wants.)
   - **Card only, no Stripe Link** in the Payment Element (`wallets.link:
     "never"`): Link's banner, "save my information" box and "Bank · $5
     back" tab were off-brand and sign members up for a Stripe account.

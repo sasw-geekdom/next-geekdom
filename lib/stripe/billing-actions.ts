@@ -8,6 +8,7 @@ import { requireMember } from "@/lib/auth/session";
 import { getMemberByEmail } from "@/lib/admin/queries";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
+import { isClubInvoice } from "@/lib/stripe/link";
 import { getStripe, stripeViewOnly, VIEW_ONLY_MESSAGE } from "@/lib/stripe/server";
 import { stripeConfigured } from "@/lib/stripe/billing";
 
@@ -100,11 +101,13 @@ export async function finishCardUpdate(setupIntentId: string): Promise<BillingRe
     await stripe.customers.update(m.stripeCustomerId!, { invoice_settings: { default_payment_method: pm } });
     if (m.stripeSubscriptionId) await stripe.subscriptions.update(m.stripeSubscriptionId, { default_payment_method: pm });
 
-    // Anything owed? Pay it with the new card straight away.
-    const open = await stripe.invoices.list({ customer: m.stripeCustomerId!, status: "open", limit: 5 });
+    // Anything owed TO THE CLUB? Pay it with the new card straight away. Only
+    // the Club's: the same customer may owe a Coworks invoice, and that's
+    // Coworks' to collect — updating a card here never pays it.
+    const open = await stripe.invoices.list({ customer: m.stripeCustomerId!, status: "open", limit: 10 });
     let paid = 0;
     for (const inv of open.data) {
-      if (!inv.id || inv.amount_due <= 0) continue;
+      if (!inv.id || inv.amount_due <= 0 || !(await isClubInvoice(inv, { stripeSubscriptionId: m.stripeSubscriptionId }))) continue;
       try {
         await stripe.invoices.pay(inv.id, { payment_method: pm });
         paid += inv.amount_due;
@@ -132,8 +135,10 @@ export async function payNow(): Promise<BillingResult> {
   try {
     const m = await payer();
     const stripe = getStripe();
-    const open = await stripe.invoices.list({ customer: m.stripeCustomerId!, status: "open", limit: 5 });
-    const due = open.data.filter((i) => i.id && i.amount_due > 0);
+    // The Club's invoices only — never a Coworks invoice on the same customer.
+    const open = await stripe.invoices.list({ customer: m.stripeCustomerId!, status: "open", limit: 10 });
+    const due: typeof open.data = [];
+    for (const i of open.data) if (i.id && i.amount_due > 0 && (await isClubInvoice(i, { stripeSubscriptionId: m.stripeSubscriptionId }))) due.push(i);
     if (!due.length) return { ok: true, message: "Nothing's owed — you're all set." };
     let paid = 0;
     for (const inv of due) {

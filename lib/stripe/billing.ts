@@ -163,7 +163,8 @@ async function readBilling(member: { stripeCustomerId: string; stripeSubscriptio
       pdf: i.invoice_pdf ?? null,
       hosted: i.hosted_invoice_url ?? null,
     }));
-  const openInv = list.data.find((i) => i.status === "open" && i.amount_due > 0);
+  // The Club's own unpaid invoice — never a Coworks one on the same customer (it'd get "Pay now").
+  const openInv = list.data.find((i) => i.status === "open" && i.amount_due > 0 && !otherPlanOf(i, member.stripeSubscriptionId ?? null));
 
   const state: BillingView["state"] = !sub
     ? "none"

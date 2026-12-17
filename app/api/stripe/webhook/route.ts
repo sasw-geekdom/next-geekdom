@@ -22,7 +22,7 @@ import type { ApplicationDoc } from "@/lib/firebase/collections";
 import { logActivity } from "@/lib/admin/activity";
 import { ensureTeamFor } from "@/lib/teams";
 import { env } from "@/lib/env";
-import { isClubSubscriptionLive, isMovedSubscription } from "@/lib/stripe/link";
+import { isClubInvoice, isClubSubscriptionLive, isMovedSubscription } from "@/lib/stripe/link";
 
 /*
   ONLY THE CLUB'S BILLING. Geekdom's Stripe account also bills Coworks'
@@ -40,21 +40,6 @@ import { isClubSubscriptionLive, isMovedSubscription } from "@/lib/stripe/link";
     · checkouts we created (metadata.plan).
   Everything else is acknowledged and ignored.
 */
-const subIdOf = (inv: Stripe.Invoice): string | null => {
-  const s = inv.parent?.subscription_details?.subscription;
-  return (typeof s === "string" ? s : s?.id) ?? null;
-};
-
-/** Is this invoice the Club's — the membership, our mailbox, or our one-off? */
-async function isClubInvoice(inv: Stripe.Invoice, member: MemberDoc): Promise<boolean> {
-  if (inv.metadata?.kind === "one_off") return true;
-  if (inv.parent?.subscription_details?.metadata?.kind === "mailbox") return true;
-  const subId = subIdOf(inv);
-  if (!subId) return false; // a Coworks one-off (a day pass, a room) — not ours
-  if (subId === member.stripeSubscriptionId || subId === member.mailbox?.subscriptionId) return true;
-  return isClubSubscriptionLive(await getStripe().subscriptions.retrieve(subId));
-}
-
 /**
  * Stripe webhook — the only thing that promotes an applicant to a member.
  *

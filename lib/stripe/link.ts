@@ -145,3 +145,25 @@ export async function autoLink(member: { id: string; email: string; stripeCustom
     return null;
   }
 }
+
+/** The subscription an invoice bills for, if any. */
+export const invoiceSubscriptionId = (inv: Stripe.Invoice): string | null => {
+  const s = inv.parent?.subscription_details?.subscription;
+  return (typeof s === "string" ? s : s?.id) ?? null;
+};
+
+/**
+ * IS THIS INVOICE THE CLUB'S — the membership, our mailbox, or our one-off?
+ * Geekdom's Stripe account also bills Coworks' plans on the SAME customers,
+ * so anything that pays or receipts an invoice asks this first: a member
+ * paying or updating their card in our portal never pays a Coworks invoice,
+ * and the webhook never sends a Club receipt for a Coworks charge.
+ */
+export async function isClubInvoice(inv: Stripe.Invoice, member: { stripeSubscriptionId?: string | null; mailbox?: { subscriptionId?: string } | null }): Promise<boolean> {
+  if (inv.metadata?.kind === "one_off") return true;
+  if (inv.parent?.subscription_details?.metadata?.kind === "mailbox") return true;
+  const subId = invoiceSubscriptionId(inv);
+  if (!subId) return false; // a Coworks one-off (a day pass, a room) — not ours
+  if (subId === member.stripeSubscriptionId || subId === member.mailbox?.subscriptionId) return true;
+  return isClubSubscriptionLive(await getStripe().subscriptions.retrieve(subId));
+}
