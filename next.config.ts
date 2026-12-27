@@ -1,7 +1,13 @@
 import type { NextConfig } from "next";
 import { withBotId } from "botid/next/config";
+import { securityHeaders } from "./lib/security-headers";
 
 const nextConfig: NextConfig = {
+  // Security headers on every response — the CSP, no framing, nosniff
+  // (lib/security-headers.ts says what each allows, and how to add a service).
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
+  },
   /*
     The Field Notes share card reads static TTFs from assets/fonts/ at runtime
     (lib/field-notes/og-card.tsx — Satori can't use next/font). A file read

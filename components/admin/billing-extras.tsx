@@ -219,7 +219,7 @@ export function InvoiceComposer({
   function complete() {
     setMsg(null);
     startTransition(async () => {
-      const res = await oneOffInvoiceAction(memberId, input());
+      const res = await oneOffInvoiceAction(memberId, { ...input(), attempt: review?.attempt });
       setMsg({ ok: res.ok, text: res.message });
       if (res.ok) {
         setOpen(false);

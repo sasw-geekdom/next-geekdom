@@ -959,7 +959,10 @@ members use personal Gmail, and the hint hid their accounts.
     `lastPaymentAt`/`lastPaymentCents` on the member), "update your card"
     on `invoice.payment_failed`, cancellation confirmed / welcome back when
     `cancel_at_period_end` flips, membership ended on deletion. Each event
-    is handled ONCE (`stripeEvents/{id}`, marked after success). A
+    is handled ONCE: CLAIMED before any work (`stripeEvents/{id}` created
+    with `create()`, [webhook-claim.ts](lib/stripe/webhook-claim.ts)), so
+    a delivery arriving while another runs gets a 409 and Stripe retries
+    later; a failed handler RELEASES the claim so the retry runs it. A
     subscription event before its member exists is retried only if it's
     OURS (`metadata.plan`) and not canceled — other apps' subscriptions on
     the account are skipped, not retried for days.
@@ -2038,6 +2041,45 @@ touching live data. The live site leaves it unset (the default database).
   preview without `FIREBASE_DATABASE_ID` edit the LIVE database.
 
 ## Repo gotchas
+
+- **Hardening from the next-angels review** (December 2026 — Alamo
+  Ventures' portal, a sibling app; what it did better, borrowed, and
+  nothing more):
+  - **Every Stripe create carries an idempotency key**
+    ([lib/stripe/idempotency.ts](lib/stripe/idempotency.ts)) — customers,
+    subscriptions, the mailbox item, invoices and their lines. The SDK
+    already retries dropped connections; this stops the SAME ACTION
+    ARRIVING TWICE (two tabs, two staff, a double click). The key is the
+    action + its parameters + the record's `updatedAt`, so a deliberate
+    retry after an undo or a cancel gets a new key. Stripe replays a
+    repeated key's FIRST response, so `liveSubscription()` re-reads a
+    replayed subscription and refuses one that has since ended, and a
+    one-off invoice is re-read before anything is added or charged. An
+    invoice's key is its REVIEW (`InvoicePreview.attempt`): one review,
+    one invoice. A new Stripe create gets a key too.
+  - **A customer is FOUND before it's made** (`customerForMember` in
+    link.ts; checkout's `getOrCreateCustomer`): the same best match by
+    email as the welcome flow — most people on Geekdom's account are
+    Coworks customers already.
+  - **Security headers on every response**
+    ([lib/security-headers.ts](lib/security-headers.ts), next.config.ts):
+    a CSP, `frame-ancestors 'none'` + X-Frame-Options (nobody frames the
+    admin), nosniff, a referrer policy. **A new outside service that runs
+    in the browser needs a line there** or it's blocked — the file lists
+    what each allows. Expected and harmless: zod's one `Function("")`
+    probe shows as "script-src ← eval". Tested in Chrome: public pages,
+    the YouTube player, /apply's takeover, the archive wall, the Google
+    popup, the admin and its email previews, and saving a card in
+    Stripe's form.
+  - **CI** ([.github/workflows/](.github/workflows/)): lint, typecheck and
+    build on every pull request and push to main (no secrets — a build
+    that needs one is a bug), and a gitleaks secret scan, its binary
+    pinned by checksum. Actions are pinned to commit SHAs. `pnpm
+    typecheck` runs `next typegen` first: on a fresh clone `PageProps`
+    and the image types don't exist until Next generates them.
+  - **Not borrowed**: next-angels' preview guard (a preview refuses to
+    start against production data). Staging reads the live database on
+    purpose (see Preview data); revisit after launch.
 
 - **Middleware is `proxy.ts` now** (Next 16 renamed it). Creating a
   `middleware.ts` gets you a file that silently never runs. `/portal/*`

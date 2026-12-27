@@ -7,6 +7,8 @@ import { COLLECTIONS, type MemberDoc, type TeamDoc } from "@/lib/firebase/collec
 import { getStripe, periodEnd, toMemberStatus } from "@/lib/stripe/server";
 import { env } from "@/lib/env";
 import { clubMailboxOpen } from "@/lib/transition";
+import { idempotencyKey, liveSubscription, versionOf } from "@/lib/stripe/idempotency";
+import { customerForMember } from "@/lib/stripe/link";
 
 /*
   WHAT MANAGEMENT BILLS BEYOND THE PLAN PRICE (Geekdom, November 2026),
@@ -127,13 +129,19 @@ export async function setEnterpriseBilling(teamId: string, cents: number, startO
     let start = startOn === "now" ? null : new Date(startOn);
     if (start && Number.isNaN(start.getTime())) throw new Error("Pick a start date.");
     if (start && start.getTime() < Date.now() + 3600_000) start = null;
-    const sub = await stripe.subscriptions.create({
-      customer: m.stripeCustomerId,
-      items: [{ price_data }],
-      default_payment_method: pm,
-      ...(start ? { trial_end: Math.floor(start.getTime() / 1000) } : {}),
-      metadata: { app: "next-geekdom", plan: "enterprise", teamId, memberId: team.ownerId, name: m.name, startedBy: by },
-    });
+    const trialEnd = start ? Math.floor(start.getTime() / 1000) : null;
+    const sub = await liveSubscription(
+      await stripe.subscriptions.create(
+        {
+          customer: m.stripeCustomerId,
+          items: [{ price_data }],
+          default_payment_method: pm,
+          ...(trialEnd ? { trial_end: trialEnd } : {}),
+          metadata: { app: "next-geekdom", plan: "enterprise", teamId, memberId: team.ownerId, name: m.name, startedBy: by },
+        },
+        { idempotencyKey: idempotencyKey("enterprise", [teamId, team.ownerId, m.stripeCustomerId, cents, pm, trialEnd, versionOf(m)]) },
+      ),
+    );
     const end = periodEnd(sub);
     await ref.set(
       { stripeSubscriptionId: sub.id, status: toMemberStatus(sub.status), currentPeriodEnd: end ? Timestamp.fromDate(end) : null, cancelAtPeriodEnd: false, updatedAt: Timestamp.now() },
@@ -168,11 +176,20 @@ export async function addMailbox(memberId: string, by: string): Promise<string> 
   let record: NonNullable<MemberDoc["mailbox"]>;
   let message: string;
   if (billing) {
-    const item = await stripe.subscriptionItems.create({ subscription: billing.id, price, quantity: 1, proration_behavior: "always_invoice", metadata: meta });
+    // Two clicks or tabs adding the same mailbox add ONE item (and one charge).
+    const item = await stripe.subscriptionItems.create(
+      { subscription: billing.id, price, quantity: 1, proration_behavior: "always_invoice", metadata: meta },
+      { idempotencyKey: idempotencyKey("mailbox-item", [memberId, billing.id, price, versionOf(self)]) },
+    );
     record = { since: Timestamp.now(), by, subscriptionId: billing.id, itemId: item.id, separate: false };
     message = `Mailbox added. The rest of this month is charged now${payerId !== memberId ? ` to ${payer.name}'s card (they pay for the team)` : ""}, then ${fmt(MAILBOX_CENTS)} with each monthly bill.`;
   } else {
-    const sub = await stripe.subscriptions.create({ customer: payer.stripeCustomerId, items: [{ price, metadata: meta }], default_payment_method: pm, metadata: meta });
+    const sub = await liveSubscription(
+      await stripe.subscriptions.create(
+        { customer: payer.stripeCustomerId, items: [{ price, metadata: meta }], default_payment_method: pm, metadata: meta },
+        { idempotencyKey: idempotencyKey("mailbox-sub", [memberId, payer.stripeCustomerId, price, pm, versionOf(self)]) },
+      ),
+    );
     record = { since: Timestamp.now(), by, subscriptionId: sub.id, itemId: sub.items.data[0].id, separate: true };
     message = `Mailbox added — ${fmt(MAILBOX_CENTS)} charged today${payerId !== memberId ? ` to ${payer.name}'s card` : ""}, then monthly${club?.pause_collection ? ". Their membership is complimentary, so the mailbox is billed on its own" : ""}.`;
   }
@@ -277,6 +294,8 @@ export async function createOneOffInvoice(
   mode: "charge" | "send",
   dueDays: number,
   by: string,
+  /** The review's id (InvoicePreview.attempt): one review makes one invoice, however often it's submitted. */
+  attempt: string,
 ): Promise<{ invoice: Stripe.Invoice; payer: MemberDoc; paid: boolean }> {
   if (!lines.length) throw new Error("Add at least one line.");
   const { m: payer, payerId } = await payerOf(memberId);
@@ -284,15 +303,15 @@ export async function createOneOffInvoice(
   let customerId = payer.stripeCustomerId;
   if (!customerId) {
     if (mode === "charge") throw new Error(NO_CARD(payer.name));
-    // Sent to pay in the portal: they need a Stripe customer, not a card yet.
-    const c = await stripe.customers.create({ email: payer.email, name: payer.name, metadata: { app: "next-geekdom", memberId: payerId } });
-    customerId = c.id;
-    await members().doc(payerId).set({ stripeCustomerId: c.id, updatedAt: Timestamp.now() }, { merge: true });
+    // Sent to pay in the portal: they need a Stripe customer, not a card yet —
+    // the one Stripe already has for their email if there is one.
+    customerId = await customerForMember({ id: payerId, ...payer });
   }
   const pm = await cardOn(customerId);
   if (mode === "charge" && !pm) throw new Error(NO_CARD(payer.name));
 
   const description = lines.map((l) => l.description).join(" · ").slice(0, 400);
+  const key = (step: string, ...more: unknown[]) => ({ idempotencyKey: idempotencyKey(`invoice-${step}`, [payerId, attempt, ...more]) });
   const invoice = await stripe.invoices.create({
     customer: customerId,
     auto_advance: false,
@@ -303,8 +322,16 @@ export async function createOneOffInvoice(
     ...(mode === "charge" && pm ? { default_payment_method: pm } : {}),
     payment_settings: { payment_method_types: ["card"] },
     metadata: { app: "next-geekdom", kind: "one_off", memberId, payerId, by },
-  });
-  for (const l of lines) await stripe.invoiceItems.create({ customer: customerId, invoice: invoice.id!, amount: l.cents, currency: "usd", description: l.description });
+  }, key("create"));
+  // A repeated review gets the same invoice back — and Stripe replays the
+  // ORIGINAL response, which always says draft, so read it as it is now.
+  // Already finalized means its lines are on it and it was charged or sent:
+  // report it, don't add to it or charge it again.
+  const now = await stripe.invoices.retrieve(invoice.id!);
+  if (now.status !== "draft") return { invoice: now, payer, paid: now.status === "paid" };
+  for (const [i, l] of lines.entries()) {
+    await stripe.invoiceItems.create({ customer: customerId, invoice: invoice.id!, amount: l.cents, currency: "usd", description: l.description }, key("line", invoice.id, i));
+  }
   let final = await stripe.invoices.finalizeInvoice(invoice.id!, { auto_advance: false });
   let paid = false;
   if (mode === "charge") {

@@ -8,7 +8,7 @@ import { requireMember } from "@/lib/auth/session";
 import { getMemberByEmail } from "@/lib/admin/queries";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
-import { isClubInvoice } from "@/lib/stripe/link";
+import { customerForMember, isClubInvoice } from "@/lib/stripe/link";
 import { getStripe, stripeViewOnly, VIEW_ONLY_MESSAGE } from "@/lib/stripe/server";
 import { stripeConfigured } from "@/lib/stripe/billing";
 
@@ -49,8 +49,8 @@ async function ensureCustomer() {
   if (stripeViewOnly()) throw new Error(VIEW_ONLY_MESSAGE);
   const member = await getMemberByEmail(user.email);
   if (!member || member.stripeCustomerId || member.teamOwnerId) return;
-  const c = await getStripe().customers.create({ email: member.email, name: member.name, metadata: { memberId: member.id, app: "next-geekdom" } });
-  await getAdminDb().collection(COLLECTIONS.members).doc(member.id).set({ stripeCustomerId: c.id, updatedAt: Timestamp.now() }, { merge: true });
+  // The customer Stripe already has for their email (Coworks' usually), else a new one.
+  await customerForMember(member);
 }
 
 const fail = (e: unknown): BillingResult => ({ ok: false, message: e instanceof Error ? e.message : "Something went wrong. Try again." });

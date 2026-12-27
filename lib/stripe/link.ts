@@ -6,6 +6,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { getStripe, periodEnd, toMemberStatus } from "@/lib/stripe/server";
 import { env } from "@/lib/env";
+import { idempotencyKey } from "@/lib/stripe/idempotency";
 
 /*
   LINKING A MEMBER TO THEIR STRIPE CUSTOMER — so the portal shows the card
@@ -128,6 +129,30 @@ export async function linkMember(memberId: string, s: CustomerSummary) {
     });
   }
   await getAdminDb().collection(COLLECTIONS.members).doc(memberId).set(record, { merge: true });
+}
+
+/**
+ * THE MEMBER'S STRIPE CUSTOMER — found before it's ever made (December 2026,
+ * from the next-angels review). Most people on Geekdom's account are already
+ * Coworks customers, so a bare `customers.create` gave them a second one,
+ * with their card and history on the first. Looks in Stripe by email (the
+ * same best-match as the welcome flow's auto-link) and links that one; only
+ * a total miss creates a customer, under an idempotency key so two requests
+ * at once make one.
+ */
+export async function customerForMember(member: { id: string; email: string; name?: string | null }): Promise<string> {
+  const best = await findBestCustomer(member.email);
+  if (best) {
+    await linkMember(member.id, best);
+    return best.id;
+  }
+  const email = member.email.trim().toLowerCase();
+  const c = await getStripe().customers.create(
+    { email, name: member.name ?? undefined, metadata: { app: "next-geekdom", memberId: member.id } },
+    { idempotencyKey: idempotencyKey("customer", [member.id, email, member.name ?? null]) },
+  );
+  await getAdminDb().collection(COLLECTIONS.members).doc(member.id).set({ stripeCustomerId: c.id, updatedAt: Timestamp.now() }, { merge: true });
+  return c.id;
 }
 
 /**

@@ -23,6 +23,7 @@ import { logActivity } from "@/lib/admin/activity";
 import { ensureTeamFor } from "@/lib/teams";
 import { env } from "@/lib/env";
 import { isClubInvoice, isClubSubscriptionLive, isMovedSubscription } from "@/lib/stripe/link";
+import { claimEvent, markHandled, releaseEvent, type Claim } from "@/lib/stripe/webhook-claim";
 
 /*
   ONLY THE CLUB'S BILLING. Geekdom's Stripe account also bills Coworks'
@@ -87,10 +88,20 @@ export async function POST(request: Request) {
   }
 
   // ONCE PER EVENT. Stripe redelivers (a slow response, a retry), and the
-  // handlers below send email — so an event already handled is acknowledged
-  // and skipped. Marked only AFTER it succeeds, so a failed one still retries.
+  // handlers below send email — so each event is CLAIMED before any work
+  // (lib/stripe/webhook-claim.ts): a delivery already handled is acknowledged
+  // and skipped, and one arriving WHILE another runs is told to come back
+  // later. A failure releases the claim, so Stripe's retry still runs it.
   const seen = getAdminDb().collection(COLLECTIONS.stripeEvents).doc(event.id);
-  if ((await seen.get()).exists) return NextResponse.json({ received: true, duplicate: true });
+  let claim: Claim;
+  try {
+    claim = await claimEvent(seen, event.type);
+  } catch (error) {
+    console.error("[stripe] couldn't record the event; asking Stripe to retry", error);
+    return NextResponse.json({ error: "Temporarily unavailable." }, { status: 503 });
+  }
+  if (claim === "duplicate") return NextResponse.json({ received: true, duplicate: true });
+  if (claim === "in_flight") return NextResponse.json({ error: "Already being handled." }, { status: 409 });
 
   try {
     switch (event.type) {
@@ -140,10 +151,11 @@ export async function POST(request: Request) {
     // transient Firestore failure — the alternative is a paying customer who
     // never lands on the roster.
     console.error(`[stripe] handler failed for ${event.type}`, error);
+    await releaseEvent(seen);
     return NextResponse.json({ error: "Handler failed." }, { status: 500 });
   }
 
-  await seen.set({ type: event.type, at: Timestamp.now() }).catch(() => {});
+  await markHandled(seen, event.type);
   return NextResponse.json({ received: true });
 }
 

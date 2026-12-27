@@ -125,10 +125,20 @@ export async function getOrCreateCustomer(
 ): Promise<Stripe.Customer> {
   const normalized = email.trim().toLowerCase();
 
-  const existing = await getStripe().customers.list({ email: normalized, limit: 1 });
-  if (existing.data[0]) return existing.data[0];
+  // The BEST match, not the newest: on Geekdom's account one email often has
+  // several customers (Coworks made some), and the one with the plan and the
+  // card is the one to keep (lib/stripe/link.ts — loaded here, not at the
+  // top, because link.ts imports this file).
+  const { findBestCustomer } = await import("@/lib/stripe/link");
+  const best = await findBestCustomer(normalized);
+  if (best) {
+    const c = await getStripe().customers.retrieve(best.id);
+    if (!c.deleted) return c;
+  }
 
-  return getStripe().customers.create({ email: normalized, name });
+  // Two checkout clicks at once make one customer.
+  const { idempotencyKey } = await import("@/lib/stripe/idempotency");
+  return getStripe().customers.create({ email: normalized, name }, { idempotencyKey: idempotencyKey("checkout-customer", [normalized, name ?? null]) });
 }
 
 /**

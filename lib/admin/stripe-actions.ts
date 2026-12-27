@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { randomUUID } from "node:crypto";
 import type Stripe from "stripe";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { EXIT_NOTE_MAX, EXIT_REASON_IDS, exitReasonLabel, type Cancellation, type ExitReason } from "@/lib/membership-exit";
@@ -21,6 +22,7 @@ import { sendSafely } from "@/lib/email/resend";
 import { getTeamRecord } from "@/lib/teams";
 import { invoiceEmail, receiptEmail } from "@/lib/email/member-templates";
 import { CLUB_MAILBOX_FROM, clubMailboxOpen } from "@/lib/transition";
+import { idempotencyKey, liveSubscription, versionOf } from "@/lib/stripe/idempotency";
 
 /*
   STAFF'S STRIPE CONTROLS in a member's slide-out (ADMIN ONLY):
@@ -267,13 +269,20 @@ export async function startClubBilling(memberId: string, startOn: string): Promi
     }
     if (start && start.getTime() < Date.now() + 3600_000) start = null; // "today" really means now
 
-    const sub = await stripe.subscriptions.create({
-      customer: customer.id,
-      items: [{ price }],
-      default_payment_method: pm,
-      ...(start ? { trial_end: Math.floor(start.getTime() / 1000) } : {}),
-      metadata: { plan: plan.id, name: m.name, memberId, startedBy: admin.email },
-    });
+    const trialEnd = start ? Math.floor(start.getTime() / 1000) : null;
+    // Two clicks, tabs or staff starting the same billing get ONE subscription.
+    const sub = await liveSubscription(
+      await stripe.subscriptions.create(
+        {
+          customer: customer.id,
+          items: [{ price }],
+          default_payment_method: pm,
+          ...(trialEnd ? { trial_end: trialEnd } : {}),
+          metadata: { plan: plan.id, name: m.name, memberId, startedBy: admin.email },
+        },
+        { idempotencyKey: idempotencyKey("start-club", [memberId, customer.id, price, pm, trialEnd, versionOf(m)]) },
+      ),
+    );
     const end = periodEnd(sub);
     await ref.set(
       {
@@ -449,13 +458,21 @@ export async function moveToClubBilling(memberId: string): Promise<{ ok: boolean
     // Billing starts when the Coworks plan would renew — nothing charged before then.
     const startsLater = renews.getTime() > Date.now() + 3600_000;
     const mailboxMeta = { app: "next-geekdom", kind: "mailbox", memberId, name: m.name, addedBy: admin.email };
-    const next = await stripe.subscriptions.create({
-      customer: typeof sub.customer === "string" ? sub.customer : sub.customer.id,
-      items: [{ price }, ...(mailbox ? [{ price: mailbox, metadata: mailboxMeta }] : [])],
-      default_payment_method: pm,
-      ...(startsLater ? { trial_end: Math.floor(renews.getTime() / 1000) } : {}),
-      metadata: { plan: plan.id, name: m.name, memberId, startedBy: admin.email, movedFrom: sub.id },
-    });
+    const trialEnd = startsLater ? Math.floor(renews.getTime() / 1000) : null;
+    // Two clicks, tabs or staff moving the same member get ONE new subscription
+    // (and "Move all" beside a single Move can't make a second).
+    const next = await liveSubscription(
+      await stripe.subscriptions.create(
+        {
+          customer: typeof sub.customer === "string" ? sub.customer : sub.customer.id,
+          items: [{ price }, ...(mailbox ? [{ price: mailbox, metadata: mailboxMeta }] : [])],
+          default_payment_method: pm,
+          ...(trialEnd ? { trial_end: trialEnd } : {}),
+          metadata: { plan: plan.id, name: m.name, memberId, startedBy: admin.email, movedFrom: sub.id },
+        },
+        { idempotencyKey: idempotencyKey("move-club", [memberId, sub.id, price, mailbox, pm, trialEnd, versionOf(m)]) },
+      ),
+    );
     created = next.id;
     // The Coworks plan: ends at the close of what they've paid for, marked so the webhook leaves it alone.
     await stripe.subscriptions.update(sub.id, { cancel_at_period_end: true, metadata: { geekdom_moved_to: next.id, geekdom_moved_by: admin.email } });
@@ -485,7 +502,12 @@ export async function moveToClubBilling(memberId: string): Promise<{ ok: boolean
     };
   } catch (e) {
     // Never two subscriptions: if the Coworks plan couldn't be marked, take the new one back.
-    if (created) await getStripe().subscriptions.cancel(created).catch(() => {});
+    if (created) {
+      await getStripe().subscriptions.cancel(created).catch(() => {});
+      // A new record version, so trying again makes a new subscription instead
+      // of Stripe replaying the one just taken back.
+      await getAdminDb().collection(COLLECTIONS.members).doc(memberId).set({ updatedAt: Timestamp.now() }, { merge: true }).catch(() => {});
+    }
     return { ok: false, message: e instanceof Error ? e.message : "Couldn't move their billing." };
   }
 }
@@ -689,6 +711,8 @@ const invoiceSchema = z.object({
     .max(10),
   mode: z.enum(["charge", "send"]),
   dueDays: z.number().int().min(1).max(60).default(7),
+  /** The review this invoice came from (InvoicePreview.attempt): one review, one invoice. */
+  attempt: z.string().uuid().optional(),
 });
 
 /*
@@ -711,6 +735,12 @@ export interface InvoicePreview {
   mail: { subject: string; html: string };
   ready: boolean;
   blocked: string | null;
+  /**
+   * This review's id. The final button sends it back and it becomes the
+   * Stripe idempotency key, so a double click or a second tab on the SAME
+   * review makes one invoice and one charge; a new review is a new invoice.
+   */
+  attempt: string;
 }
 
 export async function previewOneOffInvoice(memberId: string, input: z.input<typeof invoiceSchema>): Promise<{ ok: true; preview: InvoicePreview } | { ok: false; message: string }> {
@@ -735,7 +765,7 @@ export async function previewOneOffInvoice(memberId: string, input: z.input<type
       : mode === "charge" && !who.card
         ? `There's no card on file for ${who.name}. Send it to pay in the portal instead, or ask them to add a card.`
         : null;
-    return { ok: true, preview: { payer: who.name, email: who.email, teammateOf: who.teammateOf, card: who.card, due, lines: rows, total, mail: { subject: mail.subject, html: mail.html }, ready: !blocked, blocked } };
+    return { ok: true, preview: { payer: who.name, email: who.email, teammateOf: who.teammateOf, card: who.card, due, lines: rows, total, mail: { subject: mail.subject, html: mail.html }, ready: !blocked, blocked, attempt: randomUUID() } };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Couldn't prepare the review." };
   }
@@ -805,9 +835,9 @@ export async function oneOffInvoiceAction(memberId: string, input: z.input<typeo
   if (stripeViewOnly()) return { ok: false, message: VIEW_ONLY_MESSAGE };
   const parsed = invoiceSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the invoice and try again." };
-  const { lines, mode, dueDays } = parsed.data;
+  const { lines, mode, dueDays, attempt } = parsed.data;
   try {
-    const { invoice, payer, paid } = await createOneOffInvoice(memberId, lines, mode, dueDays, admin.name || admin.email);
+    const { invoice, payer, paid } = await createOneOffInvoice(memberId, lines, mode, dueDays, admin.name || admin.email, attempt ?? randomUUID());
     const total = usd(invoice.amount_due || invoice.total);
     const { m } = await member(memberId);
     await logActivity(admin, { area: "members", action: `${mode === "charge" ? "charged" : "sent"} a ${total} invoice to`, label: m.name, href: "/portal/admin/members" });
