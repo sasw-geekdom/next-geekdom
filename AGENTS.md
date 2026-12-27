@@ -301,8 +301,13 @@ same bug.
   within two weeks.", and one paragraph ("about ten minutes"). No price and no
   explanation of why there's an application — Geekdom asked for neither.
 - **/apply asks GEEKDOM'S OWN QUESTIONS, word for word** —
-  [lib/application-questions.ts](lib/application-questions.ts), read off
-  their Airtable, so imported and new applications read the same: first
+  [lib/application-questions.ts](lib/application-questions.ts), in the
+  wording of GEEKDOM'S TYPEFORM (what geekdom.com's "Start application"
+  opened before launch — checked against the live form, December 2026;
+  four questions had been the shorter Airtable column names: city,
+  shipped, links, other communities). The Airtable import reads its CSV by
+  the COLUMN names, so imported and new applications land in the same
+  fields: first
   and last name, phone, city, LinkedIn or personal site, how they heard,
   the one-sentence brag, what they're building, what they've shipped in
   90 days, links, "which best describes you" (a checkbox group — Geekdom's

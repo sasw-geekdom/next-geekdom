@@ -109,7 +109,7 @@ const STEPS: Step[] = [
   },
   { id: "email", fields: ["email"], question: (v) => `Thanks, ${v.firstName.trim() || "there"}. What's your email?`, hint: () => "Where we'll write back.", check: (v) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim()) ? {} : { email: "Enter a valid email." }) },
   { id: "phone", fields: ["phone"], question: () => "And a phone number?", check: (v) => (len(v.phone, 7) ? {} : { phone: "Add a phone number." }) },
-  { id: "city", fields: ["city"], question: () => "What city are you in?", check: (v) => (len(v.city, 2) ? {} : { city: "Add your city." }) },
+  { id: "city", fields: ["city"], question: () => Q.city, check: (v) => (len(v.city, 2) ? {} : { city: "Add your city." }) },
   {
     id: "company",
     fields: ["company"],
@@ -129,7 +129,7 @@ const STEPS: Step[] = [
   { id: "brag", fields: ["brag"], question: () => Q.brag, check: (v) => (len(v.brag, 10) ? {} : { brag: "Brag about yourself in one sentence." }) },
   { id: "building", fields: ["building"], question: () => Q.building, check: (v) => (len(v.building, 10) ? {} : { building: "Tell us what you're building." }) },
   { id: "shipped", fields: ["shipped"], question: () => Q.shipped, check: (v) => (len(v.shipped, 10) ? {} : { shipped: "Tell us what you've shipped, sold or built lately." }) },
-  { id: "links", fields: ["links"], question: () => Q.links, hint: () => "Optional — a demo, a repo, a product, a talk.", optional: true, check: () => ({}) },
+  { id: "links", fields: ["links"], question: () => Q.links, hint: () => "Optional.", optional: true, check: () => ({}) },
   { id: "describes", fields: ["describes", "describesOther"], question: () => Q.describes, check: (v) => (v.describes.length ? {} : { describes: "Pick at least one." }) },
   { id: "whyGeekdom", fields: ["whyGeekdom"], question: () => Q.whyGeekdom, check: (v) => (len(v.whyGeekdom, 10) ? {} : { whyGeekdom: "Tell us why Geekdom." }) },
   { id: "giveBack", fields: ["giveBack"], question: () => Q.giveBack, check: (v) => (len(v.giveBack, 10) ? {} : { giveBack: "Tell us what you'll give back." }) },

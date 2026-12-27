@@ -24,21 +24,30 @@ export const DESCRIBES = [
   "Other",
 ] as const;
 
-/** The questions' wording, in order — the form's labels and the admin's headings. */
+/**
+ * The questions' wording, in order — the form's labels and the admin's
+ * headings. Word for word from GEEKDOM'S TYPEFORM ("Geekdom Member
+ * Application", the form geekdom.com opened before this site), which is what
+ * applicants read — city, shipped, links and other communities were the
+ * shorter Airtable column names until December 2026. The Airtable import
+ * reads its CSV by those COLUMN names (scripts/import-airtable.mjs), so
+ * changing a question here never touches the import.
+ */
 export const Q = {
+  city: "City you currently work from",
   site: "LinkedIn or personal site",
   heardAbout: "How did you hear about Geekdom?",
   heardAboutOther: "Other (how did you hear?)",
   brag: "Brag about yourself in one sentence.",
   building: "What are you building?",
-  shipped: "What have you shipped, sold or built in the last 90 days?",
-  links: "Links to work",
+  shipped: "What's the most concrete thing you've shipped, sold, or built in the last 90 days? If the honest answer is \"still figuring it out,\" that's okay.",
+  links: "Drop any links to demos, repos, product sites, or other cool things you're building here.",
   describes: "Which best describes you? Pick all that apply.",
   describesOther: "Other (which describes you?)",
   whyGeekdom: "Why do you want to be a part of Geekdom specifically?",
   giveBack: "What will you give back to the community?",
   excited: "What are you most excited to do over the next 6 months as a member of Geekdom?",
-  otherCommunities: "Currently a part of other community, accelerator, incubator or program?",
+  otherCommunities: "Are you currently part of another community, accelerator, incubator, or program? If so, which one(s)?",
   anythingElse: "Anything else we should know or you want to share?",
   currentMember: "I'm a current Geekdom member.",
 } as const;
