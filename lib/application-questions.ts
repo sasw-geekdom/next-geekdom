@@ -10,16 +10,17 @@
   PURE: the form, the schema, the admin and the importer read it.
 */
 
-export const HEARD_ABOUT = ["Friend or colleague", "Online search", "Event or meetup", "Social media", "Other"] as const;
+/** Both lists are in the Typeform's order (the letter shortcuts follow it). */
+export const HEARD_ABOUT = ["Friend or colleague", "Social media", "Online search", "Event or meetup", "Other"] as const;
 
 export const DESCRIBES = [
-  "Working on my startup full-time",
   "Working on a startup nights and weekends, still employed elsewhere",
-  "Generating real revenue ($10K+ MRR or equivalent)",
+  "Working on my startup full-time",
   "Earning early revenue (under $10K MRR or equivalent)",
+  "Generating real revenue ($10K+ MRR or equivalent)",
   "Funded (pre-seed, seed, or later)",
-  "Innovating inside a company",
   "Between things – recently sold, paused, or exploring what's next",
+  "Innovating inside a company",
   "I'm startup and tech curious",
   "Other",
 ] as const;
