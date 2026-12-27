@@ -1340,15 +1340,16 @@ members use personal Gmail, and the hint hid their accounts.
   MacBook Air: compact header (`PortalPage compact`). The
   staff preview requires the same fields; its photo is shown locally
   (`PhotoField local`) and never uploaded.
-- **UNTIL LAUNCH, WELCOME AT EVERY SIGN-IN, FOR EVERYONE** (Jesse,
-  November 2026 — only Geekdom staff have access, and all of them should
-  walk through it to give feedback): `WELCOME_EVERY_SIGN_IN = true` in
-  [lib/onboarding.ts](lib/onboarding.ts). Each sign-in clears the
-  `gk_welcome_seen` cookie (app/api/auth/session); finishing or "Set this
-  up later" sets it. STAFF without a membership get a PREVIEW (nothing
-  saves; step 2 has a "Preview as" switch across all five membership
-  cases). **Turn it OFF at launch — Jesse will say when**; then only a
-  member who hasn't finished it is sent there, once.
+- **WELCOME AT EVERY SIGN-IN IS OFF** (Jesse, December 2026, for the
+  launch). `WELCOME_EVERY_SIGN_IN` in [lib/onboarding.ts](lib/onboarding.ts)
+  was on while only Geekdom staff had access, so everyone walked through
+  it at each sign-in to give feedback (staff without a membership get a
+  PREVIEW — nothing saves; step 2 has a "Preview as" switch). Off, only a
+  member who hasn't finished it, or hasn't agreed to the current terms, is
+  sent there; everyone else gets the `gk_welcome_seen` cookie at sign-in
+  (app/api/auth/session). Staff can still open /portal/welcome to see it.
+  Turn it back on only for a staff feedback round, never with members in
+  the portal.
 - **The WELCOME FLOW comes first** ([/portal/welcome](app/portal/welcome/page.tsx),
   [welcome-flow.tsx](components/portal/welcome-flow.tsx)): the dashboard
   redirects a member there until `onboarding.welcomedAt` is set (finished,

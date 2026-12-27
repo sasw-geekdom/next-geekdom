@@ -62,13 +62,14 @@ export const stepsFor = (hasSlack: boolean, welcomed = false): OnboardingStep[] 
   ONBOARDING_STEPS.filter((s) => (s !== "slack" || hasSlack) && !(welcomed && COVERED_BY_WELCOME.includes(s)));
 
 /*
-  THE WELCOME FLOW AT EVERY SIGN-IN — ON UNTIL LAUNCH (Jesse, November
-  2026: only Geekdom staff have access, and everyone should walk through
-  it to give feedback). While true, EVERYONE — staff included, in a
-  preview — is sent to /portal/welcome once per sign-in; finishing it (or
-  "Set this up later") sets WELCOME_SEEN_COOKIE, which signing in clears.
-  Turn it OFF at launch: then only members who haven't finished it are
-  sent there, once (`onboarding.welcomedAt`). Jesse says when.
+  THE WELCOME FLOW AT EVERY SIGN-IN — OFF FOR LAUNCH (December 2026,
+  Jesse). It was on while only Geekdom staff had access, so everyone
+  walked through it to give feedback: EVERYONE — staff included, in a
+  preview — was sent to /portal/welcome once per sign-in. Off, only a
+  member who hasn't finished it (`onboarding.welcomedAt`) or hasn't agreed
+  to the current terms is sent there; everyone else is marked done at
+  sign-in (app/api/auth/session). Turning it back on is for a staff
+  feedback round only, never with members in the portal.
 */
-export const WELCOME_EVERY_SIGN_IN = true;
+export const WELCOME_EVERY_SIGN_IN = false;
 export const WELCOME_SEEN_COOKIE = "gk_welcome_seen";
