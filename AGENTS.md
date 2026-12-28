@@ -1557,6 +1557,12 @@ members use personal Gmail, and the hint hid their accounts.
     and the button can't disagree. The review shows "Pays now" and "Will
     pay"; UNDO is in the slide-out too, until the first charge. Live on the
     day: 32 ready (all same price), 10 to talk to, 3 for Geekdom to decide.
+  - **The Move page opens at once, then fills in** (December 28): it reads
+    billing live from Stripe and is NEVER cached — it decides what people
+    are charged. 75 requests ran mostly one after another (10s); what can
+    run together does (`each`, 12 at a time, ~2.7s), behind a Suspense
+    "Reading everyone's billing…" line. Same answers as before, compared
+    on live billing.
   - **MOVE FROM COWORKS — TEMPORARY** (December 2026; Members → **Move from
     Coworks**, `/portal/admin/coworks`, [coworks-move.ts](lib/admin/coworks-move.ts),
     [coworks-move.tsx](components/admin/coworks-move.tsx)). The admin team

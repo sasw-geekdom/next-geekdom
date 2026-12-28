@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { PageHeader, AdminSection } from "@/components/admin/page-header";
 import { CoworksMoveManager } from "@/components/admin/coworks-move";
 import { coworksMove } from "@/lib/admin/coworks-move";
@@ -14,10 +15,12 @@ export const maxDuration = 120;
   component (components/admin/coworks-move.tsx), lib/admin/coworks-move.ts
   and the sidebar line in lib/portal/nav.ts together once nobody is left
   on Coworks billing. Every admin can read it; Management moves people.
+
+  OPENS AT ONCE, then fills in: the lists are read live from Stripe, which
+  takes a few seconds, and without this a click looked like it did nothing.
 */
 export default async function CoworksMovePage() {
   const me = await requireAdmin();
-  const data = await coworksMove().catch(() => null);
   return (
     <>
       <PageHeader
@@ -25,12 +28,25 @@ export default async function CoworksMovePage() {
         description="Everyone Geekdom's Stripe account still bills through Coworks, and what moving them takes. This page goes away once the list is empty."
       />
       <AdminSection>
-        {!data ? (
-          <p className="text-sm text-muted-foreground">Couldn&rsquo;t read Stripe just now. Try again in a minute.</p>
-        ) : (
-          <CoworksMoveManager data={data} management={can(me.role, "members.money")} viewOnly={stripeViewOnly()} />
-        )}
+        <Suspense
+          fallback={
+            <p role="status" className="border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
+              Reading everyone&rsquo;s billing from Stripe… this takes a few seconds.
+            </p>
+          }
+        >
+          <Lists management={can(me.role, "members.money")} />
+        </Suspense>
       </AdminSection>
     </>
   );
+}
+
+async function Lists({ management }: { management: boolean }) {
+  const data = await coworksMove().catch((e) => {
+    console.error("[coworks] couldn't read billing", e);
+    return null;
+  });
+  if (!data) return <p className="text-sm text-muted-foreground">Couldn&rsquo;t read Stripe just now. Try again in a minute.</p>;
+  return <CoworksMoveManager data={data} management={management} viewOnly={stripeViewOnly()} />;
 }
