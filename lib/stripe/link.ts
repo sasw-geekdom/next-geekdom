@@ -62,6 +62,19 @@ export function isClubSubscription(sub: Stripe.Subscription, productNames: Map<s
   });
 }
 
+/**
+ * The CLUB's line on a subscription. A Coworks plan can list its mailbox
+ * first, and reading "the first item" told one member the Club was $20.
+ */
+export async function clubItemOf(sub: Stripe.Subscription): Promise<Stripe.SubscriptionItem | undefined> {
+  const items = sub.items.data;
+  if (items.length < 2) return items[0];
+  const mailbox = env(process.env.STRIPE_PRICE_MAILBOX);
+  const names = await productNamesFor([sub]);
+  const name = (i: Stripe.SubscriptionItem) => names.get(typeof i.price.product === "string" ? i.price.product : i.price.product.id) ?? "";
+  return items.find((i) => /club membership/i.test(name(i))) ?? items.find((i) => i.price.id !== mailbox && !/mailbox/i.test(name(i))) ?? items[0];
+}
+
 async function productNamesFor(subs: Stripe.Subscription[]): Promise<Map<string, string>> {
   const names = new Map<string, string>();
   for (const s of subs)

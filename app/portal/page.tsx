@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { Suspense } from "react";
 import { requirePortalMember } from "@/lib/portal/gate";
+import { membershipCase } from "@/lib/portal/membership-case";
 import { isAdmin, ROLE_LABELS, type AdminRole } from "@/lib/auth/roles";
 import { getMemberByEmail } from "@/lib/admin/queries";
 import { getUpcomingEvents } from "@/lib/content/events";
@@ -119,18 +121,15 @@ export default async function PortalHome() {
     <PortalPage eyebrow="Member portal" title={first ? `Welcome${firstVisit ? "" : " back"}, ${first}.` : "Welcome."}>
       {/*
         THE BILLING REMINDER — remind, don't block (Geekdom's call). Only for
-        a member with NOTHING on file: not complimentary, not on a team, no
-        Stripe customer. A member with a card from Coworks is in the Club
-        team's hands (they start the billing), so they aren't nagged.
+        a member with NOTHING on file (lib/portal/membership-case.ts): not
+        complimentary, not on a team, no card, no Coworks plan. The welcome
+        flow lets them in without a card, so this is where they're asked.
+        It reads Stripe, so it streams in — the dashboard never waits for it.
       */}
-      {member && !member.teamOwnerId && !member.stripeCustomerId && !(member.comp && compRunning(member.comp, now)) && (
-        <p className="mb-6 flex flex-wrap items-center justify-between gap-3 border-l-2 border-clay bg-bone-light px-4 py-3 text-sm text-graphite">
-          <span>Your Club billing isn&rsquo;t set up yet. Add a card — nothing is charged until the Club team starts it.</span>
-          <Link href="/portal/profile#billing" className={cn("text-sm", LINK_ARROW)}>
-            Add a card
-            <ArrowRight aria-hidden="true" className={ARROW.internal} />
-          </Link>
-        </p>
+      {member && !member.stripeSubscriptionId && (
+        <Suspense fallback={null}>
+          <CardReminder member={member} />
+        </Suspense>
       )}
 
       {/* The membership, in one line — the details are on Profile. */}
@@ -440,5 +439,20 @@ export default async function PortalHome() {
         </section>
       </div>
     </PortalPage>
+  );
+}
+
+/** "Add a card" — only when there's truly nothing on file; silent if Stripe can't be read. */
+async function CardReminder({ member }: { member: Parameters<typeof membershipCase>[0] }) {
+  const m = await membershipCase(member);
+  if (m.kind !== "none" || !m.canAdd) return null;
+  return (
+    <p className="mb-6 flex flex-wrap items-center justify-between gap-3 border-l-2 border-clay bg-bone-light px-4 py-3 text-sm text-graphite">
+      <span>Your Club billing isn&rsquo;t set up yet. Add a card — nothing is charged until the Club team starts it.</span>
+      <Link href="/portal/profile#billing" className={cn("text-sm", LINK_ARROW)}>
+        Add a card
+        <ArrowRight aria-hidden="true" className={ARROW.internal} />
+      </Link>
+    </p>
   );
 }

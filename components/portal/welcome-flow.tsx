@@ -17,28 +17,25 @@ import { peopleToMeet, type PersonToMeet } from "@/lib/portal/people-actions";
 import { finishWelcome } from "@/lib/portal/onboarding-actions";
 import { acceptTerms } from "@/lib/portal/terms-actions";
 import { TERMS_PATH } from "@/lib/terms";
+import type { MembershipCase } from "@/lib/portal/membership-case";
 
 /*
   THE WELCOME FLOW (app/portal/welcome) — five short steps, in the
   member portal's brand: Bone, square, Rubik, a mono step line.
 
   REQUIRED (Geekdom, November 2026): no skipping. The profile step needs a
-  photo, a headline and "About you" (links are optional); the membership
-  step needs billing in place — a member with nothing on file saves a card
-  before Continue (saving charges nothing). proxy.ts keeps every other
-  portal page behind it until it's finished.
+  photo, a headline and "About you" (links are optional). proxy.ts keeps
+  every other portal page behind it until it's finished.
+
+  A CARD IS NOT REQUIRED, AND NO PRICE IS SHOWN (Jesse, December 28, 2026):
+  26 of the first 77 members had no card, and billing doesn't start until
+  mid-January — asking for one at the door was a poor welcome. They can add
+  it here or later; the dashboard reminds them.
 
   THE TERMS OF MEMBERSHIP are agreed on their own step, with the directory
   switch. Required: the portal stays closed until it's recorded
   (lib/portal/gate.ts).
 */
-
-export type MembershipCase =
-  | { kind: "team"; owner: string; company: string }
-  | { kind: "complimentary"; label: string; until: string | null }
-  | { kind: "paying"; price: string; card: string | null; next: string | null; coworks?: boolean }
-  | { kind: "card"; card: string; other: string[] }
-  | { kind: "none"; price: string; stripe: boolean };
 
 interface Props {
   /** Staff preview: nothing saves, and step 2 can show every membership case. */
@@ -79,9 +76,10 @@ const STEPS = ["Your photo", "About you", "The terms", "Membership", "You're in"
 /** Sample cases for the staff preview's "Preview as" switch. */
 const PREVIEW_CASES: { label: string; m: MembershipCase }[] = [
   { label: "Complimentary", m: { kind: "complimentary", label: "DEVSA community", until: "November 19, 2027" } },
-  { label: "Paying", m: { kind: "paying", price: "$100/month", card: "Visa •••• 4242", next: "December 19, 2026" } },
+  { label: "Paying", m: { kind: "paying", card: "Visa •••• 4242" } },
+  { label: "Billed by Coworks", m: { kind: "paying", card: "Visa •••• 4242", coworks: true } },
   { label: "Card on file", m: { kind: "card", card: "Visa •••• 4242", other: ["Community Membership"] } },
-  { label: "Nothing on file", m: { kind: "none", price: "$100/month", stripe: true } },
+  { label: "Nothing on file", m: { kind: "none", canAdd: true } },
   { label: "Teammate", m: { kind: "team", owner: "Ana Planner", company: "QA Clinic Group" } },
 ];
 
@@ -466,7 +464,6 @@ function MembershipStep({
   const [adding, setAdding] = React.useState(false);
   const [previewAs, setPreviewAs] = React.useState(0);
   const m = preview ? PREVIEW_CASES[previewAs].m : membership;
-  const needsCard = !preview && m.kind === "none" && !saved;
 
   const body = (() => {
     switch (m.kind) {
@@ -483,25 +480,18 @@ function MembershipStep({
           <div className="flex flex-col gap-4">
           <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
             <dt className="text-muted-foreground">Plan</dt>
-            <dd className="text-graphite">Club · {plan} · {m.price}</dd>
+            <dd className="text-graphite">Club · {plan}</dd>
             {m.card && (
               <>
                 <dt className="text-muted-foreground">Card</dt>
                 <dd className="text-graphite">{m.card}</dd>
               </>
             )}
-            {m.next && (
-              <>
-                <dt className="text-muted-foreground">Next payment</dt>
-                <dd className="text-graphite">{m.next}</dd>
-              </>
-            )}
           </dl>
-          {/* What happens next — autopay, and where the receipts live. */}
           <p className="text-sm leading-relaxed text-muted-foreground">
             {m.coworks
-              ? `Billed monthly through Coworks for now${m.card ? `, on ${m.card}` : ""} — nothing to pay by hand. The Club team will move it to Geekdom’s own billing and let you know first; you’re never charged twice.`
-              : `Renews monthly${m.card ? ` on ${m.card}` : ""} — nothing to pay by hand. Receipts and your card are in Profile → Manage billing.`}
+              ? "Nothing changes today. Your billing stays exactly as it is, through Coworks. The Club team will let you know before that changes, and you’re never charged twice."
+              : "Renews monthly — nothing to pay by hand. Receipts and your card are in Profile → Manage billing."}
           </p>
           </div>
         );
@@ -518,7 +508,7 @@ function MembershipStep({
         }
         return (
           <div className="flex flex-col gap-3 leading-relaxed text-graphite">
-            <p>
+            {m.card && <p>
               We found your card on file from Geekdom: <span className="tabular-nums">{m.card}</span>.
               {!saved && (
                 <>
@@ -528,11 +518,11 @@ function MembershipStep({
                   </button>
                 </>
               )}
-            </p>
+            </p>}
             {saved && <p className="text-sm text-graphite">{saved}</p>}
             {m.other.length > 0 ? (
               <p className="text-muted-foreground">
-                You&rsquo;re paying for {m.other.join(", ")} through Geekdom&rsquo;s old system today. The Club team will move that over to your Club membership, timed so you&rsquo;re only ever charged once. Nothing for you to do.
+                You&rsquo;re paying for {m.other.join(", ")} through Coworks. Nothing changes today, and there&rsquo;s nothing for you to do. The Club team will let you know before it does, and you&rsquo;re never charged twice.
               </p>
             ) : (
               <p className="text-muted-foreground">The Club team will start your Club billing on this card and let you know first. Nothing for you to do.</p>
@@ -552,25 +542,29 @@ function MembershipStep({
           <CardSetup onSaved={(msg) => setSaved(msg)} />
         ) : (
           <div className="flex flex-col gap-3">
-            {/* Specific about money: when, how much, and that they'll hear first. */}
-            <p className="leading-relaxed text-graphite">Add the card for your Club membership to finish setting up.</p>
-            <p className="leading-relaxed text-muted-foreground">
-              Nothing is charged today. Your {m.price ? `${m.price} ` : ""}membership starts when the Club team confirms the date — you&rsquo;ll get an email
-              first.
+            <p className="leading-relaxed text-graphite">
+              You&rsquo;re a member, and there&rsquo;s nothing to pay today. There&rsquo;s no card on file for your membership yet, so add one now or later from your
+              profile.
             </p>
-            {m.stripe ? (
+            <p className="leading-relaxed text-muted-foreground">Nothing is charged until the Club team confirms your start date by email.</p>
+            {m.canAdd && (
               <Button type="button" variant="outline" className="self-start" onClick={() => setAdding(true)}>
-                Add a card
+                Add a card now
               </Button>
-            ) : (
-              <p className="text-sm text-muted-foreground">Billing isn&rsquo;t connected on this copy of the site yet, so this step can&rsquo;t be completed here.</p>
             )}
           </div>
+        );
+      case "unknown":
+        return (
+          <p className="leading-relaxed text-graphite">
+            We couldn&rsquo;t load your billing just now. Nothing has changed, and you don&rsquo;t need to do anything. It&rsquo;s under Profile whenever you want to
+            check it.
+          </p>
         );
     }
   })();
 
-  const title = { team: "You're on a team membership.", complimentary: "Your membership is on us.", paying: "You're all set.", card: "Your billing is in hand.", none: "Your membership." }[m.kind];
+  const title = { team: "You're on a team membership.", complimentary: "Your membership is on us.", paying: "You're all set.", card: "Your billing is in hand.", none: "Your membership.", unknown: "Your membership." }[m.kind];
 
   return (
     <section className="flex flex-col gap-6 border border-border bg-bone-light p-6 sm:p-8">
@@ -605,15 +599,13 @@ function MembershipStep({
       </div>
       {body}
       <div className="flex flex-wrap items-center gap-4 border-t border-border pt-6">
-        {/* REQUIRED: with nothing on file, a saved card first (the staff preview can't save one, so it may go on). */}
-        <Button type="button" variant="ink" onClick={onNext} disabled={needsCard}>
-          Continue
+        {/* Never blocked by a card — see the note at the top. */}
+        <Button type="button" variant="ink" onClick={onNext}>
+          {m.kind === "none" && !saved ? "Continue without a card" : "Continue"}
         </Button>
         <button type="button" onClick={onBack} className="text-sm text-muted-foreground underline underline-offset-2 hover:text-graphite">
           Back
         </button>
-        {needsCard && <span className="text-sm text-muted-foreground">Save a card to continue.</span>}
-        {preview && m.kind === "none" && <span className="text-sm text-muted-foreground">Members can&rsquo;t continue until they save a card.</span>}
       </div>
     </section>
   );

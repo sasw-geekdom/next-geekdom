@@ -1421,8 +1421,15 @@ members use personal Gmail, and the hint hid their accounts.
   before a material change — publishing doesn't email anyone yet.
 - **THE WELCOME FLOW IS REQUIRED** (Geekdom, November 2026) — no "Skip",
   no "Set this up later". Profile needs a PHOTO, a HEADLINE and "ABOUT YOU"
-  (≥20 characters; links optional); a member with nothing on file must
-  SAVE A CARD before Continue (saving charges nothing). **ONE QUESTION PER
+  (≥20 characters; links optional). **A CARD IS NOT REQUIRED AND NO PRICE
+  IS SHOWN** (Jesse, December 28, 2026): 26 of the first 77 had no card and
+  billing starts mid-January, so they go in without one and the dashboard
+  reminds them; members know their price before they're invited, and the one
+  shown was wrong for 21 (list price, no discount or mailbox). What applies
+  to a member is ONE function, [membership-case.ts](lib/portal/membership-case.ts),
+  read by the welcome step and the reminder; Stripe unreadable is its own
+  answer ("unknown"), never "add a card". Profile and Manage billing show the
+  CLUB's price only (`clubItemOf`), real amounts are on the invoices. **ONE QUESTION PER
   SCREEN** (Jesse, December 2026: the profile step asked for seven fields,
   two switches and the Terms at once — "really busy", and it's the first
   thing a member sees): 1 Your photo (photo + headline, beside the
@@ -1466,16 +1473,16 @@ members use personal Gmail, and the hint hid their accounts.
      picture), headline, bio, website, LinkedIn.
   2. **Your membership** — one of: on a team (owner pays) · complimentary
      (perk tag) · paying ("you're all set") · CARD ON FILE from Geekdom's
-     Stripe (Coworks-era — "the Club team will move your billing over, so
-     you're only charged once") · nothing (add a card; saving charges
-     nothing). Before deciding it AUTO-LINKS them to their Stripe customer
+     Stripe (Coworks-era — "nothing changes today") · nothing (add a card
+     now or later; saving charges nothing) · unknown (Stripe unreadable).
+     Before deciding it AUTO-LINKS them to their Stripe customer
      by email ([lib/stripe/link.ts](lib/stripe/link.ts): best of several —
      active subscription, then valid card, then newest; a Club
      subscription — our prices or a product named "Club Membership" — is
      recorded as theirs; Coworks' other plans are NOT). Read-only on Stripe.
   3. **You're in** — directory, rooms, the basics, the dashboard.
   The dashboard's billing reminder shows only for a member with NOTHING
-  on file (no customer, not comped, not a teammate). The profile's billing
+  on file (no card, no Coworks plan, not comped, not a teammate). The profile's billing
   panel shows the real "Add a card" for them — the sample billing is only
   for staff previews now.
 - **BEYOND THE PLAN PRICE — all card, Management only, logged**
