@@ -225,7 +225,7 @@ const HEADS_UP_BODY = JSON.stringify({
   type: "doc",
   content: [
     para("Hi {first name},"),
-    para("Your Geekdom Club membership is billed through Coworks today. We're moving it to Geekdom's own billing, where you'll see it in the member portal alongside your profile and receipts."),
+    para("We're updating how your Geekdom Club membership is billed. Starting with your next payment, your receipts will come from Geekdom, and you can manage your plan yourself in the member portal."),
     para("Nothing changes for you: the same card, the same price, on the same day of the month. You won't be charged twice, and there's nothing you need to do."),
     para("Questions? Reply to this email and the Club team will answer."),
   ],
@@ -234,7 +234,7 @@ const HEADS_UP_BODY = JSON.stringify({
 export async function draftCoworksHeadsUp(memberIds: string[]): Promise<Result> {
   if (!Array.isArray(memberIds) || !memberIds.length) return { ok: false, message: "Pick at least one member." };
   return saveBroadcast(null, {
-    subject: "Your Club billing is moving to Geekdom",
+    subject: "An update to your Club billing",
     preheader: "Same card, same price, same day of the month. Nothing to do.",
     look: "branded",
     body: HEADS_UP_BODY,

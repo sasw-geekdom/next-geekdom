@@ -53,8 +53,8 @@ async function ensureCustomer() {
   await customerForMember(member);
 }
 
-/** Said wherever a member reaches for a Club plan Coworks still runs. */
-const COWORKS_BILLING_MESSAGE = "Your Club billing is still with Coworks for now. To change or cancel it, email club@geekdom.com and the Club team will sort it out.";
+/** Said wherever a member reaches for a Club plan Coworks still runs. "Coworks" is staff's word — never a member's. */
+const COWORKS_BILLING_MESSAGE = "To change or cancel your plan, email club@geekdom.com and the Club team will sort it out.";
 
 /** Our own messages and a bank's decline are written for people; Stripe's other errors ("No such customer: cus_…") aren't. */
 const fail = (e: unknown): BillingResult => {

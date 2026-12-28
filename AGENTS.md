@@ -1431,7 +1431,9 @@ members use personal Gmail, and the hint hid their accounts.
   own answer ("Try again"), never "add a card". Members know their price
   before they're invited, and the one shown was wrong for 21 of 77; Profile
   and Manage billing show the CLUB's price only (`clubItemOf`), real amounts
-  are on the invoices. SAVING A CARD DOESN'T START BILLING: Management does. **ONE QUESTION PER
+  are on the invoices. SAVING A CARD DOESN'T START BILLING: Management does. **MEMBERS NEVER READ
+  "COWORKS"** (Jesse, same day) — it's the admin's word for the old billing;
+  say what happens to their membership instead. Admin screens keep it. **ONE QUESTION PER
   SCREEN** (Jesse, December 2026: the profile step asked for seven fields,
   two switches and the Terms at once — "really busy", and it's the first
   thing a member sees): 1 Your photo (photo + headline, beside the

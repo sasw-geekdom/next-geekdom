@@ -215,7 +215,7 @@ function LiveBillingDrawer({ open, onClose, billing, planName }: { open: boolean
                 <p className="text-sm leading-relaxed text-muted-foreground">
                   {canceling
                     ? `Your plan is set to end on ${longDate(b.periodEnd)}. To keep it, email`
-                    : "Billed monthly through Coworks for now, to the card below. The Club team will move it to Geekdom’s own billing and let you know first. To change or cancel your plan, email"}{" "}
+                    : "Billed monthly, automatically, to the card below. To change or cancel your plan, email"}{" "}
                   <a href="mailto:club@geekdom.com" className="text-graphite underline decoration-clay decoration-1 underline-offset-4">
                     club@geekdom.com
                   </a>
@@ -284,7 +284,7 @@ function LiveBillingDrawer({ open, onClose, billing, planName }: { open: boolean
                         key={inv.id}
                         title={inv.label && inv.label !== "Mailbox" ? inv.label : monthOf(inv.periodStart)}
                         mark={mark}
-                        detail={`${inv.otherPlan ? `${inv.otherPlan} (coworking plan)` : inv.label === "Mailbox" ? "Mailbox" : inv.label ? "Invoice" : `Club membership · ${planName}`}${inv.number ? ` · ${inv.number}` : ""}`}
+                        detail={`${inv.otherPlan ? inv.otherPlan : inv.label === "Mailbox" ? "Mailbox" : inv.label ? "Invoice" : `Club membership · ${planName}`}${inv.number ? ` · ${inv.number}` : ""}`}
                         amount={inv.amount}
                         when={invoiceWhen(inv, mark)}
                       >

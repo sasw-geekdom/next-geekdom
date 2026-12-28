@@ -72,7 +72,7 @@ const STEPS = ["Your photo", "About you", "The terms", "Membership", "You're in"
 /** Sample cases for the staff preview's "Preview as" switch. */
 const SAMPLE_CARD = { label: "Visa •••• 4242", exp: "08/29", expired: false };
 const PREVIEW_CASES: { label: string; m: MembershipCase }[] = [
-  { label: "Billed by Coworks", m: { kind: "paying", coworks: true, card: SAMPLE_CARD, canAdd: true } },
+  { label: "Paying today", m: { kind: "paying", coworks: true, card: SAMPLE_CARD, canAdd: true } },
   { label: "Card on file", m: { kind: "unbilled", other: [], card: SAMPLE_CARD, canAdd: true } },
   { label: "No card", m: { kind: "unbilled", other: [], card: null, canAdd: true } },
   { label: "Complimentary", m: { kind: "complimentary", label: "DEVSA community", until: "November 19, 2027", card: null, canAdd: true } },
@@ -491,11 +491,11 @@ function MembershipStep({
         }`;
       case "paying":
         return m.coworks
-          ? "This is the card for your membership. Nothing changes today: your billing stays as it is, through Coworks. The Club team will let you know before that changes, and you’re never charged twice."
+          ? "This is the card for your membership. Your billing stays just as it is, and nothing extra is charged today."
           : "This is the card for your membership. It renews monthly, with nothing to pay by hand.";
       case "unbilled":
         return m.other.length
-          ? `You’re paying for ${m.other.join(", ")} through Coworks, and nothing changes today. This card is for your Club membership. The Club team will let you know before it’s used, and you’re never charged twice.`
+          ? `You’re already paying for ${m.other.join(", ")}, and nothing changes today. This card is for your Club membership. The Club team will email you before it’s used.`
           : "This is the card for your membership, so payments take care of themselves. Nothing is charged today. The Club team will email you before your billing starts.";
     }
   })();
