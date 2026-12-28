@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Menu, ShieldCheck, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronRight, Menu, ShieldCheck, X } from "lucide-react";
 import { signOut } from "firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase/client";
 import {
@@ -12,6 +12,8 @@ import {
   MEMBER_NAV,
   activeHref,
   inAdmin,
+  LAUNCH_HREF,
+  LAUNCH_PAGES,
   type NavGroup,
 } from "@/lib/portal/nav";
 import { isAdmin, type SessionUser } from "@/lib/auth/roles";
@@ -43,11 +45,40 @@ import { buttonClass } from "@/components/ui/button";
   The site's brand, not a dashboard kit: Bone grounds, a Bone Light rail,
   square corners on everything, Plex Mono for labels, Rubik for the rest.
 */
+/**
+ * THE TEMPORARY WORK'S LINK, with how many tasks are left — gone once there
+ * are none (lib/admin/launch-tasks.ts). The count streams in; until it
+ * does, or if it can't be read, the link shows without one.
+ */
+function LaunchLink({ active, left }: { active: boolean; left: number | null }) {
+  if (left === 0 && !active) return null;
+  return (
+    <Link
+      href={LAUNCH_HREF}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "mb-2 flex items-center gap-3 border px-3 py-2 text-sm font-medium text-graphite transition-colors hover:border-graphite focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay",
+        active ? "border-graphite bg-bone" : "border-border bg-bone",
+      )}
+    >
+      <span aria-hidden="true" className="mx-1 h-2 w-2 shrink-0 bg-clay" />
+      <span className="flex-1">Launch tasks</span>
+      {left !== null && <span className="text-[13px] font-normal tabular-nums text-muted-foreground">{left} left</span>}
+    </Link>
+  );
+}
+function LaunchCount({ count, active }: { count: Promise<number | null>; active: boolean }) {
+  return <LaunchLink active={active} left={React.use(count)} />;
+}
+
 export function PortalShell({
   user,
+  launchLeft,
   children,
 }: {
   user: SessionUser;
+  /** Launch tasks still open, for staff. Null inside: couldn't be worked out. */
+  launchLeft?: Promise<number | null>;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -58,6 +89,10 @@ export function PortalShell({
   const admin = staff && inAdmin(pathname);
   const groups: NavGroup[] = admin ? adminNavFor(user.role) : MEMBER_NAV;
   const active = activeHref(pathname, groups);
+
+  // A folded group opens on click, and is always open on one of its own pages.
+  const [unfolded, setUnfolded] = React.useState<Record<string, boolean>>({});
+  const onLaunch = LAUNCH_PAGES.some((h) => pathname === h || pathname.startsWith(`${h}/`));
 
   // Close the mobile drawer on navigation, adjusted during render rather than
   // in an effect — see the longer note in components/site/site-navbar.tsx.
@@ -280,16 +315,40 @@ export function PortalShell({
         {switchLabeled && <div className="px-3 pt-3 lg:pb-4 lg:pt-0">{switchLabeled}</div>}
 
         <nav aria-label={admin ? "Admin" : "Portal"} className="px-3 py-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:py-0 lg:pb-4">
-          {groups.map((group, i) => (
-            <div key={group.label ?? i} className={cn(i > 0 && (admin ? "mt-2" : "mt-3"))}>
-              {group.label && (
-                <p className="px-3 pb-1 text-[13px] font-medium text-muted-foreground">
+          {launchLeft && (
+            <React.Suspense fallback={<LaunchLink active={onLaunch} left={null} />}>
+              <LaunchCount count={launchLeft} active={onLaunch} />
+            </React.Suspense>
+          )}
+          {groups.map((group, i) => {
+            const here = group.items.some((x) => x.href === active) && !onLaunch;
+            const shown = !group.fold || here || Boolean(unfolded[group.label ?? ""]);
+            return (
+            <div key={group.label ?? i} className={cn(i > 0 && "mt-3")}>
+              {group.fold ? (
+                <button
+                  type="button"
+                  aria-expanded={shown}
+                  aria-controls={`nav-${i}`}
+                  // On one of its pages it stays open: closing would hide where you are.
+                  disabled={here}
+                  onClick={() => setUnfolded((u) => ({ ...u, [group.label ?? ""]: !shown }))}
+                  className="flex w-full items-center justify-between px-3 py-1 text-left text-[13px] font-medium text-muted-foreground transition-colors enabled:hover:text-graphite focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay"
+                >
                   {group.label}
-                </p>
+                  {!here && <ChevronRight aria-hidden="true" className={cn("h-3.5 w-3.5 transition-transform", shown && "rotate-90")} strokeWidth={1.8} />}
+                </button>
+              ) : (
+                group.label && (
+                  <p className="px-3 pb-1 text-[13px] font-medium text-muted-foreground">
+                    {group.label}
+                  </p>
+                )
               )}
-              <ul className="flex flex-col">
+              <ul id={`nav-${i}`} hidden={!shown} className="flex flex-col">
                 {group.items.map((item) => {
-                  const isActive = active === item.href;
+                  // The launch pages have their own link; the longest match would light up Overview.
+                  const isActive = active === item.href && !onLaunch;
                   const Icon = item.icon;
                   return (
                     <li key={item.href}>
@@ -301,8 +360,7 @@ export function PortalShell({
                           // than a tinted pill: the accent is a marker, the
                           // words stay Graphite (Clay can't carry small text).
                           "flex items-center gap-3 border-l-2 px-3 text-sm transition-colors",
-                          // 30px rows in the admin: the rail must fit a 900px window with Move from Coworks in it (measured: 770px of rows in 687px).
-                          admin ? "py-[5px]" : "py-[7px]",
+                          "py-[7px]",
                           isActive
                             ? "border-clay bg-bone font-medium text-graphite"
                             : "border-transparent text-graphite/70 hover:bg-bone hover:text-graphite",
@@ -316,8 +374,8 @@ export function PortalShell({
                 })}
               </ul>
             </div>
-          ))}
-
+            );
+          })}
         </nav>
 
         {/*

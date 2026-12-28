@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { requireMember } from "@/lib/auth/session";
+import { isAdmin } from "@/lib/auth/roles";
+import { launchSummary } from "@/lib/admin/launch-tasks";
 import { PortalShell } from "@/components/portal/portal-shell";
 
 export const metadata: Metadata = {
@@ -20,5 +22,11 @@ export const metadata: Metadata = {
 */
 export default async function PortalLayout({ children }: LayoutProps<"/portal">) {
   const user = await requireMember();
-  return <PortalShell user={user}>{children}</PortalShell>;
+  // Staff only, and not awaited: the count streams into the sidebar, so it never holds a page up.
+  const launchLeft = isAdmin(user) ? launchSummary().then((t) => (t ? t.filter((x) => !x.done).length : null)) : undefined;
+  return (
+    <PortalShell user={user} launchLeft={launchLeft}>
+      {children}
+    </PortalShell>
+  );
 }
