@@ -375,11 +375,11 @@ export function RoomBooker({
         description={`${dayLabel(day, "long")} · change the day on the page`}
         footer={
           <>
-            <Button type="submit" form="book-form" variant="ink" disabled={pending || !draft.start || !minutes}>
-              {pending ? "Booking…" : minutes ? `Book ${timeLabel(draft.start)} – ${timeLabel(new Date(Date.parse(draft.start) + minutes * 60_000).toISOString())}` : "Book"}
-            </Button>
             <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
               Cancel
+            </Button>
+            <Button type="submit" form="book-form" variant="ink" disabled={pending || !draft.start || !minutes}>
+              {pending ? "Booking…" : minutes ? `Book ${timeLabel(draft.start)} – ${timeLabel(new Date(Date.parse(draft.start) + minutes * 60_000).toISOString())}` : "Book"}
             </Button>
           </>
         }

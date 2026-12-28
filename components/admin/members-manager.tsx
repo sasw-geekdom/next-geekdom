@@ -652,11 +652,8 @@ export function MembersManager({
           editing && !recordEdit ? (
             // Reading: nothing to save. Close, and step through the list.
             <>
-              <Button type="button" variant="ghost" onClick={close}>
-                Close
-              </Button>
               {navIndex >= 0 && navList.length > 1 && (
-                <span className="ml-auto flex items-center gap-1 text-[13px] text-muted-foreground">
+                <span className="-ml-3 mr-auto flex items-center gap-1 text-[13px] text-muted-foreground">
                   <Button type="button" variant="ghost" size="sm" onClick={() => goTo(-1)} disabled={navIndex <= 0} aria-label="Previous member (k)">
                     <ChevronLeft className="h-4 w-4" strokeWidth={1.8} />
                   </Button>
@@ -668,16 +665,19 @@ export function MembersManager({
                   </Button>
                 </span>
               )}
+              <Button type="button" variant="ghost" onClick={close}>
+                Close
+              </Button>
             </>
           ) : (
             <>
-              <Button type="submit" form="member-form" variant="ink" disabled={pending || (Boolean(draft?.id) && !dirty)}>
-                {pending ? "Saving…" : draft?.id ? "Save changes" : "Add member"}
-              </Button>
+              {draft?.id && dirty && <span className="mr-auto text-[13px] text-muted-foreground max-sm:w-full">Unsaved changes</span>}
               <Button type="button" variant="ghost" onClick={editing ? cancelEdit : close} disabled={pending}>
                 Cancel
               </Button>
-              {draft?.id && dirty && <span className="text-[13px] text-muted-foreground">Unsaved changes</span>}
+              <Button type="submit" form="member-form" variant="ink" disabled={pending || (Boolean(draft?.id) && !dirty)}>
+                {pending ? "Saving…" : draft?.id ? "Save changes" : "Add member"}
+              </Button>
             </>
           )
         }

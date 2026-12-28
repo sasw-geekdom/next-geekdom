@@ -86,6 +86,9 @@ function BillingDrawer({ open, onClose, mock }: { open: boolean; onClose: () => 
   const footer =
     panel === "card" ? (
       <>
+        <Button type="button" variant="ghost" onClick={() => go("overview")}>
+          Back
+        </Button>
         <Button
           type="button"
           variant="ink"
@@ -102,9 +105,6 @@ function BillingDrawer({ open, onClose, mock }: { open: boolean; onClose: () => 
           }}
         >
           Save card
-        </Button>
-        <Button type="button" variant="ghost" onClick={() => go("overview")}>
-          Back
         </Button>
       </>
     ) : panel === "cancel" ? (

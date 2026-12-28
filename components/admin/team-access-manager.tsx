@@ -233,11 +233,11 @@ export function TeamAccessManager({ people, canManage, me }: { people: AdminPers
         description="We email them how to sign in."
         footer={
           <>
-            <Button type="submit" form="team-form" variant="ink" disabled={pending}>
-              {pending ? "Adding…" : "Give access"}
-            </Button>
             <Button type="button" variant="ghost" onClick={() => setAdding(false)} disabled={pending}>
               Cancel
+            </Button>
+            <Button type="submit" form="team-form" variant="ink" disabled={pending}>
+              {pending ? "Adding…" : "Give access"}
             </Button>
           </>
         }
@@ -281,11 +281,11 @@ export function TeamAccessManager({ people, canManage, me }: { people: AdminPers
         description="How they appear in the admin — this list, application history and the activity log. Leave it blank to use the name on their login."
         footer={
           <>
-            <Button type="submit" form="name-form" variant="ink" disabled={pending}>
-              {pending ? "Saving…" : "Save name"}
-            </Button>
             <Button type="button" variant="ghost" onClick={() => setNaming(null)} disabled={pending}>
               Cancel
+            </Button>
+            <Button type="submit" form="name-form" variant="ink" disabled={pending}>
+              {pending ? "Saving…" : "Save name"}
             </Button>
           </>
         }

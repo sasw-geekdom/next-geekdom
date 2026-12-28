@@ -161,11 +161,11 @@ export function TeamsManager({ teams, owners, canManage }: { teams: TeamSummary[
         footer={
           canManage ? (
             <>
-              <Button type="submit" form="team-form" variant="ink" disabled={pending || !dirty}>
-                {pending ? "Saving…" : editing ? "Save changes" : "Create team"}
-              </Button>
               <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
                 Close
+              </Button>
+              <Button type="submit" form="team-form" variant="ink" disabled={pending || !dirty}>
+                {pending ? "Saving…" : editing ? "Save changes" : "Create team"}
               </Button>
             </>
           ) : undefined

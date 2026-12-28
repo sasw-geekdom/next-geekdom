@@ -276,11 +276,11 @@ export function PortfolioManager({
         title={draft?.id ? draft.name || "Company" : "Add a company"}
         footer={
           <>
-            <Button type="submit" form="company-form" variant="ink" disabled={pending}>
-              {pending ? "Saving…" : draft?.id ? "Save changes" : "Add to the wall"}
-            </Button>
             <Button type="button" variant="ghost" onClick={close} disabled={pending}>
               Cancel
+            </Button>
+            <Button type="submit" form="company-form" variant="ink" disabled={pending}>
+              {pending ? "Saving…" : draft?.id ? "Save changes" : "Add to the wall"}
             </Button>
           </>
         }
