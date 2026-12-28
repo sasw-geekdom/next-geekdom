@@ -328,11 +328,38 @@ same bug.
   "we have your application" email to the applicant, a "new application"
   email to `APPLICATION_REVIEW_EMAILS` (Monica; falls back to
   `TEAM_NOTIFY_EMAILS`).
+- **A COMPANY DOESN'T APPLY — IT STARTS A CONVERSATION** (Leslie's spec, Dec
+  17 2026; Geekdom confirmed Dec 28; [lib/leads.ts](lib/leads.ts)). The
+  first question on /apply is Solo, or **Team or Enterprise** (ONE choice:
+  most companies can't tell which they are). Solo is the application.
+  A company gets three short screens
+  ([company-steps.tsx](components/forms/company-steps.tsx)) — about you,
+  your organization, what you're looking for; mostly picks, no essays —
+  posted to /api/inquiries as kind `team`. /api/apply refuses Team and
+  Enterprise. The submitter is told "within 2 business days" (the spec's
+  line; Solo's is two weeks), club@ gets it (`LEADS_NOTIFY_EMAILS`), and
+  Slack #club-ops once `SLACK_CLUB_OPS_WEBHOOK_URL` is set
+  ([lib/slack.ts](lib/slack.ts); only the live site posts).
+  - **It's worked as a LEAD, not decided**: Requests → Team & Enterprise.
+    Status (New · Contacted · Call booked · Proposal sent · Won · Lost ·
+    Not a fit), owner (anyone with admin access), tier, next-step date,
+    value, notes, in one card with one Save (`saveLead`, only changed
+    fields). NOTHING THERE EMAILS THE COMPANY. The tab opens on "Open", a
+    to-do order: new first, then by next step.
+  - **The tier is suggested** (`suggestTier`): Enterprise at 201+ people,
+    $25K+, or Studio dealflow; stored only when staff override it.
+  - **Won doesn't create the account**: Management gets "Add them as a
+    member" with the form filled in, then starts billing from the record.
+    No self-serve $500 payment link for a new Team any more.
+  - `utm_*` tags are kept for the visit ([lib/utm.ts](lib/utm.ts)) and
+    saved with the inquiry, with the page it was sent from.
+  - The INDUSTRY list is ours until Geekdom sends one. The spec says 18
+    fields, 12 required; its tables list 16 and 11, which is what's built.
 - **Three plans, one application** (`PLANS` in [lib/membership.ts](lib/membership.ts)):
   Solo ($100), Team ($500 for up to 10 — Geekdom, November 2026; it was
   $200), Enterprise (no listed price; a custom amount set per account). The form opens on
-  a plan picker (`/apply?plan=team` preselects; /club's plan rows link that
-  way); Team and Enterprise require a company. Figures come from `PLANS`,
+  Solo or Team/Enterprise (`/apply?plan=team` or `enterprise` preselects;
+  /club's plan rows link that way). Figures come from `PLANS`,
   never typed. `MEMBERSHIP_PRICE_CENTS` is still the Solo price, for the
   single-price surfaces (terms, structured data, the billing mock).
 - **The review is RESEARCH, then the TEAM'S decision** (Geekdom, November

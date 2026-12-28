@@ -220,6 +220,7 @@ export function MembersManager({
   teams = [],
   perks = [],
   startAdding = false,
+  startWith,
   startView,
   startMemberId,
   canManageMoney = false,
@@ -246,6 +247,8 @@ export function MembersManager({
   perks?: PerkTag[];
   /** Open "Add a member" straight away — the Overview's quick action (?add=1). */
   startAdding?: boolean;
+  /** "Add a member" filled in from a won Team & Enterprise lead. */
+  startWith?: { name: string; email: string; company: string; plan: PlanId };
   /** Open on a view — the Overview's links (?view=comp). */
   startView?: string;
   /** `?m=<id>` — open that member's slide-out (admin search results land here). */
@@ -275,7 +278,7 @@ export function MembersManager({
     });
 
   const startMember = startMemberId ? members.find((m) => m.id === startMemberId) : undefined;
-  const [draft, setDraft] = React.useState<Draft | null>(() => (startAdding ? blank() : startMember ? fromRow(startMember) : null));
+  const [draft, setDraft] = React.useState<Draft | null>(() => (startAdding ? { ...blank(), ...startWith } : startMember ? fromRow(startMember) : null));
   const [drawerOpen, setDrawerOpen] = React.useState(startAdding || Boolean(startMember));
   const close = React.useCallback(() => setDrawerOpen(false), []);
   const [errors, setErrors] = React.useState<Record<string, string>>({});

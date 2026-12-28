@@ -47,7 +47,7 @@ export default async function AdminSearchPage(props: { searchParams: Promise<Rec
     email: x.email,
     extra: [x.company, x.name].filter(Boolean).join(" "),
     href: `/portal/admin/requests/${x.id}`,
-    meta: x.kind === "event" ? "Event request" : "Studio partner",
+    meta: { event: "Event request", partner: "Studio partner", team: "Team & Enterprise" }[x.kind],
     status: { kind: "request", value: x.status },
   }));
 

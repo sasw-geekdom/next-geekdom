@@ -12,6 +12,7 @@ import { termsCurrent } from "@/lib/terms";
 import { currentTermsVersion } from "@/lib/terms-server";
 import { bookingsForDay } from "@/lib/rooms/rooms";
 import { centralDay } from "@/lib/rooms/rules";
+import { isOpenLead } from "@/lib/leads";
 import { coworksDeadlineLabel, daysToCoworksDeadline } from "@/lib/transition";
 import { listApplications, listMembers } from "@/lib/admin/queries";
 import { loginStates } from "@/lib/admin/member-logins";
@@ -150,7 +151,12 @@ export default async function AdminOverview() {
   const newRequests = {
     event: inquiries.filter((i) => i.kind === "event" && i.status === "new").length,
     partner: inquiries.filter((i) => i.kind === "partner" && i.status === "new").length,
+    team: inquiries.filter((i) => i.kind === "team" && i.status === "new").length,
   };
+
+  // LEADS (lib/leads.ts): a next step due today or earlier, on anything still open.
+  const today = centralDay(new Date(now));
+  const leadsDue = inquiries.filter((i) => i.kind === "team" && isOpenLead(i.status) && i.lead?.nextStep && i.lead.nextStep <= today).length;
 
   // ── Site ──
   const upcoming = events.filter((e) => Date.parse(e.endsAt) > now).slice(0, 5);
@@ -202,6 +208,19 @@ export default async function AdminOverview() {
       text: billingEnded === 1 ? "1 member's Club billing ended in Coworks" : `${billingEnded} members' Club billing ended in Coworks`,
       detail: "still active here — confirm whether they're leaving",
       href: "/portal/admin/members?view=billing_ended",
+      cta: "See them",
+    },
+    newRequests.team > 0 && {
+      kind: "todo" as const,
+      text: plural(newRequests.team, "new Team & Enterprise inquiry", "new Team & Enterprise inquiries"),
+      detail: "they were told 2 business days",
+      href: "/portal/admin/requests?kind=team&status=new",
+      cta: "Open",
+    },
+    leadsDue > 0 && {
+      kind: "todo" as const,
+      text: `${plural(leadsDue, "Team & Enterprise lead")} ${leadsDue === 1 ? "has" : "have"} a next step due`,
+      href: "/portal/admin/requests?kind=team&status=open",
       cta: "See them",
     },
     newRequests.event > 0 && {

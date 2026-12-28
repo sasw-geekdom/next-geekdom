@@ -1,3 +1,4 @@
+import { getInquiry } from "@/lib/admin/inquiries";
 import { after } from "next/server";
 import { refreshIfStale } from "@/lib/stripe/refresh";
 import Link from "next/link";
@@ -28,7 +29,7 @@ export const maxDuration = 120;
 export default async function MembersPage(props: PageProps<"/portal/admin/members">) {
   // On a view-only copy, keep members' billing copies current (at most daily, in the background).
   after(refreshIfStale);
-  const { add, view, m } = await props.searchParams;
+  const { add, view, m, request } = await props.searchParams;
   const me = await requireAdmin();
   const money = can(me.role, "members.money");
   const exports = can(me.role, "data.export");
@@ -41,6 +42,9 @@ export default async function MembersPage(props: PageProps<"/portal/admin/member
     // Who still pays Coworks (lib/stripe/money.ts, cached 5 min) — the "On a Coworks plan" view. Optional.
     getClubMoney().catch(() => null),
   ]);
+  // "Add them as a member" on a won Team & Enterprise lead (lib/leads.ts) fills the form in.
+  const won = add === "1" && money && typeof request === "string" ? await getInquiry(request).catch(() => null) : null;
+  const startWith = won?.lead && won.status === "won" ? { name: won.name, email: won.email, company: won.company, plan: won.lead.tier } : undefined;
   const rows: MemberRow[] = members.map((m) => ({
     ...m,
     login: logins.get(m.email) ?? { state: "none" },
@@ -84,7 +88,7 @@ export default async function MembersPage(props: PageProps<"/portal/admin/member
       <AdminSection>
         <MembersTabs active="people" people={active} teams={teams.length} />
         <div className="mt-6" />
-        <MembersManager teams={teams.map((t) => ({ id: t.id, name: t.name, plan: t.plan, ownerId: t.ownerId, seats: t.seats, used: t.used }))} members={rows} perks={perks} canManageMoney={money} billingViewOnly={stripeViewOnly()} coworksCustomers={stripeMoney?.coworksCustomerIds ?? []} termsVersion={await currentTermsVersion()} startAdding={add === "1"} startView={typeof view === "string" ? view : undefined} startMemberId={typeof m === "string" ? m : undefined} />
+        <MembersManager teams={teams.map((t) => ({ id: t.id, name: t.name, plan: t.plan, ownerId: t.ownerId, seats: t.seats, used: t.used }))} members={rows} perks={perks} canManageMoney={money} billingViewOnly={stripeViewOnly()} coworksCustomers={stripeMoney?.coworksCustomerIds ?? []} termsVersion={await currentTermsVersion()} startAdding={add === "1"} startWith={startWith} startView={typeof view === "string" ? view : undefined} startMemberId={typeof m === "string" ? m : undefined} />
       </AdminSection>
     </>
   );

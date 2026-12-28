@@ -5,7 +5,7 @@ import { Search, X } from "lucide-react";
 import { ADMIN_LABEL, ApplicationStatusLabel, InquiryStatusLabel, MemberStatusLabel, RowLink, Table, Td, Tr } from "@/components/admin/admin-ui";
 import { cn } from "@/lib/utils";
 import type { ApplicationStatus, MemberStatus } from "@/lib/firebase/collections";
-import type { InquiryStatus } from "@/lib/inquiries";
+import type { RequestStatus } from "@/lib/inquiries";
 
 /*
   ADMIN SEARCH, AS YOU TYPE (Jesse: "I don't see any real time results").
@@ -25,7 +25,7 @@ export interface SearchRow {
   href: string;
   /** The third column: joined, applied, or the request kind. */
   meta: string;
-  status: { kind: "member"; value: MemberStatus } | { kind: "application"; value: ApplicationStatus } | { kind: "request"; value: InquiryStatus };
+  status: { kind: "member"; value: MemberStatus } | { kind: "application"; value: ApplicationStatus } | { kind: "request"; value: RequestStatus };
 }
 
 const LIMIT = 15;

@@ -84,7 +84,7 @@ const applicant = {
 };
 const company = { name: NAME, company: "Acme Co." };
 
-export const EMAIL_GROUPS = ["Applications", "Event and Studio requests", "Signing in and access", "Membership", "Payments", "Canceling", "Teams", "Rooms", "The directory"] as const;
+export const EMAIL_GROUPS = ["Applications", "Company requests", "Signing in and access", "Membership", "Payments", "Canceling", "Teams", "Rooms", "The directory"] as const;
 
 export const CATALOG: CatalogEntry[] = [
   // ── Applications ──
@@ -99,14 +99,16 @@ export const CATALOG: CatalogEntry[] = [
   { key: "application-declined", group: "Applications", title: "Not this time", to: "The applicant", when: "An application is declined — at research or by the team.", build: () => applicationDeclinedEmail({ name: NAME }) },
 
   // ── Requests ──
-  { key: "event-request-received", group: "Event and Studio requests", title: "We have your event request", to: "The company asking", when: "A company asks to host an event, from the Club page.", build: () => inquiryReceivedEmail("event", company) },
-  { key: "event-request-staff", group: "Event and Studio requests", title: "New event request (to staff)", to: "The events team", when: "An event request arrives.", build: () => inquiryStaffEmail("event", "sample", { ...company, email: "dana@acme.co", eventType: "Offsite / planning day", headcount: "About 30", when: "Early December", details: "A planning day for our leadership team." }) },
-  { key: "event-request-accepted", group: "Event and Studio requests", title: "Let's plan it", to: "The company asking", when: "Staff accept an event request.", build: () => inquiryAcceptedEmail("event", company) },
-  { key: "event-request-declined", group: "Event and Studio requests", title: "Event request — not this time", to: "The company asking", when: "Staff decline an event request.", build: () => inquiryDeclinedEmail("event", company) },
-  { key: "partner-request-accepted", group: "Event and Studio requests", title: "Let's talk (Studio)", to: "The company asking", when: "Staff accept a Studio partner inquiry.", build: () => inquiryAcceptedEmail("partner", company) },
-  { key: "partner-request-declined", group: "Event and Studio requests", title: "Studio inquiry — not this time", to: "The company asking", when: "Staff decline a Studio partner inquiry.", build: () => inquiryDeclinedEmail("partner", company) },
-  { key: "partner-request-received", group: "Event and Studio requests", title: "We have your Studio inquiry", to: "The company asking", when: "A company gets in touch about partnering with the Studio.", build: () => inquiryReceivedEmail("partner", company) },
-  { key: "partner-request-staff", group: "Event and Studio requests", title: "New Studio inquiry (to staff)", to: "The Studio team", when: "A Studio partner inquiry arrives.", build: () => inquiryStaffEmail("partner", "sample", { ...company, email: "dana@acme.co", interest: "Corporate partnership", details: "We'd like to sponsor founders in health tech." }) },
+  { key: "event-request-received", group: "Company requests", title: "We have your event request", to: "The company asking", when: "A company asks to host an event, from the Club page.", build: () => inquiryReceivedEmail("event", company) },
+  { key: "event-request-staff", group: "Company requests", title: "New event request (to staff)", to: "The events team", when: "An event request arrives.", build: () => inquiryStaffEmail("event", "sample", { ...company, email: "dana@acme.co", eventType: "Offsite / planning day", headcount: "About 30", when: "Early December", details: "A planning day for our leadership team." }) },
+  { key: "event-request-accepted", group: "Company requests", title: "Let's plan it", to: "The company asking", when: "Staff accept an event request.", build: () => inquiryAcceptedEmail("event", company) },
+  { key: "event-request-declined", group: "Company requests", title: "Event request — not this time", to: "The company asking", when: "Staff decline an event request.", build: () => inquiryDeclinedEmail("event", company) },
+  { key: "team-inquiry-received", group: "Company requests", title: "We have your note (Team & Enterprise)", to: "The company asking", when: "A company sends the Team & Enterprise form, from the Apply page.", build: () => inquiryReceivedEmail("team", company) },
+  { key: "team-inquiry-staff", group: "Company requests", title: "New Team & Enterprise inquiry (to staff)", to: "club@geekdom.com", when: "A Team & Enterprise inquiry arrives.", build: () => inquiryStaffEmail("team", "sample", { ...company, email: "dana@acme.co", jobTitle: "Chief of Staff", website: "acme.co", companySize: "51–200", industry: "Technology", saPresence: "Local office", interests: ["Memberships for team members", "Meeting or event space"], seats: 12, timeline: "1–3 months", budget: "$10–25K" }) },
+  { key: "partner-request-accepted", group: "Company requests", title: "Let's talk (Studio)", to: "The company asking", when: "Staff accept a Studio partner inquiry.", build: () => inquiryAcceptedEmail("partner", company) },
+  { key: "partner-request-declined", group: "Company requests", title: "Studio inquiry — not this time", to: "The company asking", when: "Staff decline a Studio partner inquiry.", build: () => inquiryDeclinedEmail("partner", company) },
+  { key: "partner-request-received", group: "Company requests", title: "We have your Studio inquiry", to: "The company asking", when: "A company gets in touch about partnering with the Studio.", build: () => inquiryReceivedEmail("partner", company) },
+  { key: "partner-request-staff", group: "Company requests", title: "New Studio inquiry (to staff)", to: "The Studio team", when: "A Studio partner inquiry arrives.", build: () => inquiryStaffEmail("partner", "sample", { ...company, email: "dana@acme.co", interest: "Corporate partnership", details: "We'd like to sponsor founders in health tech." }) },
 
   // ── Signing in and access ──
   { key: "sign-in-link", group: "Signing in and access", title: "Your sign-in link", to: "A member or staff", when: "Someone asks for a sign-in link. There are no passwords.", build: () => signInLinkEmail({ link: url("/sign-in") }) },

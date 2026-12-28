@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ApplicationStatus, MemberStatus } from "@/lib/firebase/collections";
-import type { InquiryStatus } from "@/lib/inquiries";
+import type { RequestStatus } from "@/lib/inquiries";
 
 /*
   THE ADMIN'S WORKSPACE PARTS — ADMIN ONLY. Never import these on the public
@@ -83,12 +83,19 @@ export const MemberStatusLabel = ({ status }: { status: MemberStatus }) => (
   <Status kind={MEMBER[status][0]}>{MEMBER[status][1]}</Status>
 );
 
-const INQUIRY: Record<InquiryStatus, [StatusKind, string]> = {
+const INQUIRY: Record<RequestStatus, [StatusKind, string]> = {
   new: ["todo", "New"],
   accepted: ["done", "Accepted"],
   declined: ["closed", "Declined"],
+  // A Team & Enterprise lead's pipeline (lib/leads.ts).
+  contacted: ["progress", "Contacted"],
+  call_booked: ["progress", "Call booked"],
+  proposal_sent: ["progress", "Proposal sent"],
+  won: ["done", "Won"],
+  lost: ["closed", "Lost"],
+  not_a_fit: ["closed", "Not a fit"],
 };
-export const InquiryStatusLabel = ({ status }: { status: InquiryStatus }) => (
+export const InquiryStatusLabel = ({ status }: { status: RequestStatus }) => (
   <Status kind={INQUIRY[status][0]}>{INQUIRY[status][1]}</Status>
 );
 
