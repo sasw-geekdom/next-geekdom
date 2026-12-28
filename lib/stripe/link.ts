@@ -62,6 +62,19 @@ export function isClubSubscription(sub: Stripe.Subscription, productNames: Map<s
   });
 }
 
+/**
+ * The CLUB's line on a subscription. A Coworks plan can list its mailbox
+ * first, and reading "the first item" told one member the Club was $20.
+ */
+export async function clubItemOf(sub: Stripe.Subscription): Promise<Stripe.SubscriptionItem | undefined> {
+  const items = sub.items.data;
+  if (items.length < 2) return items[0];
+  const mailbox = env(process.env.STRIPE_PRICE_MAILBOX);
+  const names = await productNamesFor([sub]);
+  const name = (i: Stripe.SubscriptionItem) => names.get(typeof i.price.product === "string" ? i.price.product : i.price.product.id) ?? "";
+  return items.find((i) => /club membership/i.test(name(i))) ?? items.find((i) => i.price.id !== mailbox && !/mailbox/i.test(name(i))) ?? items[0];
+}
+
 async function productNamesFor(subs: Stripe.Subscription[]): Promise<Map<string, string>> {
   const names = new Map<string, string>();
   for (const s of subs)
@@ -203,10 +216,15 @@ export async function customerForMember(member: { id: string; email: string; nam
     return best.id;
   }
   const email = member.email.trim().toLowerCase();
-  const c = await getStripe().customers.create(
-    { email, name: member.name ?? undefined, metadata: { app: "next-geekdom", memberId: member.id } },
-    { idempotencyKey: idempotencyKey("customer", [member.id, email, member.name ?? null]) },
-  );
+  const create = (again: string | null) =>
+    getStripe().customers.create(
+      { email, name: member.name ?? undefined, metadata: { app: "next-geekdom", memberId: member.id } },
+      { idempotencyKey: idempotencyKey("customer", [member.id, email, member.name ?? null, ...(again ? [again] : [])]) },
+    );
+  let c = await create(null);
+  // A repeated key replays the FIRST answer for a day, even if that customer
+  // has been deleted since — and then no card could be saved. Make a new one.
+  for (let i = 0; i < 5 && (await getStripe().customers.retrieve(c.id)).deleted; i++) c = await create(c.id);
   await getAdminDb().collection(COLLECTIONS.members).doc(member.id).set({ stripeCustomerId: c.id, updatedAt: Timestamp.now() }, { merge: true });
   return c.id;
 }

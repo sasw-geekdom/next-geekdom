@@ -7,6 +7,8 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { getMemberByEmail } from "@/lib/admin/queries";
 import { cookies } from "next/headers";
+import { membershipCase } from "@/lib/portal/membership-case";
+import { needsCard } from "@/lib/portal/card-rule";
 import { ONBOARDING_STEPS, WELCOME_SEEN_COOKIE, type OnboardingStep } from "@/lib/onboarding";
 
 /*
@@ -42,13 +44,21 @@ export async function setOnboardingDismissed(dismissed: boolean): Promise<void> 
  * SIGN-IN as having seen it (the cookie; signing in clears it — see
  * WELCOME_EVERY_SIGN_IN) and, for a member, records it for good and ticks
  * "Check your profile". Staff (a preview) get the cookie only.
+ *
+ * A CARD ON FILE IS REQUIRED (lib/portal/card-rule.ts), and this is where
+ * it's enforced: the screen only asks. Billing we can't read doesn't pass.
  */
-export async function finishWelcome(): Promise<void> {
+export async function finishWelcome(): Promise<{ ok: boolean; message: string }> {
   const user = await requireMember();
+  const me = await getMemberByEmail(user.email);
+  if (me) {
+    const m = await membershipCase(me);
+    if (m.kind === "unknown") return { ok: false, message: "We couldn't check your billing just now. Try again in a moment." };
+    if (needsCard(m)) return { ok: false, message: "Add a card to finish setting up." };
+  }
   const store = await cookies();
   // 30 days — outlives a browser restart; signing in again resets it (app/api/auth/session).
   store.set(WELCOME_SEEN_COOKIE, "1", { httpOnly: true, sameSite: "lax", path: "/", secure: process.env.NODE_ENV === "production", maxAge: 30 * 86_400 });
-  const me = await getMemberByEmail(user.email);
   if (me) {
     await getAdminDb()
       .collection(COLLECTIONS.members)
@@ -56,4 +66,5 @@ export async function finishWelcome(): Promise<void> {
       .set({ onboarding: { welcomedAt: new Date(), done: FieldValue.arrayUnion("profile") } }, { merge: true });
   }
   revalidatePath("/portal");
+  return { ok: true, message: "" };
 }

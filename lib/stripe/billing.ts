@@ -4,7 +4,7 @@ import type Stripe from "stripe";
 import { getStripe, stripeViewOnly } from "@/lib/stripe/server";
 import { env } from "@/lib/env";
 import type { MemberDoc } from "@/lib/firebase/collections";
-import { invoiceSubscriptionId, isCanceledHere, isCoworksClubSubscription } from "@/lib/stripe/link";
+import { clubItemOf, invoiceSubscriptionId, isCanceledHere, isCoworksClubSubscription } from "@/lib/stripe/link";
 
 /*
   A MEMBER'S BILLING, READ FROM STRIPE — what the portal's billing panel and
@@ -45,7 +45,7 @@ export interface BillingInvoice {
 export interface BillingView {
   /** "active" | "past_due" | "canceling" (cancel at period end) | "canceled" | "none". */
   state: "active" | "past_due" | "canceling" | "canceled" | "none";
-  /** "$100/month", from the subscription's own price. */
+  /** "$100/month", the Club's own price: no add-ons, no discounts. What they really pay is on the invoices. */
   price: string;
   amount: string;
   /** When the next charge is (or when it ends, if canceling). ISO. */
@@ -142,7 +142,8 @@ async function readBilling(member: { stripeCustomerId: string; stripeSubscriptio
     ? await stripe.subscriptions.retrieve(member.stripeSubscriptionId, { expand: ["default_payment_method"] }).catch(() => null)
     : null;
 
-  const item = sub?.items.data[0];
+  // The CLUB's own price — never an add-on's, whichever Coworks listed first.
+  const item = sub ? await clubItemOf(sub) : undefined;
   const unit = item?.price.unit_amount ?? null;
   const currency = item?.price.currency ?? "usd";
   const interval = item?.price.recurring?.interval ?? "month";

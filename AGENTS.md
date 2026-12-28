@@ -1421,8 +1421,19 @@ members use personal Gmail, and the hint hid their accounts.
   before a material change — publishing doesn't email anyone yet.
 - **THE WELCOME FLOW IS REQUIRED** (Geekdom, November 2026) — no "Skip",
   no "Set this up later". Profile needs a PHOTO, a HEADLINE and "ABOUT YOU"
-  (≥20 characters; links optional); a member with nothing on file must
-  SAVE A CARD before Continue (saving charges nothing). **ONE QUESTION PER
+  (≥20 characters; links optional). **A CARD ON FILE IS REQUIRED, AND NO PRICE
+  IS SHOWN** (Geekdom, December 28, 2026; [card-rule.ts](lib/portal/card-rule.ts)):
+  the Membership step CONFIRMS the card Stripe has ("Yes, use this card" /
+  "Use a different card") or asks for one, COMPLIMENTARY MEMBERS INCLUDED;
+  only teammates are exempt, and an expired card is no card. `finishWelcome`
+  enforces it on the server. ("Add it later" was built and dropped the same
+  day: Geekdom wants billing set up at onboarding.) Stripe unreadable is its
+  own answer ("Try again"), never "add a card". Members know their price
+  before they're invited, and the one shown was wrong for 21 of 77; Profile
+  and Manage billing show the CLUB's price only (`clubItemOf`), real amounts
+  are on the invoices. SAVING A CARD DOESN'T START BILLING: Management does. **MEMBERS NEVER READ
+  "COWORKS"** (Jesse, same day) — it's the admin's word for the old billing;
+  say what happens to their membership instead. Admin screens keep it. **ONE QUESTION PER
   SCREEN** (Jesse, December 2026: the profile step asked for seven fields,
   two switches and the Terms at once — "really busy", and it's the first
   thing a member sees): 1 Your photo (photo + headline, beside the
@@ -1464,18 +1475,15 @@ members use personal Gmail, and the hint hid their accounts.
      `members/{id}/`; stored as `MemberDoc.photo`, NOT inside `profile`,
      which saves replace whole; NOT brand-graded — it's a person's own
      picture), headline, bio, website, LinkedIn.
-  2. **Your membership** — one of: on a team (owner pays) · complimentary
-     (perk tag) · paying ("you're all set") · CARD ON FILE from Geekdom's
-     Stripe (Coworks-era — "the Club team will move your billing over, so
-     you're only charged once") · nothing (add a card; saving charges
-     nothing). Before deciding it AUTO-LINKS them to their Stripe customer
+  2. **Your membership** — on a team (owner pays, nothing to do), else the
+     card on file: confirm, change or add (above). Before deciding it AUTO-LINKS them to their Stripe customer
      by email ([lib/stripe/link.ts](lib/stripe/link.ts): best of several —
      active subscription, then valid card, then newest; a Club
      subscription — our prices or a product named "Club Membership" — is
      recorded as theirs; Coworks' other plans are NOT). Read-only on Stripe.
   3. **You're in** — directory, rooms, the basics, the dashboard.
-  The dashboard's billing reminder shows only for a member with NOTHING
-  on file (no customer, not comped, not a teammate). The profile's billing
+  The dashboard's billing reminder is a backstop for a card that expired or
+  was removed before Club billing starts. The profile's billing
   panel shows the real "Add a card" for them — the sample billing is only
   for staff previews now.
 - **BEYOND THE PLAN PRICE — all card, Management only, logged**

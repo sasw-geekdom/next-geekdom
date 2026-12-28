@@ -180,6 +180,15 @@ export default async function ProfilePage(props: PageProps<"/portal/profile">) {
                   Questions? <a href={`mailto:${CLUB_EMAIL}`} className={LINK}>{CLUB_EMAIL}</a>.
                 </p>
               </>
+            ) : member?.stripeCustomerId && !live && !comp && stripeConfigured() ? (
+              /* ON STRIPE, BUT UNREADABLE just now: say so — never "add a card" to someone who pays. */
+              <>
+                <h2 className={cn(MONO.label, "text-muted-foreground")}>Billing</h2>
+                <p className="mt-3 leading-relaxed text-graphite">We couldn&rsquo;t load your billing just now. Nothing has changed. Try again in a few minutes.</p>
+                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                  Questions? <a href={`mailto:${CLUB_EMAIL}`} className={LINK}>{CLUB_EMAIL}</a>.
+                </p>
+              </>
             ) : member && !live && !comp && stripeConfigured() ? (
               /* A MEMBER WITH NOTHING ON STRIPE, billing live: the real card form — never the sample. */
               <>

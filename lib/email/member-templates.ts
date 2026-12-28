@@ -373,13 +373,15 @@ export const portalInviteEmail = editable<{ name: string }>(
       eyebrow: "Geekdom Club · Member portal",
       heading: "{first name}, your member portal is open.",
       intro: "Geekdom has a new home for members: who's in the room, what's on this month, and your profile and membership — in one place.",
-      body2: "There's no password to set up. Sign in with this email address and we'll send you a link. A short checklist shows you around the first time.",
+      body2: "There's no password to set up. Sign in with this email address and we'll send you a link.",
+      body3: "Your first visit takes about five minutes. Have a photo of yourself and your card handy. You'll finish your directory profile, agree to the Terms of Membership, and confirm the card for your membership, or add one if we don't have it.",
+      body4: "Nothing is charged when you set up.",
       button: "Sign in to the member portal",
       note: "You're listed in the member directory, with what you told us when you applied. You can change your profile — or hide yourself — any time at Profile.",
     },
     tokens: NAME,
   },
-  (t) => eyebrow(t.eyebrow) + h1(t.heading) + p(t.intro) + p(t.body2) + button(url("/sign-in"), t.button) + (t.note ? rule() + muted(t.note) : ""),
+  (t) => eyebrow(t.eyebrow) + h1(t.heading) + p(t.intro) + p(t.body2) + p(t.body3) + p(t.body4) + button(url("/sign-in"), t.button) + (t.note ? rule() + muted(t.note) : ""),
 );
 
 /**
