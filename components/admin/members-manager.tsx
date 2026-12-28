@@ -1681,7 +1681,7 @@ function BillingSection({
             canAct ? (
               <>
                 {/* Club billing: start it, keep it, or end it — Management; on a view-only copy, shown and switched off. */}
-                {snap.club && snap.club.canceling && (
+                {snap.club && snap.club.canceling && !snap.club.fromCoworks && (
                   act ? (
                     <button type="button" className={ACTION} disabled={pending} onClick={() => runCancel(() => keepClubBilling(memberId))}>
                       {pending ? "Saving…" : "Keep their membership"}
@@ -1799,7 +1799,8 @@ function BillingSection({
           )}
                 {mailboxActions}
                 {invoice}
-                {snap.club && !snap.club.canceling && !cancelling && (
+                {/* A Club plan Coworks still runs is changed in Coworks (or moved first) — lib/stripe/link.ts. */}
+                {snap.club && !snap.club.canceling && !cancelling && !snap.club.fromCoworks && (
                   act ? (
                     <button
                       type="button"

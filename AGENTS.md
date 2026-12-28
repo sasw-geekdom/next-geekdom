@@ -981,6 +981,23 @@ members use personal Gmail, and the hint hid their accounts.
     goodbye email. Tested on the sandbox (7 cases). Testing tip: the
     sandbox's real events also reach STAGING (older code, live database) —
     create a QA member only after its fixtures' events have landed.
+  - **A CLUB PLAN COWORKS STILL RUNS IS MIRRORED, NEVER ACTED ON**
+    (December 2026; `isCoworksClubSubscription` in lib/stripe/link.ts).
+    Geekdom launches the portals but KEEPS BILLING IN COWORKS until staff
+    move each member (mid-January, at their choosing). So for a "Club
+    Membership" subscription the site didn't make and nobody has moved:
+    the WEBHOOK keeps the record in step (status, next charge, last
+    payment) and sends NO email — Coworks sends its own; one that ENDS
+    keeps the member's status and sets `billingEnded` for staff to decide,
+    never cutting access; the MEMBER'S billing panel shows everything and
+    lets them update the card, but has no "Pay now" (`isPayableHere`),
+    "Cancel" or "Keep" — it points to club@ (refused on the server too);
+    MANAGEMENT'S cancel/keep refuse as well (change it in Coworks, or move
+    them first); the welcome flow's membership step says Coworks bills
+    them for now. "Move to Club billing" ends all of it for that member:
+    the site's own subscription, emails and controls take over. Tested on
+    the sandbox beside a site-made control: the same four events sent 0
+    emails and kept access, against 4 emails and canceled.
   - **REFRESH FROM STRIPE** ([lib/stripe/refresh.ts](lib/stripe/refresh.ts);
     Jesse, December 2026). A linked member's record keeps a COPY of their
     Club billing (subscription, status, next charge, cancel flag); on a
@@ -1546,9 +1563,9 @@ members use personal Gmail, and the hint hid their accounts.
   ([lib/invitations.ts](lib/invitations.ts)): pick a wave (not invited yet,
   haven't signed in, everyone, or a tag), tick or untick people, and see
   the email exactly as it renders — every admin reviews it there, so there
-  is no preview send (one existed and was removed). **LOCKED UNTIL
-  LAUNCH:** `INVITES_LIVE` is false, so nothing can be sent; the server
-  refuses a real wave however it's asked. Live, a wave sends at most 40 per click, one at a time,
+  is no preview send (one existed and was removed). **LIVE FOR LAUNCH**
+  (December 2026): `INVITES_LIVE` is true; Management sends, nothing goes
+  out on its own, and false locks the waves again. A wave sends at most 40 per click, one at a time,
   skipping anyone already invited or signed in, and stamps
   `portalInvitedAt`. The email (`portalInviteEmail`) tells them they're
   listed in the directory and where to change it — the directory is
@@ -1556,8 +1573,7 @@ members use personal Gmail, and the hint hid their accounts.
   **One member at a time, from the slide-out's Portal section** (Jesse,
   December 2026; [member-email-actions.ts](lib/admin/member-email-actions.ts)):
   "Send invitation" (then "Resend") sends the same email and stamps
-  `portalInvitedAt`, so waves skip them — EVERY admin, and it works BEFORE
-  launch (the waves stay locked). "Send a reminder" under Terms sends
+  `portalInvitedAt`, so waves skip them — EVERY admin. "Send a reminder" under Terms sends
   `termsReminderEmail` ("our terms have changed") only to someone who has
   signed in and hasn't agreed to the current version — a first visit asks
   anyway. Both confirm first, stamp the record, and log.

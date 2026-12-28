@@ -171,6 +171,17 @@ function LiveBillingDrawer({ open, onClose, billing, planName }: { open: boolean
                 View only on this copy of the site: this is your real billing, and nothing here can change it.
               </p>
             )}
+            {pastDue && b.coworks && !b.open && (
+              <div role="alert" className="flex gap-3 border border-geekdom-red/40 bg-bone-light p-4">
+                <AlertTriangle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-geekdom-red" strokeWidth={1.7} />
+                <div>
+                  <p className="font-medium text-graphite">Your last payment didn&rsquo;t go through.</p>
+                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                    {b.card ? `${b.card.brand} •••• ${b.card.last4} was declined. ` : ""}Update your card below and the payment is tried again on it. Your access continues while you sort it out.
+                  </p>
+                </div>
+              </div>
+            )}
             {pastDue && b.open && (
               <div role="alert" className="flex gap-3 border border-geekdom-red/40 bg-bone-light p-4">
                 <AlertTriangle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-geekdom-red" strokeWidth={1.7} />
@@ -199,7 +210,18 @@ function LiveBillingDrawer({ open, onClose, billing, planName }: { open: boolean
                   <span className="tabular-nums text-graphite">{longDate(b.periodEnd)}</span>
                 </p>
               </div>
-              {canceling ? (
+              {b.coworks ? (
+                // A Club plan Coworks still runs (lib/stripe/link.ts): shown, not changed from here.
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  {canceling
+                    ? `Your plan is set to end on ${longDate(b.periodEnd)}. To keep it, email`
+                    : "Billed monthly through Coworks for now, to the card below. The Club team will move it to Geekdom’s own billing and let you know first. To change or cancel your plan, email"}{" "}
+                  <a href="mailto:club@geekdom.com" className="text-graphite underline decoration-clay decoration-1 underline-offset-4">
+                    club@geekdom.com
+                  </a>
+                  .
+                </p>
+              ) : canceling ? (
                 <div className="flex flex-wrap items-center justify-between gap-3 border border-border bg-bone-light p-4">
                   <p className="text-sm text-graphite">Your membership ends on {longDate(b.periodEnd)}. You won&rsquo;t be charged again.</p>
                   <Button type="button" variant="ink" size="sm" disabled={pending || b.viewOnly} onClick={() => act(() => setCancelAtPeriodEnd(false))}>
@@ -302,7 +324,7 @@ function LiveBillingDrawer({ open, onClose, billing, planName }: { open: boolean
               ) : null}
             </FieldGroup>
 
-            {b.state === "active" && !b.viewOnly && (
+            {b.state === "active" && !b.viewOnly && !b.coworks && (
               <div className="border-t border-border pt-6">
                 <button
                   type="button"

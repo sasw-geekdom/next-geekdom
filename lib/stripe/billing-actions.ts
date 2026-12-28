@@ -8,7 +8,7 @@ import { requireMember } from "@/lib/auth/session";
 import { getMemberByEmail } from "@/lib/admin/queries";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
-import { customerForMember, isClubInvoice } from "@/lib/stripe/link";
+import { customerForMember, isCoworksClubSubscription, isPayableHere } from "@/lib/stripe/link";
 import { getStripe, stripeViewOnly, VIEW_ONLY_MESSAGE } from "@/lib/stripe/server";
 import { stripeConfigured } from "@/lib/stripe/billing";
 
@@ -52,6 +52,9 @@ async function ensureCustomer() {
   // The customer Stripe already has for their email (Coworks' usually), else a new one.
   await customerForMember(member);
 }
+
+/** Said wherever a member reaches for a Club plan Coworks still runs. */
+const COWORKS_BILLING_MESSAGE = "Your Club billing is still with Coworks for now. To change or cancel it, email club@geekdom.com and the Club team will sort it out.";
 
 const fail = (e: unknown): BillingResult => ({ ok: false, message: e instanceof Error ? e.message : "Something went wrong. Try again." });
 
@@ -107,7 +110,7 @@ export async function finishCardUpdate(setupIntentId: string): Promise<BillingRe
     const open = await stripe.invoices.list({ customer: m.stripeCustomerId!, status: "open", limit: 10 });
     let paid = 0;
     for (const inv of open.data) {
-      if (!inv.id || inv.amount_due <= 0 || !(await isClubInvoice(inv, { stripeSubscriptionId: m.stripeSubscriptionId }))) continue;
+      if (!inv.id || inv.amount_due <= 0 || !(await isPayableHere(inv, { stripeSubscriptionId: m.stripeSubscriptionId }))) continue;
       try {
         await stripe.invoices.pay(inv.id, { payment_method: pm });
         paid += inv.amount_due;
@@ -138,7 +141,7 @@ export async function payNow(): Promise<BillingResult> {
     // The Club's invoices only — never a Coworks invoice on the same customer.
     const open = await stripe.invoices.list({ customer: m.stripeCustomerId!, status: "open", limit: 10 });
     const due: typeof open.data = [];
-    for (const i of open.data) if (i.id && i.amount_due > 0 && (await isClubInvoice(i, { stripeSubscriptionId: m.stripeSubscriptionId }))) due.push(i);
+    for (const i of open.data) if (i.id && i.amount_due > 0 && (await isPayableHere(i, { stripeSubscriptionId: m.stripeSubscriptionId }))) due.push(i);
     if (!due.length) return { ok: true, message: "Nothing's owed — you're all set." };
     let paid = 0;
     for (const inv of due) {
@@ -166,6 +169,8 @@ export async function setCancelAtPeriodEnd(cancel: boolean, survey?: { reason?: 
   try {
     const m = await payer();
     if (!m.stripeSubscriptionId) throw new Error("There's no subscription on this account.");
+    // A Club plan Coworks still runs is changed in Coworks, by the Club team — not from here.
+    if (await isCoworksClubSubscription(await getStripe().subscriptions.retrieve(m.stripeSubscriptionId))) throw new Error(COWORKS_BILLING_MESSAGE);
     const sub = await getStripe().subscriptions.update(m.stripeSubscriptionId, { cancel_at_period_end: Boolean(cancel) });
     const reason = EXIT_REASON_IDS.includes(survey?.reason as ExitReason) ? (survey!.reason as ExitReason) : null;
     const note = typeof survey?.note === "string" ? survey.note.trim().slice(0, EXIT_NOTE_MAX) : "";

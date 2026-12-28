@@ -72,6 +72,38 @@ async function productNamesFor(subs: Stripe.Subscription[]): Promise<Map<string,
   return names;
 }
 
+/**
+ * A CLUB PLAN COWORKS STILL RUNS (December 2026 — Geekdom: members use the
+ * portal from launch, but billing stays in Coworks until staff move each
+ * member, mid-January). A "Club Membership" subscription Coworks made and
+ * nobody has moved yet: the site mirrors it on the member's record but
+ * never emails about it, never cuts access over it, and never lets anyone
+ * here pay, cancel or keep it — Coworks runs it. "Move to Club billing"
+ * marks it moved (isMovedSubscription), and from then the site's own
+ * subscription and emails take over.
+ */
+export async function isCoworksClubSubscription(sub: Stripe.Subscription): Promise<boolean> {
+  if (sub.metadata?.kind === "mailbox" || isMovedSubscription(sub) || isSiteSubscription(sub)) return false;
+  return isClubSubscriptionLive(sub);
+}
+
+/** The Coworks-run Club plan an invoice bills for, if it bills for one. */
+export async function isCoworksClubInvoice(inv: Stripe.Invoice): Promise<boolean> {
+  const subId = invoiceSubscriptionId(inv);
+  if (!subId) return false;
+  const sub = await getStripe().subscriptions.retrieve(subId).catch(() => null);
+  return Boolean(sub && (await isCoworksClubSubscription(sub)));
+}
+
+/**
+ * Can THIS SITE collect this invoice — "Pay now", or paying what's owed with
+ * a new card? The Club's own invoices only: never another Coworks plan's,
+ * and never a Club plan Coworks still runs (Coworks collects those).
+ */
+export async function isPayableHere(inv: Stripe.Invoice, member: { stripeSubscriptionId?: string | null; mailbox?: { subscriptionId?: string } | null }): Promise<boolean> {
+  return (await isClubInvoice(inv, member)) && !(await isCoworksClubInvoice(inv));
+}
+
 /** isClubSubscription, looking up the product names it needs (one read per product). */
 export async function isClubSubscriptionLive(sub: Stripe.Subscription): Promise<boolean> {
   if (sub.metadata?.kind === "mailbox") return false;

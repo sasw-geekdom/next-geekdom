@@ -36,7 +36,7 @@ import { TERMS_PATH } from "@/lib/terms";
 export type MembershipCase =
   | { kind: "team"; owner: string; company: string }
   | { kind: "complimentary"; label: string; until: string | null }
-  | { kind: "paying"; price: string; card: string | null; next: string | null }
+  | { kind: "paying"; price: string; card: string | null; next: string | null; coworks?: boolean }
   | { kind: "card"; card: string; other: string[] }
   | { kind: "none"; price: string; stripe: boolean };
 
@@ -499,7 +499,9 @@ function MembershipStep({
           </dl>
           {/* What happens next — autopay, and where the receipts live. */}
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Renews monthly{m.card ? ` on ${m.card}` : ""} — nothing to pay by hand. Receipts and your card are in Profile → Manage billing.
+            {m.coworks
+              ? `Billed monthly through Coworks for now${m.card ? `, on ${m.card}` : ""} — nothing to pay by hand. The Club team will move it to Geekdom’s own billing and let you know first; you’re never charged twice.`
+              : `Renews monthly${m.card ? ` on ${m.card}` : ""} — nothing to pay by hand. Receipts and your card are in Profile → Manage billing.`}
           </p>
           </div>
         );

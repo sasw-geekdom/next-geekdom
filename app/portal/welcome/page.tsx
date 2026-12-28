@@ -88,6 +88,8 @@ export default async function WelcomePage() {
         price: billing.price,
         card: billing.card ? `${billing.card.brand} •••• ${billing.card.last4}` : null,
         next: billing.periodEnd ? compDate(billing.periodEnd) : null,
+        // A Club plan Coworks still runs (lib/stripe/link.ts) says so.
+        coworks: billing.coworks,
       };
     } else if (billing?.card && member.stripeCustomerId) {
       // A card on file, no Club billing. Anything else they're paying (Coworks)?

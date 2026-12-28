@@ -22,7 +22,7 @@ import type { ApplicationDoc } from "@/lib/firebase/collections";
 import { logActivity } from "@/lib/admin/activity";
 import { ensureTeamFor } from "@/lib/teams";
 import { env } from "@/lib/env";
-import { isClubInvoice, isClubSubscriptionLive, isMovedSubscription } from "@/lib/stripe/link";
+import { isClubInvoice, isClubSubscriptionLive, isCoworksClubInvoice, isCoworksClubSubscription, isMovedSubscription } from "@/lib/stripe/link";
 import { claimEvent, markHandled, releaseEvent, type Claim } from "@/lib/stripe/webhook-claim";
 
 /*
@@ -357,6 +357,45 @@ async function syncSubscription(subscription: Stripe.Subscription) {
   const known = existing.data() as MemberDoc;
   if (subscription.id !== known.stripeSubscriptionId && !(await isClubSubscriptionLive(subscription))) return null;
 
+  // A CLUB PLAN COWORKS STILL RUNS (lib/stripe/link.ts): mirror it, quietly.
+  // Billing stays in Coworks until staff move each member, so Coworks sends
+  // the receipts and the card-declined notes — the site sends nothing — and
+  // a Coworks plan ending is NOT proof the member left (a failed card, a
+  // Coworks mix-up): the status stays and staff see "Club billing ended",
+  // exactly as the pre-launch refresh did (lib/stripe/refresh.ts). Returning
+  // null skips subscriptionEmails.
+  if (await isCoworksClubSubscription(subscription)) {
+    const live = subscription.status === "active" || subscription.status === "trialing" || subscription.status === "past_due";
+    if (live) {
+      const status = toMemberStatus(subscription.status);
+      await ref.set(
+        {
+          stripeSubscriptionId: subscription.id,
+          status,
+          currentPeriodEnd: toTimestamp(periodEnd(subscription)),
+          cancelAtPeriodEnd: subscription.cancel_at_period_end,
+          billingEnded: null,
+          updatedAt: Timestamp.now(),
+        },
+        { merge: true },
+      );
+      await syncTeamStatus(ref.id, status);
+    } else if (!known.stripeSubscriptionId || known.stripeSubscriptionId === subscription.id) {
+      const at = subscription.ended_at ? new Date(subscription.ended_at * 1000).toISOString() : new Date().toISOString();
+      await ref.set(
+        {
+          stripeSubscriptionId: null,
+          currentPeriodEnd: null,
+          cancelAtPeriodEnd: false,
+          billingEnded: { at, subscriptionId: subscription.id, seenAt: new Date().toISOString() },
+          updatedAt: Timestamp.now(),
+        },
+        { merge: true },
+      );
+    }
+    return null;
+  }
+
   const status = toMemberStatus(subscription.status);
   await ref.set(
     {
@@ -432,6 +471,8 @@ async function invoicePaid(inv: Stripe.Invoice) {
   if (!(await isClubInvoice(inv, m))) return; // a Coworks charge — Coworks sends its own receipt
   await ref.set({ lastPaymentAt: Timestamp.now(), lastPaymentCents: inv.amount_paid, updatedAt: Timestamp.now() }, { merge: true });
   if (!m.email) return;
+  // A Club plan Coworks still runs: the payment is on the record, and Coworks sends the receipt.
+  if (await isCoworksClubInvoice(inv)) return;
   const mail = receiptEmail({
     name: m.name,
     amount: usd(inv.amount_paid, inv.currency),
@@ -470,6 +511,7 @@ async function invoiceFailed(inv: Stripe.Invoice) {
   const m = existing.data() as MemberDoc;
   if (!m.email) return;
   if (!(await isClubInvoice(inv, m))) return; // a Coworks charge failing is Coworks' to tell them
+  if (await isCoworksClubInvoice(inv)) return; // so is a Club plan Coworks still runs
   // The subscription's own update event moves them to past due; this is the email.
   const mail = paymentFailedEmail({ name: m.name, amount: usd(inv.amount_due, inv.currency), card: await invoiceCard(inv) });
   await sendSafely({ to: m.email, mail: mail });

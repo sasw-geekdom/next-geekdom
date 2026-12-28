@@ -12,7 +12,7 @@ import { COLLECTIONS, type MemberDoc } from "@/lib/firebase/collections";
 import { logActivity } from "@/lib/admin/activity";
 import { getStripe, periodEnd, stripeViewOnly, toMemberStatus, VIEW_ONLY_MESSAGE } from "@/lib/stripe/server";
 import { cardOf, getBilling, type BillingView } from "@/lib/stripe/billing";
-import { findBestCustomer, isSiteSubscription, linkMember, summarize } from "@/lib/stripe/link";
+import { findBestCustomer, isCoworksClubSubscription, isSiteSubscription, linkMember, summarize } from "@/lib/stripe/link";
 import { compActive } from "@/lib/perks";
 import { env } from "@/lib/env";
 import { planOf } from "@/lib/membership";
@@ -596,6 +596,12 @@ async function clubOf(memberId: string) {
   if (!m.stripeSubscriptionId) throw new Error("They have no Club subscription. Set their status instead.");
   const sub = await getStripe().subscriptions.retrieve(m.stripeSubscriptionId);
   if (sub.status === "canceled" || sub.status === "incomplete_expired") throw new Error("Their subscription has already ended.");
+  // A Club plan Coworks still runs: the site sends no emails about it and
+  // doesn't end access over it, so canceling or keeping it from here would
+  // promise what won't happen. End it in Coworks, or move them first.
+  if (await isCoworksClubSubscription(sub)) {
+    throw new Error("Their Club billing is still run by Coworks. Change or cancel it in Coworks — or move them to Club billing first, then manage it here.");
+  }
   return { ref, m, sub };
 }
 

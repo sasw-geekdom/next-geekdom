@@ -4,6 +4,7 @@ import type Stripe from "stripe";
 import { getStripe, stripeViewOnly } from "@/lib/stripe/server";
 import { env } from "@/lib/env";
 import type { MemberDoc } from "@/lib/firebase/collections";
+import { isCoworksClubSubscription, invoiceSubscriptionId } from "@/lib/stripe/link";
 
 /*
   A MEMBER'S BILLING, READ FROM STRIPE — what the portal's billing panel and
@@ -66,6 +67,12 @@ export interface BillingView {
   upcoming: { kind: "renewal" | "resumes"; date: string; amount: string; periodStart: string; periodEnd: string | null } | null;
   /** Billing is view-only on this copy (STRIPE_VIEW_ONLY): show it, offer nothing that changes it. */
   viewOnly: boolean;
+  /**
+   * The membership is a Club plan COWORKS STILL RUNS (lib/stripe/link.ts):
+   * shown in full, the card can be updated, but nothing here pays, cancels
+   * or keeps it — the panel points to club@. False once staff move them.
+   */
+  coworks: boolean;
 }
 
 /** Is Stripe connected on this copy of the site? */
@@ -163,8 +170,12 @@ async function readBilling(member: { stripeCustomerId: string; stripeSubscriptio
       pdf: i.invoice_pdf ?? null,
       hosted: i.hosted_invoice_url ?? null,
     }));
+  // A Club plan Coworks still runs is Coworks' to collect: its invoices get no "Pay now" here.
+  const coworks = Boolean(sub && (await isCoworksClubSubscription(sub)));
   // The Club's own unpaid invoice — never a Coworks one on the same customer (it'd get "Pay now").
-  const openInv = list.data.find((i) => i.status === "open" && i.amount_due > 0 && !otherPlanOf(i, member.stripeSubscriptionId ?? null));
+  const openInv = list.data.find(
+    (i) => i.status === "open" && i.amount_due > 0 && !otherPlanOf(i, member.stripeSubscriptionId ?? null) && !(coworks && invoiceSubscriptionId(i) === sub!.id),
+  );
 
   const state: BillingView["state"] = !sub
     ? "none"
@@ -208,5 +219,6 @@ async function readBilling(member: { stripeCustomerId: string; stripeSubscriptio
     open: openInv ? { id: openInv.id ?? "", amount: money(openInv.amount_due, openInv.currency) } : null,
     upcoming,
     viewOnly: stripeViewOnly(),
+    coworks,
   };
 }
