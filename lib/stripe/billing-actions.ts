@@ -56,7 +56,15 @@ async function ensureCustomer() {
 /** Said wherever a member reaches for a Club plan Coworks still runs. */
 const COWORKS_BILLING_MESSAGE = "Your Club billing is still with Coworks for now. To change or cancel it, email club@geekdom.com and the Club team will sort it out.";
 
-const fail = (e: unknown): BillingResult => ({ ok: false, message: e instanceof Error ? e.message : "Something went wrong. Try again." });
+/** Our own messages and a bank's decline are written for people; Stripe's other errors ("No such customer: cus_…") aren't. */
+const fail = (e: unknown): BillingResult => {
+  const type = (e as { type?: string })?.type;
+  if (typeof type === "string" && type.startsWith("Stripe") && type !== "StripeCardError") {
+    console.error("[billing] Stripe refused", type, (e as Error).message);
+    return { ok: false, message: "We couldn't reach your billing just now. Try again in a moment, or email club@geekdom.com." };
+  }
+  return { ok: false, message: e instanceof Error ? e.message : "Something went wrong. Try again." };
+};
 
 function refresh() {
   revalidatePath("/portal/profile");

@@ -216,10 +216,15 @@ export async function customerForMember(member: { id: string; email: string; nam
     return best.id;
   }
   const email = member.email.trim().toLowerCase();
-  const c = await getStripe().customers.create(
-    { email, name: member.name ?? undefined, metadata: { app: "next-geekdom", memberId: member.id } },
-    { idempotencyKey: idempotencyKey("customer", [member.id, email, member.name ?? null]) },
-  );
+  const create = (again: string | null) =>
+    getStripe().customers.create(
+      { email, name: member.name ?? undefined, metadata: { app: "next-geekdom", memberId: member.id } },
+      { idempotencyKey: idempotencyKey("customer", [member.id, email, member.name ?? null, ...(again ? [again] : [])]) },
+    );
+  let c = await create(null);
+  // A repeated key replays the FIRST answer for a day, even if that customer
+  // has been deleted since — and then no card could be saved. Make a new one.
+  for (let i = 0; i < 5 && (await getStripe().customers.retrieve(c.id)).deleted; i++) c = await create(c.id);
   await getAdminDb().collection(COLLECTIONS.members).doc(member.id).set({ stripeCustomerId: c.id, updatedAt: Timestamp.now() }, { merge: true });
   return c.id;
 }

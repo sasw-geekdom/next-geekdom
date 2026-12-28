@@ -22,16 +22,10 @@ export const metadata = { title: "Welcome" };
   they finish or put it off). Two steps, then on to the portal:
 
     1. YOUR PROFILE   photo, headline, bio, links — how members find them
-    2. YOUR MEMBERSHIP what applies to them, said plainly, without a price
-                       (lib/portal/membership-case.ts):
-         team          on someone's Team membership — the owner pays
-         complimentary a perk tag (DEVSA community) — until <date>
-         paying        a Club subscription — "you're all set"
-         card          a card on file, no Club billing yet (most Coworks-
-                       era members) — the Club team starts it, timed so
-                       nobody is charged twice
-         none          nothing on Stripe — add a card now, or later from Profile
-         unknown       Stripe couldn't be read — says so, asks for nothing
+    2. YOUR MEMBERSHIP the card on file: confirm it, change it, or add one.
+                       REQUIRED for everyone but a teammate, complimentary
+                       members included, and never a price
+                       (lib/portal/card-rule.ts).
 
   Before deciding, it LINKS them to their Stripe customer by email
   (lib/stripe/link.ts) if they aren't linked — read-only on Stripe.
@@ -56,7 +50,7 @@ export default async function WelcomePage() {
           preview
           topicSuggestions={(await suggestedTopics())}
           member={{ name: user.name ?? "Geekdom team", photo: null, plan: "Solo", profile: { headline: "", role: "", company: "", audience: "", askMeAbout: [], lookingFor: "", bio: "", website: "", linkedin: "", listed: true }, termsAgreed: false }}
-          membership={{ kind: "complimentary", label: "DEVSA community", until: compDate(new Date(new Date().getTime() + 365 * 86_400_000).toISOString()) }}
+          membership={{ kind: "complimentary", label: "DEVSA community", until: compDate(new Date(new Date().getTime() + 365 * 86_400_000).toISOString()), card: null, canAdd: true }}
         />
       </PortalPage>
     );

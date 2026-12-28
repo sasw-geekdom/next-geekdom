@@ -414,20 +414,40 @@ export function CardSetup({ onSaved }: { onSaved: (message: string) => void }) {
   const [clientSecret, setClientSecret] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
+  const [attempt, setAttempt] = React.useState(0);
 
   React.useEffect(() => {
     let live = true;
-    startCardUpdate().then((res) => {
-      if (!live) return;
-      if (res.ok && res.clientSecret) setClientSecret(res.clientSecret);
-      else setError(res.message || "Couldn't open the card form. Try again.");
-    });
+    startCardUpdate()
+      .catch(() => ({ ok: false, message: "", clientSecret: undefined }))
+      .then((res) => {
+        if (!live) return;
+        if (res.ok && res.clientSecret) setClientSecret(res.clientSecret);
+        else setError(res.message || "Couldn't open the card form. Try again.");
+      });
     return () => {
       live = false;
     };
-  }, []);
+  }, [attempt]);
 
-  if (error && !clientSecret) return <p role="alert" className="text-sm text-geekdom-red">{error}</p>;
+  // Never a dead end: the welcome flow can't be finished without this form.
+  if (error && !clientSecret)
+    return (
+      <div className="flex flex-col items-start gap-3">
+        <p role="alert" className="text-sm text-geekdom-red">{error}</p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            setError(null);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          Try again
+        </Button>
+      </div>
+    );
   if (!clientSecret) return <p className="border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">Loading the secure card form…</p>;
 
   return (
@@ -435,6 +455,7 @@ export function CardSetup({ onSaved }: { onSaved: (message: string) => void }) {
       <Elements stripe={getStripeJs()} options={{ clientSecret, appearance: APPEARANCE, fonts: FONTS }}>
         <CardForm
           onDone={async (id) => {
+            setError(null);
             setSaving(true);
             const res = await finishCardUpdate(id);
             setSaving(false);

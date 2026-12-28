@@ -17,7 +17,8 @@ import { peopleToMeet, type PersonToMeet } from "@/lib/portal/people-actions";
 import { finishWelcome } from "@/lib/portal/onboarding-actions";
 import { acceptTerms } from "@/lib/portal/terms-actions";
 import { TERMS_PATH } from "@/lib/terms";
-import type { MembershipCase } from "@/lib/portal/membership-case";
+import { CONTACT_EMAIL } from "@/lib/site";
+import { needsCard, type MembershipCase } from "@/lib/portal/card-rule";
 
 /*
   THE WELCOME FLOW (app/portal/welcome) — five short steps, in the
@@ -27,14 +28,9 @@ import type { MembershipCase } from "@/lib/portal/membership-case";
   photo, a headline and "About you" (links are optional). proxy.ts keeps
   every other portal page behind it until it's finished.
 
-  A CARD IS NOT REQUIRED, AND NO PRICE IS SHOWN (Jesse, December 28, 2026):
-  26 of the first 77 members had no card, and billing doesn't start until
-  mid-January — asking for one at the door was a poor welcome. They can add
-  it here or later; the dashboard reminds them.
-
-  THE TERMS OF MEMBERSHIP are agreed on their own step, with the directory
-  switch. Required: the portal stays closed until it's recorded
-  (lib/portal/gate.ts).
+  A CARD ON FILE IS REQUIRED (lib/portal/card-rule.ts): confirm the one
+  Stripe has, change it, or add one — complimentary members too. No price is
+  shown. finishWelcome checks it again on the server.
 */
 
 interface Props {
@@ -74,12 +70,12 @@ interface Props {
 const STEPS = ["Your photo", "About you", "The terms", "Membership", "You're in"];
 
 /** Sample cases for the staff preview's "Preview as" switch. */
+const SAMPLE_CARD = { label: "Visa •••• 4242", exp: "08/29", expired: false };
 const PREVIEW_CASES: { label: string; m: MembershipCase }[] = [
-  { label: "Complimentary", m: { kind: "complimentary", label: "DEVSA community", until: "November 19, 2027" } },
-  { label: "Paying", m: { kind: "paying", card: "Visa •••• 4242" } },
-  { label: "Billed by Coworks", m: { kind: "paying", card: "Visa •••• 4242", coworks: true } },
-  { label: "Card on file", m: { kind: "card", card: "Visa •••• 4242", other: ["Community Membership"] } },
-  { label: "Nothing on file", m: { kind: "none", canAdd: true } },
+  { label: "Billed by Coworks", m: { kind: "paying", coworks: true, card: SAMPLE_CARD, canAdd: true } },
+  { label: "Card on file", m: { kind: "unbilled", other: [], card: SAMPLE_CARD, canAdd: true } },
+  { label: "No card", m: { kind: "unbilled", other: [], card: null, canAdd: true } },
+  { label: "Complimentary", m: { kind: "complimentary", label: "DEVSA community", until: "November 19, 2027", card: null, canAdd: true } },
   { label: "Teammate", m: { kind: "team", owner: "Ana Planner", company: "QA Clinic Group" } },
 ];
 
@@ -88,12 +84,21 @@ export function WelcomeFlow({ member, membership, preview = false, topicSuggesti
   // Back where they stopped — their answers are saved, so starting over at step 1 only felt like it.
   const [step, setStep] = React.useState(Math.min(Math.max(startStep, 0), 3));
   const [leaving, setLeaving] = React.useState(false);
+  const [blocked, setBlocked] = React.useState<string | null>(null);
   const [p, setP] = React.useState(member.profile);
   const [photo, setPhoto] = React.useState<string | null>(member.photo);
 
   async function done(to = "/portal") {
     setLeaving(true);
-    await finishWelcome();
+    setBlocked(null);
+    const res = await finishWelcome().catch(() => ({ ok: false, message: "Something went wrong. Try again." }));
+    if (!res.ok) {
+      // The server says a card is still missing (or couldn't check): back to that step.
+      setLeaving(false);
+      setBlocked(res.message);
+      router.refresh();
+      return go(3);
+    }
     router.push(to);
   }
 
@@ -129,7 +134,7 @@ export function WelcomeFlow({ member, membership, preview = false, topicSuggesti
         <AboutStep name={member.name} p={p} setP={setP} preview={preview} prefilled={prefilled} topicSuggestions={topicSuggestions} onNext={() => go(2)} onBack={() => go(0)} />
       )}
       {step === 2 && <TermsStep name={member.name} p={p} setP={setP} agreedAlready={member.termsAgreed} preview={preview} onNext={() => go(3)} onBack={() => go(1)} />}
-      {step === 3 && <MembershipStep membership={membership} plan={member.plan} preview={preview} onNext={() => go(4)} onBack={() => go(2)} />}
+      {step === 3 && <MembershipStep membership={membership} plan={member.plan} preview={preview} blocked={blocked} onNext={() => go(4)} onBack={() => go(2)} />}
       {step === 4 && (
         <section className="border border-border bg-bone-light p-6 sm:p-8">
           <h2 className={cn(HEADING.subhead, "text-graphite")}>You&rsquo;re in.</h2>
@@ -447,124 +452,116 @@ function TermsStep({
   );
 }
 
+/** Step 4 — what applies to them, and the card on file: confirm it, change it, or add one. */
 function MembershipStep({
   membership,
   plan,
   preview,
+  blocked,
   onNext,
   onBack,
 }: {
   membership: MembershipCase;
   plan: string;
   preview: boolean;
+  /** Why the server sent them back here, if it did. */
+  blocked: string | null;
   onNext: () => void;
   onBack: () => void;
 }) {
+  const router = useRouter();
+  const [retrying, startRetry] = React.useTransition();
   const [saved, setSaved] = React.useState<string | null>(null);
-  const [adding, setAdding] = React.useState(false);
+  const [changing, setChanging] = React.useState(false);
   const [previewAs, setPreviewAs] = React.useState(0);
   const m = preview ? PREVIEW_CASES[previewAs].m : membership;
+  const card = m.kind === "team" || m.kind === "unknown" ? null : m.card;
+  const missing = needsCard(m) && !saved;
+  const form = missing || changing;
 
-  const body = (() => {
+  const about = (() => {
     switch (m.kind) {
       case "team":
-        return <p className="leading-relaxed text-graphite">Your membership is part of {m.company || `${m.owner}'s team`}, and {m.owner} handles the billing. Nothing to set up.</p>;
-      case "complimentary":
-        return (
-          <p className="leading-relaxed text-graphite">
-            Your membership is complimentary{m.until ? ` until ${m.until}` : ""}, courtesy of {m.label}. Nothing to pay{m.until ? " until then — we'll remind you before it ends" : ""}.
-          </p>
-        );
-      case "paying":
-        return (
-          <div className="flex flex-col gap-4">
-          <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-            <dt className="text-muted-foreground">Plan</dt>
-            <dd className="text-graphite">Club · {plan}</dd>
-            {m.card && (
-              <>
-                <dt className="text-muted-foreground">Card</dt>
-                <dd className="text-graphite">{m.card}</dd>
-              </>
-            )}
-          </dl>
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            {m.coworks
-              ? "Nothing changes today. Your billing stays exactly as it is, through Coworks. The Club team will let you know before that changes, and you’re never charged twice."
-              : "Renews monthly — nothing to pay by hand. Receipts and your card are in Profile → Manage billing."}
-          </p>
-          </div>
-        );
-      case "card":
-        // A different card: Stripe's form, same as Manage billing (it becomes the card on file).
-        if (adding && !saved) {
-          return preview ? (
-            <p className="border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
-              Members change their card here with Stripe&rsquo;s secure card form. (Off in the preview.)
-            </p>
-          ) : (
-            <CardSetup onSaved={(msg) => setSaved(msg)} />
-          );
-        }
-        return (
-          <div className="flex flex-col gap-3 leading-relaxed text-graphite">
-            {m.card && <p>
-              We found your card on file from Geekdom: <span className="tabular-nums">{m.card}</span>.
-              {!saved && (
-                <>
-                  {" "}
-                  <button type="button" onClick={() => setAdding(true)} className="text-graphite underline decoration-clay decoration-1 underline-offset-2">
-                    Use a different card
-                  </button>
-                </>
-              )}
-            </p>}
-            {saved && <p className="text-sm text-graphite">{saved}</p>}
-            {m.other.length > 0 ? (
-              <p className="text-muted-foreground">
-                You&rsquo;re paying for {m.other.join(", ")} through Coworks. Nothing changes today, and there&rsquo;s nothing for you to do. The Club team will let you know before it does, and you&rsquo;re never charged twice.
-              </p>
-            ) : (
-              <p className="text-muted-foreground">The Club team will start your Club billing on this card and let you know first. Nothing for you to do.</p>
-            )}
-          </div>
-        );
-      case "none":
-        return saved ? (
-          <p className="leading-relaxed text-graphite">
-            {saved} Nothing is charged today — the Club team confirms your start date by email first.
-          </p>
-        ) : adding && preview ? (
-          <p className="border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
-            Members add their card here with Stripe&rsquo;s secure card form — the same one as Manage billing. (Off in the preview.)
-          </p>
-        ) : adding ? (
-          <CardSetup onSaved={(msg) => setSaved(msg)} />
-        ) : (
-          <div className="flex flex-col gap-3">
-            <p className="leading-relaxed text-graphite">
-              You&rsquo;re a member, and there&rsquo;s nothing to pay today. There&rsquo;s no card on file for your membership yet, so add one now or later from your
-              profile.
-            </p>
-            <p className="leading-relaxed text-muted-foreground">Nothing is charged until the Club team confirms your start date by email.</p>
-            {m.canAdd && (
-              <Button type="button" variant="outline" className="self-start" onClick={() => setAdding(true)}>
-                Add a card now
-              </Button>
-            )}
-          </div>
-        );
+        return `Your membership is part of ${m.company || `${m.owner}’s team`}, and ${m.owner} handles the billing. Nothing to set up.`;
       case "unknown":
-        return (
-          <p className="leading-relaxed text-graphite">
-            We couldn&rsquo;t load your billing just now. Nothing has changed, and you don&rsquo;t need to do anything. It&rsquo;s under Profile whenever you want to
-            check it.
-          </p>
-        );
+        return "We couldn’t load your billing just now. Everything you’ve entered is saved. Try again in a moment.";
+      case "complimentary":
+        return `Your membership is complimentary${m.until ? ` until ${m.until}` : ""}, courtesy of ${m.label}. ${
+          m.until ? "We keep a card on file so it carries on without a gap. Nothing is charged before then, and we’ll email you before it ends." : "We keep a card on file for every member. Your membership isn’t charged to it."
+        }`;
+      case "paying":
+        return m.coworks
+          ? "This is the card for your membership. Nothing changes today: your billing stays as it is, through Coworks. The Club team will let you know before that changes, and you’re never charged twice."
+          : "This is the card for your membership. It renews monthly, with nothing to pay by hand.";
+      case "unbilled":
+        return m.other.length
+          ? `You’re paying for ${m.other.join(", ")} through Coworks, and nothing changes today. This card is for your Club membership. The Club team will let you know before it’s used, and you’re never charged twice.`
+          : "This is the card for your membership, so payments take care of themselves. Nothing is charged today. The Club team will email you before your billing starts.";
     }
   })();
 
-  const title = { team: "You're on a team membership.", complimentary: "Your membership is on us.", paying: "You're all set.", card: "Your billing is in hand.", none: "Your membership.", unknown: "Your membership." }[m.kind];
+  const title =
+    m.kind === "team"
+      ? "You're on a team membership."
+      : m.kind === "unknown"
+        ? "Your membership."
+        : form
+          ? card?.expired
+            ? "Your card has expired."
+            : card
+              ? "Change your card."
+              : "Add your card."
+          : saved
+            ? "Your card is saved."
+            : card
+              ? "Is this still the right card?"
+              : "Your membership.";
+
+  const body = (
+    <div className="flex flex-col gap-5">
+      {blocked && missing && (
+        <p role="alert" className="text-sm text-geekdom-red">
+          {blocked}
+        </p>
+      )}
+      <p className="max-w-xl leading-relaxed text-graphite">{about}</p>
+      {saved && !changing ? (
+        <p role="status" className="border-l-2 border-clay pl-3 text-graphite">
+          {saved}
+        </p>
+      ) : (
+        card && (
+          <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+            <dt className="text-muted-foreground">Plan</dt>
+            <dd className="text-graphite">Club · {plan}</dd>
+            <dt className="text-muted-foreground">Card on file</dt>
+            <dd className="tabular-nums text-graphite">
+              {card.label}
+              <span className="text-muted-foreground">
+                {" "}
+                · {card.expired ? "expired" : "expires"} {card.exp}
+              </span>
+            </dd>
+          </dl>
+        )
+      )}
+      {form &&
+        (preview ? (
+          <p className="border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
+            Members enter their card here in Stripe&rsquo;s secure form, and can&rsquo;t continue until it&rsquo;s saved. (Off in the preview.)
+          </p>
+        ) : (
+          <CardSetup
+            onSaved={(message) => {
+              setSaved(message);
+              setChanging(false);
+              // The page re-reads the card, so leaving this step and coming back still shows it.
+              router.refresh();
+            }}
+          />
+        ))}
+    </div>
+  );
 
   return (
     <section className="flex flex-col gap-6 border border-border bg-bone-light p-6 sm:p-8">
@@ -580,7 +577,7 @@ function MembershipStep({
                 aria-checked={previewAs === i}
                 onClick={() => {
                   setPreviewAs(i);
-                  setAdding(false);
+                  setChanging(false);
                   setSaved(null);
                 }}
                 className={cn(
@@ -599,13 +596,40 @@ function MembershipStep({
       </div>
       {body}
       <div className="flex flex-wrap items-center gap-4 border-t border-border pt-6">
-        {/* Never blocked by a card — see the note at the top. */}
-        <Button type="button" variant="ink" onClick={onNext}>
-          {m.kind === "none" && !saved ? "Continue without a card" : "Continue"}
-        </Button>
+        {/* One main button at a time: while the form is open, that's its own "Save card". */}
+        {m.kind === "unknown" ? (
+          <Button type="button" variant="ink" disabled={retrying} onClick={() => startRetry(() => router.refresh())}>
+            {retrying ? "Trying…" : "Try again"}
+          </Button>
+        ) : (
+          (!form || preview) && (
+            <Button type="button" variant="ink" onClick={onNext}>
+              {card && !saved && !form ? "Yes, use this card" : "Continue"}
+            </Button>
+          )
+        )}
+        {card && !form && m.kind !== "team" && m.kind !== "unknown" && m.canAdd && (
+          <button type="button" onClick={() => setChanging(true)} className="text-sm text-graphite underline decoration-clay decoration-1 underline-offset-4">
+            Use a different card
+          </button>
+        )}
+        {changing && !missing && (
+          <button type="button" onClick={() => setChanging(false)} className="text-sm text-graphite underline decoration-clay decoration-1 underline-offset-4">
+            Keep the card on file
+          </button>
+        )}
         <button type="button" onClick={onBack} className="text-sm text-muted-foreground underline underline-offset-2 hover:text-graphite">
           Back
         </button>
+        {m.kind === "unknown" && (
+          <span className="text-sm text-muted-foreground">
+            Still stuck? Email{" "}
+            <a href={`mailto:${CONTACT_EMAIL}`} className="text-graphite underline decoration-clay decoration-1 underline-offset-2">
+              {CONTACT_EMAIL}
+            </a>
+            .
+          </span>
+        )}
       </div>
     </section>
   );

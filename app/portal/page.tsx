@@ -3,6 +3,7 @@ import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { Suspense } from "react";
 import { requirePortalMember } from "@/lib/portal/gate";
 import { membershipCase } from "@/lib/portal/membership-case";
+import { needsCard } from "@/lib/portal/card-rule";
 import { isAdmin, ROLE_LABELS, type AdminRole } from "@/lib/auth/roles";
 import { getMemberByEmail } from "@/lib/admin/queries";
 import { getUpcomingEvents } from "@/lib/content/events";
@@ -120,10 +121,9 @@ export default async function PortalHome() {
   return (
     <PortalPage eyebrow="Member portal" title={first ? `Welcome${firstVisit ? "" : " back"}, ${first}.` : "Welcome."}>
       {/*
-        THE BILLING REMINDER — remind, don't block (Geekdom's call). Only for
-        a member with NOTHING on file (lib/portal/membership-case.ts): not
-        complimentary, not on a team, no card, no Coworks plan. The welcome
-        flow lets them in without a card, so this is where they're asked.
+        THE BILLING REMINDER — a backstop: the welcome flow requires a card
+        (lib/portal/card-rule.ts), so this is for one that has since expired
+        or been removed, before their Club billing starts.
         It reads Stripe, so it streams in — the dashboard never waits for it.
       */}
       {member && !member.stripeSubscriptionId && (
@@ -442,13 +442,13 @@ export default async function PortalHome() {
   );
 }
 
-/** "Add a card" — only when there's truly nothing on file; silent if Stripe can't be read. */
+/** "Add a card" — when there's none on file, or it expired; silent if Stripe can't be read. */
 async function CardReminder({ member }: { member: Parameters<typeof membershipCase>[0] }) {
   const m = await membershipCase(member);
-  if (m.kind !== "none" || !m.canAdd) return null;
+  if (!needsCard(m)) return null;
   return (
     <p className="mb-6 flex flex-wrap items-center justify-between gap-3 border-l-2 border-clay bg-bone-light px-4 py-3 text-sm text-graphite">
-      <span>Your Club billing isn&rsquo;t set up yet. Add a card — nothing is charged until the Club team starts it.</span>
+      <span>{m.kind === "complimentary" ? "Your membership needs a card on file. Nothing is charged while it’s complimentary." : "Your membership needs a card on file. Nothing is charged until the Club team starts your billing."}</span>
       <Link href="/portal/profile#billing" className={cn("text-sm", LINK_ARROW)}>
         Add a card
         <ArrowRight aria-hidden="true" className={ARROW.internal} />

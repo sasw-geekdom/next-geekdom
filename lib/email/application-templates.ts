@@ -140,7 +140,7 @@ export const applicationApprovedCompEmail = editable<{ name: string; plan?: Plan
       preheader: "Your application was approved, and your membership is complimentary. Sign in to get started.",
       ...yes,
       body2: "Your {plan} membership is complimentary, courtesy of {perk}. There's nothing to pay.",
-      body3: "Start by signing in to the member portal with this email address — no password — and filling in your profile, so members know who you are and what to ask you about.",
+      body3: "Start by signing in to the member portal with this email address — no password — and filling in your profile, so members know who you are and what to ask you about. We'll also ask for a card to keep on file. Nothing is charged while your membership is complimentary.",
       button: "Sign in to the member portal",
     },
     tokens: (v) => ({ ...NAME(v), plan: planOf(v.plan).name, perk: v.perk }),
