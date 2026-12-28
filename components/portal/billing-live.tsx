@@ -210,7 +210,7 @@ function LiveBillingDrawer({ open, onClose, billing, planName }: { open: boolean
                   <span className="tabular-nums text-graphite">{longDate(b.periodEnd)}</span>
                 </p>
               </div>
-              {b.coworks ? (
+              {b.coworks && !(canceling && b.canUndo) ? (
                 // A Club plan Coworks still runs (lib/stripe/link.ts): shown, not changed from here.
                 <p className="text-sm leading-relaxed text-muted-foreground">
                   {canceling

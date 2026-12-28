@@ -8,7 +8,7 @@ import { requireMember } from "@/lib/auth/session";
 import { getMemberByEmail } from "@/lib/admin/queries";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
-import { customerForMember, isCoworksClubSubscription, isPayableHere } from "@/lib/stripe/link";
+import { CANCELED_HERE, customerForMember, isCanceledHere, isCoworksClubSubscription, isPayableHere, KEPT_HERE } from "@/lib/stripe/link";
 import { getStripe, stripeViewOnly, VIEW_ONLY_MESSAGE } from "@/lib/stripe/server";
 import { stripeConfigured } from "@/lib/stripe/billing";
 
@@ -170,8 +170,13 @@ export async function setCancelAtPeriodEnd(cancel: boolean, survey?: { reason?: 
     const m = await payer();
     if (!m.stripeSubscriptionId) throw new Error("There's no subscription on this account.");
     // A Club plan Coworks still runs is changed in Coworks, by the Club team — not from here.
-    if (await isCoworksClubSubscription(await getStripe().subscriptions.retrieve(m.stripeSubscriptionId))) throw new Error(COWORKS_BILLING_MESSAGE);
-    const sub = await getStripe().subscriptions.update(m.stripeSubscriptionId, { cancel_at_period_end: Boolean(cancel) });
+    // The exception is undoing a cancellation Management made HERE: the email about it offers exactly that.
+    const now = await getStripe().subscriptions.retrieve(m.stripeSubscriptionId);
+    if ((await isCoworksClubSubscription(now)) && (cancel || !isCanceledHere(now))) throw new Error(COWORKS_BILLING_MESSAGE);
+    const sub = await getStripe().subscriptions.update(m.stripeSubscriptionId, {
+      cancel_at_period_end: Boolean(cancel),
+      ...(cancel ? {} : { metadata: { [CANCELED_HERE]: "", [KEPT_HERE]: new Date().toISOString() } }),
+    });
     const reason = EXIT_REASON_IDS.includes(survey?.reason as ExitReason) ? (survey!.reason as ExitReason) : null;
     const note = typeof survey?.note === "string" ? survey.note.trim().slice(0, EXIT_NOTE_MAX) : "";
     const cancellation: Cancellation = { by: "member", how: "end_of_period", reason, note, at: new Date().toISOString() };

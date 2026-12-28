@@ -22,7 +22,7 @@ import type { ApplicationDoc } from "@/lib/firebase/collections";
 import { logActivity } from "@/lib/admin/activity";
 import { ensureTeamFor } from "@/lib/teams";
 import { env } from "@/lib/env";
-import { isClubInvoice, isClubSubscriptionLive, isCoworksClubInvoice, isCoworksClubSubscription, isMovedSubscription } from "@/lib/stripe/link";
+import { isClubInvoice, isClubSubscriptionLive, isCanceledHere, isCoworksClubInvoice, isCoworksClubSubscription, isMovedSubscription, KEPT_HERE } from "@/lib/stripe/link";
 import { claimEvent, markHandled, releaseEvent, type Claim } from "@/lib/stripe/webhook-claim";
 
 /*
@@ -124,7 +124,11 @@ export async function POST(request: Request) {
         // the SDK returns it in the version this code is written against.
         // (A canceled subscription can still be retrieved.)
         const sub = await getStripe().subscriptions.retrieve(event.data.object.id);
-        const member = await syncSubscription(sub);
+        // Canceled or kept from this site's admin (or the member's undo), as
+        // opposed to anything Coworks did to a plan it runs (lib/stripe/link.ts).
+        const before = (event.data.previous_attributes ?? {}) as Partial<Stripe.Subscription>;
+        const decidedHere = isCanceledHere(sub) || KEPT_HERE in (before.metadata ?? {});
+        const member = await syncSubscription(sub, decidedHere);
         if (member) await subscriptionEmails(event, member, sub);
         break;
       }
@@ -302,7 +306,7 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
   }
 }
 
-async function syncSubscription(subscription: Stripe.Subscription) {
+async function syncSubscription(subscription: Stripe.Subscription, decidedHere: boolean) {
   const customerId =
     typeof subscription.customer === "string"
       ? subscription.customer
@@ -363,8 +367,9 @@ async function syncSubscription(subscription: Stripe.Subscription) {
   // a Coworks plan ending is NOT proof the member left (a failed card, a
   // Coworks mix-up): the status stays and staff see "Club billing ended",
   // exactly as the pre-launch refresh did (lib/stripe/refresh.ts). Returning
-  // null skips subscriptionEmails.
-  if (await isCoworksClubSubscription(subscription)) {
+  // null skips subscriptionEmails. A cancel or keep DECIDED HERE is the
+  // exception: it takes the ordinary path below, emails and all.
+  if (!decidedHere && (await isCoworksClubSubscription(subscription))) {
     const live = subscription.status === "active" || subscription.status === "trialing" || subscription.status === "past_due";
     if (live) {
       const status = toMemberStatus(subscription.status);

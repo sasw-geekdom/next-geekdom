@@ -87,6 +87,30 @@ export async function isCoworksClubSubscription(sub: Stripe.Subscription): Promi
   return isClubSubscriptionLive(sub);
 }
 
+/*
+  ENDED HERE, OR BY COWORKS? Management can still cancel (or keep) a Club plan
+  Coworks runs — it's a subscription in Geekdom's own Stripe account. That IS
+  a decision, so the member is emailed and access ends, unlike a plan that
+  lapses on Coworks' side. The mark goes on the subscription itself, in the
+  same call, so the webhook can't read one without the other:
+    geekdom_canceled_here — "now", or the period end it was set to end at
+    geekdom_kept_here     — when it was last undone from here
+*/
+export const CANCELED_HERE = "geekdom_canceled_here";
+export const KEPT_HERE = "geekdom_kept_here";
+
+/**
+ * Was this plan's ending decided HERE? A mark goes stale if Coworks later
+ * reverses the cancellation and bills on: only a plan still set to end, or
+ * one that ended when the mark said it would (a day's slack), counts.
+ */
+export function isCanceledHere(sub: Stripe.Subscription): boolean {
+  const mark = sub.metadata?.[CANCELED_HERE];
+  if (!mark) return false;
+  if (sub.status !== "canceled") return sub.cancel_at_period_end;
+  return mark === "now" || (sub.ended_at ?? Infinity) <= Number(mark) + 86_400;
+}
+
 /** The Coworks-run Club plan an invoice bills for, if it bills for one. */
 export async function isCoworksClubInvoice(inv: Stripe.Invoice): Promise<boolean> {
   const subId = invoiceSubscriptionId(inv);

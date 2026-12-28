@@ -4,7 +4,7 @@ import type Stripe from "stripe";
 import { getStripe, stripeViewOnly } from "@/lib/stripe/server";
 import { env } from "@/lib/env";
 import type { MemberDoc } from "@/lib/firebase/collections";
-import { isCoworksClubSubscription, invoiceSubscriptionId } from "@/lib/stripe/link";
+import { invoiceSubscriptionId, isCanceledHere, isCoworksClubSubscription } from "@/lib/stripe/link";
 
 /*
   A MEMBER'S BILLING, READ FROM STRIPE — what the portal's billing panel and
@@ -73,6 +73,8 @@ export interface BillingView {
    * or keeps it — the panel points to club@. False once staff move them.
    */
   coworks: boolean;
+  /** Set to end from this site, so the member can undo it here — even on a plan Coworks runs. */
+  canUndo: boolean;
 }
 
 /** Is Stripe connected on this copy of the site? */
@@ -220,5 +222,6 @@ async function readBilling(member: { stripeCustomerId: string; stripeSubscriptio
     upcoming,
     viewOnly: stripeViewOnly(),
     coworks,
+    canUndo: Boolean(sub?.cancel_at_period_end && (!coworks || isCanceledHere(sub))),
   };
 }

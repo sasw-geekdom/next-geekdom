@@ -1681,7 +1681,7 @@ function BillingSection({
             canAct ? (
               <>
                 {/* Club billing: start it, keep it, or end it — Management; on a view-only copy, shown and switched off. */}
-                {snap.club && snap.club.canceling && !snap.club.fromCoworks && (
+                {snap.club && snap.club.canceling && (
                   act ? (
                     <button type="button" className={ACTION} disabled={pending} onClick={() => runCancel(() => keepClubBilling(memberId))}>
                       {pending ? "Saving…" : "Keep their membership"}
@@ -1799,8 +1799,7 @@ function BillingSection({
           )}
                 {mailboxActions}
                 {invoice}
-                {/* A Club plan Coworks still runs is changed in Coworks (or moved first) — lib/stripe/link.ts. */}
-                {snap.club && !snap.club.canceling && !cancelling && !snap.club.fromCoworks && (
+                {snap.club && !snap.club.canceling && !cancelling && (
                   act ? (
                     <button
                       type="button"
@@ -1838,6 +1837,7 @@ function BillingSection({
                 {endWhen === "now"
                   ? "Access ends now. No refund for the rest of the month. They're emailed that it has ended."
                   : `They keep access until ${snap.club.next ? compDate(snap.club.next) : "the period ends"} and aren't charged again. They're emailed, and can undo it until then.`}
+                {snap.club.fromCoworks && " This ends their Coworks plan in Stripe, with anything else on it. Coworks' own screens may still list them, so remove them there too."}
               </p>
               <ExitSurvey value={exit} onChange={setExit} audience="staff" />
               <div className="flex items-center gap-3">

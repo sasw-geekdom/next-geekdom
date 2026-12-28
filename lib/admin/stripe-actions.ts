@@ -12,7 +12,7 @@ import { COLLECTIONS, type MemberDoc } from "@/lib/firebase/collections";
 import { logActivity } from "@/lib/admin/activity";
 import { getStripe, periodEnd, stripeViewOnly, toMemberStatus, VIEW_ONLY_MESSAGE } from "@/lib/stripe/server";
 import { cardOf, getBilling, type BillingView } from "@/lib/stripe/billing";
-import { findBestCustomer, isCoworksClubSubscription, isSiteSubscription, linkMember, summarize } from "@/lib/stripe/link";
+import { CANCELED_HERE, findBestCustomer, isSiteSubscription, KEPT_HERE, linkMember, summarize } from "@/lib/stripe/link";
 import { compActive } from "@/lib/perks";
 import { env } from "@/lib/env";
 import { planOf } from "@/lib/membership";
@@ -596,12 +596,6 @@ async function clubOf(memberId: string) {
   if (!m.stripeSubscriptionId) throw new Error("They have no Club subscription. Set their status instead.");
   const sub = await getStripe().subscriptions.retrieve(m.stripeSubscriptionId);
   if (sub.status === "canceled" || sub.status === "incomplete_expired") throw new Error("Their subscription has already ended.");
-  // A Club plan Coworks still runs: the site sends no emails about it and
-  // doesn't end access over it, so canceling or keeping it from here would
-  // promise what won't happen. End it in Coworks, or move them first.
-  if (await isCoworksClubSubscription(sub)) {
-    throw new Error("Their Club billing is still run by Coworks. Change or cancel it in Coworks — or move them to Club billing first, then manage it here.");
-  }
   return { ref, m, sub };
 }
 
@@ -627,11 +621,20 @@ export async function cancelClubBilling(
     let message: string;
     if (when === "now") {
       // The webhook (customer.subscription.deleted) marks them canceled, ends the team, and sends "has ended".
-      await stripe.subscriptions.cancel(sub.id, { invoice_now: false, prorate: false });
+      // Marked first: it's how the webhook knows this was decided here, on a plan Coworks runs (lib/stripe/link.ts).
+      await stripe.subscriptions.update(sub.id, { metadata: { [CANCELED_HERE]: "now" } });
+      try {
+        await stripe.subscriptions.cancel(sub.id, { invoice_now: false, prorate: false });
+      } catch (e) {
+        // Not canceled after all: a leftover mark would misread a later lapse on Coworks' side.
+        await stripe.subscriptions.update(sub.id, { metadata: { [CANCELED_HERE]: "" } }).catch(() => {});
+        throw e;
+      }
       await ref.set({ cancellation, status: "canceled", cancelAtPeriodEnd: false, updatedAt: Timestamp.now() }, { merge: true });
       message = `${m.name}'s membership has ended. We've emailed them.`;
     } else {
-      const updated = await stripe.subscriptions.update(sub.id, { cancel_at_period_end: true });
+      const endsAt = Math.floor((periodEnd(sub)?.getTime() ?? Date.now()) / 1000);
+      const updated = await stripe.subscriptions.update(sub.id, { cancel_at_period_end: true, metadata: { [CANCELED_HERE]: String(endsAt) } });
       await ref.set({ cancellation, cancelAtPeriodEnd: true, updatedAt: Timestamp.now() }, { merge: true });
       message = `${m.name}'s membership ends ${dateOf(periodEnd(updated))} — they keep access until then. We've emailed them.`;
     }
@@ -657,7 +660,7 @@ export async function keepClubBilling(memberId: string): Promise<{ ok: boolean; 
   try {
     const { ref, m, sub } = await clubOf(memberId);
     if (!sub.cancel_at_period_end) return { ok: false, message: "Their membership isn't set to end." };
-    await getStripe().subscriptions.update(sub.id, { cancel_at_period_end: false });
+    await getStripe().subscriptions.update(sub.id, { cancel_at_period_end: false, metadata: { [CANCELED_HERE]: "", [KEPT_HERE]: new Date().toISOString() } });
     await ref.set({ cancellation: FieldValue.delete(), cancelAtPeriodEnd: false, updatedAt: Timestamp.now() }, { merge: true });
     await logActivity(admin, { area: "members", action: "undid the cancellation of", label: m.name, href: "/portal/admin/members" });
     revalidatePath("/portal/admin/members");

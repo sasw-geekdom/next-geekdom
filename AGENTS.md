@@ -992,10 +992,18 @@ members use personal Gmail, and the hint hid their accounts.
     never cutting access; the MEMBER'S billing panel shows everything and
     lets them update the card, but has no "Pay now" (`isPayableHere`),
     "Cancel" or "Keep" — it points to club@ (refused on the server too);
-    MANAGEMENT'S cancel/keep refuse as well (change it in Coworks, or move
-    them first); the welcome flow's membership step says Coworks bills
+    the welcome flow's membership step says Coworks bills
     them for now. "Move to Club billing" ends all of it for that member:
-    the site's own subscription, emails and controls take over. Tested on
+    the site's own subscription, emails and controls take over.
+    **MANAGEMENT CAN STILL CANCEL (or keep) A COWORKS-RUN PLAN** from the
+    slide-out — it's a subscription in Geekdom's own Stripe account. That
+    is a decision, not a lapse, so the member IS emailed, access ends on
+    the date chosen, and they can undo it in the portal. The webhook tells
+    the two apart by a mark on the subscription itself
+    (`geekdom_canceled_here` / `geekdom_kept_here`; `isCanceledHere`),
+    which goes stale if Coworks reverses it. (Blocking the button was tried
+    and undone the same day — Jesse.) Coworks' own screens may still list
+    them; the form says so. Tested on
     the sandbox beside a site-made control: the same four events sent 0
     emails and kept access, against 4 emails and canceled.
   - **REFRESH FROM STRIPE** ([lib/stripe/refresh.ts](lib/stripe/refresh.ts);
