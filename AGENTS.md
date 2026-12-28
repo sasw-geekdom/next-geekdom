@@ -2104,33 +2104,24 @@ touching live data. The live site leaves it unset (the default database).
 - **Cache keys carry the database** (`dataKey()`): unchanged for the
   default, suffixed for a named one, so a preview's reads can never be
   served from — or into — the live site's cached data.
-- **SET UP, November 2026.** The `preview` database exists (nam5), is
-  seeded, and Vercel **Preview** has `FIREBASE_DATABASE_ID=preview` — so
-  the staging link no longer touches live members or applications (staff
-  add test members there). Preview also has `EMAIL_REDIRECT_TO=delivered@resend.dev`
-  (staging email goes nowhere real) and the **Stripe SANDBOX**: secret and
-  publishable keys, `STRIPE_PRICE_SOLO`/`_TEAM`, and `STRIPE_WEBHOOK_SECRET`
-  for a sandbox webhook endpoint at the field-notes-page branch URL.
-  Preview deployments are behind **Vercel's login**, so that endpoint's URL
-  carries `?x-vercel-protection-bypass=…` — a "Protection Bypass for
-  Automation" secret, known only to Stripe (Project → Deployment
-  Protection). Live keys go on **Production** only, at launch.
-- **CHANGED, November 2026 (Jesse): staging now reads the LIVE
-  database**, like localhost — `FIREBASE_DATABASE_ID` was REMOVED from
-  Vercel's Preview environment, so Geekdom staff reviewing staging see
-  the real members, applications and requests instead of an empty copy.
-  What staff DO on staging is real (an approval, a member edit, a room),
-  but EMAIL STAYS HELD: Preview's `EMAIL_REDIRECT_TO` sends every email to
-  the test inbox, so a decision made on staging never reaches the person
-  — follow it up by hand, or make it on the live site. Stripe on staging
-  is still the SANDBOX (a card saved there is a sandbox customer on a
-  live record — the same as localhost). Staff sign in to staging with
-  Google (an email link would go to the test inbox). The `preview`
-  database still exists, unused; to separate staging again, set
-  `FIREBASE_DATABASE_ID=preview` on Preview and redeploy.
+- **PREVIEWS USE THE `preview` DATABASE; STAGING IS RETIRED** (December 28,
+  2026, Jesse — after launch staff were told to use www.geekdom.com for
+  everything). Vercel **Preview** has `FIREBASE_DATABASE_ID=preview`, so a
+  pull request's preview can't touch a real member, application or request;
+  it shows sample content and test members instead. The
+  `field-notes-page` staging branch, its branch-only settings and its
+  Stripe sandbox webhook are gone (the webhook is disabled). For a while
+  before launch previews read the LIVE database so staff could review real
+  data — don't bring that back now that members use the portal.
+- **Preview also has** `EMAIL_REDIRECT_TO` (every email goes to one test
+  inbox), the Stripe SANDBOX keys, and `STRIPE_VIEW_ONLY=1` left from
+  staging: billing shows but every change is refused there. Previews sit
+  behind Vercel's login. Live keys are on **Production** only.
+- **LOCALHOST STILL EDITS THE LIVE DATABASE** (`.env.local` sets no
+  `FIREBASE_DATABASE_ID`). Test with `FIREBASE_DATABASE_ID=preview`.
 - **The admin shows no "Live data" / "Preview data" banner** — it came off
-  at Jesse's request. Remember it yourself: local dev (`.env.local`) and any
-  preview without `FIREBASE_DATABASE_ID` edit the LIVE database.
+  at Jesse's request. Remember it yourself: local dev (`.env.local`) edits
+  the LIVE database.
 
 ## Repo gotchas
 
@@ -2170,8 +2161,8 @@ touching live data. The live site leaves it unset (the default database).
     typecheck` runs `next typegen` first: on a fresh clone `PageProps`
     and the image types don't exist until Next generates them.
   - **Not borrowed**: next-angels' preview guard (a preview refuses to
-    start against production data). Staging reads the live database on
-    purpose (see Preview data); revisit after launch.
+    start against production data). Previews are pointed at the `preview`
+    database by a Vercel setting instead (see Preview data).
 
 - **Middleware is `proxy.ts` now** (Next 16 renamed it). Creating a
   `middleware.ts` gets you a file that silently never runs. `/portal/*`

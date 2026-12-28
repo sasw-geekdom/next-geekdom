@@ -137,11 +137,11 @@ Every key is listed, with what it does, in [.env.example](.env.example). Set
 the same keys on Vercel. A missing key degrades rather than crashes — every
 SDK client is built lazily, so `next build` needs no secrets.
 
-| Where | Production (geekdom.com) | Preview (staging) |
+| Where | Production (geekdom.com) | Preview (each pull request) |
 | --- | --- | --- |
-| Database | the default Firestore database | the default database too (staff review real data); `FIREBASE_DATABASE_ID=preview` separates it |
+| Database | the default Firestore database | the separate `preview` database (`FIREBASE_DATABASE_ID=preview`): sample content, no real people |
 | Email | real | `EMAIL_REDIRECT_TO` sends everything to one test inbox |
-| Stripe | Geekdom's live account | read-only live key + `STRIPE_VIEW_ONLY=1` (shows real billing, changes nothing), or the sandbox |
+| Stripe | Geekdom's live account | the sandbox, with `STRIPE_VIEW_ONLY=1` (billing shows, changes are refused) |
 
 **Webhooks**
 
