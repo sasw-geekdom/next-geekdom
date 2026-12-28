@@ -94,23 +94,51 @@ function monthly(item: Stripe.SubscriptionItem): number {
 const productId = (i: Stripe.SubscriptionItem) => (typeof i.price.product === "string" ? i.price.product : i.price.product.id);
 const customerId = (s: Stripe.Subscription) => (typeof s.customer === "string" ? s.customer : s.customer.id);
 
+/** Run `fn` over a list, a few at a time — quick, and well under Stripe's rate limit. */
+async function each<T>(items: Iterable<T>, atOnce: number, fn: (item: T) => Promise<void>): Promise<void> {
+  const queue = [...items];
+  await Promise.all(
+    Array.from({ length: Math.min(atOnce, queue.length) }, async () => {
+      for (let x = queue.shift(); x !== undefined; x = queue.shift()) await fn(x);
+    }),
+  );
+}
+
+/**
+ * READ LIVE, NEVER CACHED: this page decides what people are charged. It was
+ * 75 requests mostly one after another (10 seconds, December 28); what
+ * doesn't depend on something else now runs together.
+ */
 export async function coworksMove(): Promise<CoworksMove | null> {
   const key = env(process.env.STRIPE_SECRET_KEY);
   if (!key) return null;
   const stripe = getStripe();
 
   const names = new Map<string, string>();
-  for await (const p of stripe.products.list({ limit: 100 })) names.set(p.id, p.name ?? "");
-  const live: Stripe.Subscription[] = [];
-  for (const status of ["active", "past_due", "trialing"] as const)
-    for await (const s of stripe.subscriptions.list({ status, limit: 100 })) live.push(s);
+  const priceCents = async (id: string | undefined) => (id ? ((await stripe.prices.retrieve(id).catch(() => null))?.unit_amount ?? null) : null);
+  const subsOf = async (status: "active" | "past_due" | "trialing") => {
+    const list: Stripe.Subscription[] = [];
+    for await (const s of stripe.subscriptions.list({ status, limit: 100 })) list.push(s);
+    return list;
+  };
+  const [active, pastDue, trialing, snap, clubMailboxCents, soloCents, teamCents] = await Promise.all([
+    subsOf("active"),
+    subsOf("past_due"),
+    subsOf("trialing"),
+    getAdminDb().collection(COLLECTIONS.members).get(),
+    // The Club's own mailbox price — a Coworks mailbox at the same price moves with the membership (stripe-actions.ts).
+    priceCents(env(process.env.STRIPE_PRICE_MAILBOX)),
+    priceCents(env(process.env.STRIPE_PRICE_SOLO)),
+    priceCents(env(process.env.STRIPE_PRICE_TEAM)),
+    (async () => {
+      for await (const p of stripe.products.list({ limit: 100 })) names.set(p.id, p.name ?? "");
+    })(),
+  ]);
+  const live = [...active, ...pastDue, ...trialing];
   for (const s of live) for (const i of s.items.data) if (!names.has(productId(i))) names.set(productId(i), (await stripe.products.retrieve(productId(i)).catch(() => null))?.name ?? "");
 
   const isClubItem = (i: Stripe.SubscriptionItem) => /club membership/i.test(names.get(productId(i)) ?? "");
   const isMailboxItem = (i: Stripe.SubscriptionItem) => /mailbox/i.test(names.get(productId(i)) ?? "");
-  // The Club's own mailbox price — a Coworks mailbox at the same price moves with the membership (stripe-actions.ts).
-  const mailboxPrice = env(process.env.STRIPE_PRICE_MAILBOX);
-  const clubMailboxCents = mailboxPrice ? ((await stripe.prices.retrieve(mailboxPrice).catch(() => null))?.unit_amount ?? null) : null;
   const mailboxFrom = Date.parse(`${CLUB_MAILBOX_FROM}T06:00:00Z`);
   // Coworks' billing: anything live that this site didn't make, isn't a mailbox of ours, and hasn't been moved.
   const coworks = live.filter((s) => !isSiteSubscription(s) && s.metadata?.kind !== "mailbox" && !isMovedSubscription(s));
@@ -118,7 +146,6 @@ export async function coworksMove(): Promise<CoworksMove | null> {
   for (const s of coworks) byCustomer.set(customerId(s), [...(byCustomer.get(customerId(s)) ?? []), s]);
   const liveById = new Map(live.map((s) => [s.id, s]));
 
-  const snap = await getAdminDb().collection(COLLECTIONS.members).get();
   const members = snap.docs.map((d) => ({ id: d.id, m: d.data() as MemberDoc })).filter(({ m }) => CURRENT.includes(m.status));
   const linked = new Set(members.map(({ m }) => m.stripeCustomerId).filter(Boolean) as string[]);
 
@@ -133,17 +160,11 @@ export async function coworksMove(): Promise<CoworksMove | null> {
 
   // Club members' Stripe customers, read together: their default card, and any discount (lib/stripe/move-check.ts).
   const customers = new Map<string, Stripe.Customer | null>();
-  const wanted = members.map(({ m }) => m.stripeCustomerId).filter((c): c is string => Boolean(c && byCustomer.has(c)));
-  await Promise.all(
-    Array.from({ length: 6 }, async () => {
-      for (let c = wanted.shift(); c; c = wanted.shift()) {
-        const got = await stripe.customers.retrieve(c, { expand: ["invoice_settings.default_payment_method"] }).catch(() => null);
-        customers.set(c, got && !got.deleted ? got : null);
-      }
-    }),
-  );
-  const priceCents = async (id: string | undefined) => (id ? ((await stripe.prices.retrieve(id).catch(() => null))?.unit_amount ?? null) : null);
-  const [soloCents, teamCents] = await Promise.all([priceCents(env(process.env.STRIPE_PRICE_SOLO)), priceCents(env(process.env.STRIPE_PRICE_TEAM))]);
+  const wanted = new Set(members.map(({ m }) => m.stripeCustomerId).filter((c): c is string => Boolean(c && byCustomer.has(c))));
+  await each(wanted, 12, async (c) => {
+    const got = await stripe.customers.retrieve(c, { expand: ["invoice_settings.default_payment_method"] }).catch(() => null);
+    customers.set(c, got && !got.deleted ? got : null);
+  });
 
   // A card the move could use: the plan's own, else the customer's default, else any card.
   const cardCache = new Map<string, string | null>();
@@ -163,15 +184,15 @@ export async function coworksMove(): Promise<CoworksMove | null> {
 
   const out: CoworksMove = { ready: [], conversation: [], decision: [], moved: [], notInClub: { people: 0, monthlyCents: 0 }, sandbox: key.startsWith("sk_test_") };
 
-  for (const { id, m } of members) {
+  await each(members, 12, async ({ id, m }) => {
     // Moved here already.
     if (m.movedFromCoworks) {
       const next = m.stripeSubscriptionId ? liveById.get(m.stripeSubscriptionId) : undefined;
       out.moved.push({ memberId: id, name: m.name, startsOn: m.movedFromCoworks.startsOn, undoable: next?.status === "trialing" });
     }
-    if (!m.stripeCustomerId || m.teamOwnerId) continue;
+    if (!m.stripeCustomerId || m.teamOwnerId) return;
     const subs = byCustomer.get(m.stripeCustomerId) ?? [];
-    if (!subs.length) continue;
+    if (!subs.length) return;
     const club = subs.filter((s) => s.items.data.some(isClubItem));
     const other = subs.filter((s) => !s.items.data.some(isClubItem));
     const row = { memberId: id, name: m.name, email: m.email };
@@ -221,11 +242,11 @@ export async function coworksMove(): Promise<CoworksMove | null> {
                         : null;
       const target = why ? out.conversation : out.ready;
       target.push({ ...row, plans: plansOf([sub, ...other]), card, ...(why ? { why } : {}), ...(mailboxMoves ? { carries: "Mailbox moves too" } : {}), ...(check && !why ? { nowCents: check.nowCents, afterCents: check.afterCents } : {}) });
-      continue;
+      return;
     }
     // Only other Coworks plans: what they move to is Geekdom's call.
     out.decision.push({ ...row, plans: plansOf(other), card: null, why: "Pays a different Coworks plan — moving to the Club changes what they pay" });
-  }
+  });
 
   for (const [cus, subs] of byCustomer) {
     if (linked.has(cus)) continue;
