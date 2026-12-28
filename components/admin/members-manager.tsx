@@ -18,7 +18,7 @@ import { hasTeam, PLANS, planOf, type PlanId } from "@/lib/membership";
 import { TeamCard } from "@/components/portal/team-card";
 import type { Member } from "@/lib/admin/types";
 import { compActive, compDate, compLine, compRunning, compUntil, isPerk, perkSummary, type PerkTag } from "@/lib/perks";
-import { cancelClubBilling, keepClubBilling, linkStripe, memberBilling, moveToClubBilling, previewMoveToClub, startClubBilling, stripeSnapshot, stripeSuggestion, type MovePlan, type StripeSnapshot, type StripeSuggestion } from "@/lib/admin/stripe-actions";
+import { cancelClubBilling, keepClubBilling, linkStripe, memberBilling, moveToClubBilling, previewMoveToClub, startClubBilling, undoMoveToClub, stripeSnapshot, stripeSuggestion, type MovePlan, type StripeSnapshot, type StripeSuggestion } from "@/lib/admin/stripe-actions";
 import { sendPortalInvite, sendTermsReminder } from "@/lib/admin/member-email-actions";
 import { memberDetails, type HistoryEvent } from "@/lib/admin/member-history-actions";
 import type { BillingView } from "@/lib/stripe/billing";
@@ -1535,6 +1535,7 @@ function BillingSection({
   const [starting, setStarting] = React.useState(false);
   // Move to Club billing: the review, read when it opens.
   const [moving, setMoving] = React.useState<MovePlan | { ok: false; message: string } | "loading" | null>(null);
+  const [undoing, setUndoing] = React.useState(false);
   const [when, setWhen] = React.useState<"now" | "date">("now");
   const today = new Date();
   const [date, setDate] = React.useState({ month: String(today.getMonth() + 1).padStart(2, "0"), day: String(today.getDate()).padStart(2, "0"), year: String(today.getFullYear()) });
@@ -1693,6 +1694,26 @@ function BillingSection({
                     <span className="text-[13px] text-muted-foreground">Keep their membership · {LIVE_ONLY}</span>
                   )
                 )}
+                {/* UNDO A MOVE — until their first charge here; the Move from Coworks page has it too. */}
+                {snap.club?.undoMoveBy &&
+                  act &&
+                  (undoing ? (
+                    <div className="flex flex-col gap-3 border border-border bg-bone p-3 text-sm">
+                      <p className="text-graphite">Put them back on Coworks billing? Their Coworks plan renews as before, and Club billing never starts. Nothing is charged, and no email goes to them.</p>
+                      <div className="flex items-center gap-3">
+                        <Button type="button" variant="ink" size="sm" disabled={pending} onClick={() => startTransition(async () => after(await undoMoveToClub(memberId), () => setUndoing(false)))}>
+                          {pending ? "Undoing…" : "Undo — keep Coworks"}
+                        </Button>
+                        <button type="button" onClick={() => setUndoing(false)} className="text-sm text-muted-foreground underline underline-offset-2">
+                          Not now
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button type="button" className={ACTION} onClick={() => setUndoing(true)} disabled={pending}>
+                      Undo the move from Coworks… <span className="text-muted-foreground">(until {compDate(snap.club.undoMoveBy)})</span>
+                    </button>
+                  ))}
                 {/* MOVE TO CLUB BILLING — a Club plan Coworks set up, onto the site's own billing (stripe-actions.ts). */}
                 {snap.club && snap.club.fromCoworks && !snap.club.canceling && !moving && (
                   <button type="button" className={ACTION} onClick={openMove} disabled={pending}>
@@ -1720,6 +1741,10 @@ function BillingSection({
                           <dd className="text-graphite">
                             Club {moving.plan} · {moving.newPrice} on {moving.card}, charged automatically
                           </dd>
+                          <dt className="text-muted-foreground">Pays now</dt>
+                          <dd className="font-medium text-graphite">{moving.paysNow}</dd>
+                          <dt className="text-muted-foreground">Will pay</dt>
+                          <dd className="font-medium text-graphite">{moving.paysAfter}</dd>
                           {moving.carries.length > 0 && (
                             <>
                               <dt className="text-muted-foreground">Moves too</dt>
@@ -1736,7 +1761,7 @@ function BillingSection({
                           )}
                         </dl>
                         <p className="text-[13px] text-muted-foreground">
-                          Nothing is charged before {compDate(moving.startsOn)}, and no email goes to them. Their Coworks plan stops renewing on its own — nothing to do in Coworks.
+                          Nothing is charged before {compDate(moving.startsOn)}, and no email goes to them. You can undo it until then. Their Coworks plan stops renewing on its own — nothing to do in Coworks.
                         </p>
                       </>
                     )}

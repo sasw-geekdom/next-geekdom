@@ -23,6 +23,7 @@ import { getTeamRecord } from "@/lib/teams";
 import { invoiceEmail, receiptEmail } from "@/lib/email/member-templates";
 import { CLUB_MAILBOX_FROM, clubMailboxOpen } from "@/lib/transition";
 import { idempotencyKey, liveSubscription, versionOf } from "@/lib/stripe/idempotency";
+import { checkMove } from "@/lib/stripe/move-check";
 
 /*
   STAFF'S STRIPE CONTROLS in a member's slide-out (ADMIN ONLY):
@@ -70,6 +71,8 @@ export interface StripeSnapshot {
     canceling: boolean;
     /** Coworks set this Club plan up — "Move to Club billing" puts it on the site's own billing. */
     fromCoworks: boolean;
+    /** Moved here from Coworks and not charged yet: the move can still be undone. ISO of the first charge. */
+    undoMoveBy: string | null;
   } | null;
   other: string[];
   /** Each OTHER live plan they pay on Geekdom's account (Coworks' Community and the like): name, price, next charge. */
@@ -131,6 +134,7 @@ export async function stripeSnapshot(memberId: string): Promise<StripeSnapshot> 
           next: periodEnd(s.club)?.toISOString() ?? null,
           canceling: s.club.cancel_at_period_end,
           fromCoworks: !isSiteSubscription(s.club),
+          undoMoveBy: m.movedFromCoworks && s.club.id === m.stripeSubscriptionId && s.club.status === "trialing" ? m.movedFromCoworks.startsOn : null,
         }
       : null,
     other: s.activeOther,
@@ -335,6 +339,9 @@ export interface MovePlan {
   plan: string;
   /** What the site will bill, from the start date. */
   newPrice: string;
+  /** Their real bill, before and after — discounts included, mailbox and all. */
+  paysNow: string;
+  paysAfter: string;
   /** The Coworks plan as it stands: its items and total. */
   coworks: { items: string[]; total: string; collection: "automatic" | "invoice" };
   /** The first charge on the site's billing — the day the Coworks plan would renew. */
@@ -420,11 +427,24 @@ async function movePlanFor(memberId: string) {
   const renews = renewsAt;
 
   const priceObj = await stripe.prices.retrieve(price);
+  // Never move someone into paying more, or charge them on the spot (lib/stripe/move-check.ts).
+  const check = await checkMove({
+    sub,
+    customer,
+    isClub: (i) => /club membership/i.test(itemName(i)),
+    clubCents: priceObj.unit_amount ?? 0,
+    mailboxCents: carryMailbox ? clubMailboxCents! : 0,
+    renewsAt,
+    comp: m.comp,
+  });
+  if (check.why) throw new Error(`${check.why}.`);
   const view: MovePlan = {
     ok: true,
     name: m.name,
     plan: plan.name,
     newPrice: `${usd(priceObj.unit_amount ?? 0)}/month`,
+    paysNow: `${usd(check.nowCents)}/month`,
+    paysAfter: `${usd(check.afterCents)}/month`,
     coworks: { items, total: `${total}/month`, collection: sub.collection_method === "send_invoice" ? "invoice" : "automatic" },
     startsOn: renews.toISOString(),
     card: `${pm.card.brand.charAt(0).toUpperCase()}${pm.card.brand.slice(1)} •••• ${pm.card.last4}`,
@@ -455,10 +475,11 @@ export async function moveToClubBilling(memberId: string): Promise<{ ok: boolean
   try {
     const { ref, m, plan, price, sub, pm, renews, view, mailbox } = await movePlanFor(memberId);
     const stripe = getStripe();
-    // Billing starts when the Coworks plan would renew — nothing charged before then.
-    const startsLater = renews.getTime() > Date.now() + 3600_000;
+    // Billing starts when the Coworks plan would renew — nothing charged before
+    // then. Always: a plan renewing within the hour is refused (checkMove),
+    // because that would charge at once and couldn't be undone.
     const mailboxMeta = { app: "next-geekdom", kind: "mailbox", memberId, name: m.name, addedBy: admin.email };
-    const trialEnd = startsLater ? Math.floor(renews.getTime() / 1000) : null;
+    const trialEnd = Math.floor(renews.getTime() / 1000);
     // Two clicks, tabs or staff moving the same member get ONE new subscription
     // (and "Move all" beside a single Move can't make a second).
     const next = await liveSubscription(
@@ -467,7 +488,7 @@ export async function moveToClubBilling(memberId: string): Promise<{ ok: boolean
           customer: typeof sub.customer === "string" ? sub.customer : sub.customer.id,
           items: [{ price }, ...(mailbox ? [{ price: mailbox, metadata: mailboxMeta }] : [])],
           default_payment_method: pm,
-          ...(trialEnd ? { trial_end: trialEnd } : {}),
+          trial_end: trialEnd,
           metadata: { plan: plan.id, name: m.name, memberId, startedBy: admin.email, movedFrom: sub.id },
         },
         { idempotencyKey: idempotencyKey("move-club", [memberId, sub.id, price, mailbox, pm, trialEnd, versionOf(m)]) },

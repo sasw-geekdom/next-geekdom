@@ -1,5 +1,6 @@
 import "server-only";
 
+import { checkMove } from "@/lib/stripe/move-check";
 import type Stripe from "stripe";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS, type MemberDoc } from "@/lib/firebase/collections";
@@ -54,6 +55,9 @@ export interface CoworksRow {
   why?: string;
   /** Moves across with the membership (a mailbox at the Club's price). */
   carries?: string;
+  /** Ready ones: their real monthly bill now, and after the move. */
+  nowCents?: number;
+  afterCents?: number;
 }
 
 export interface MovedRow {
@@ -127,6 +131,20 @@ export async function coworksMove(): Promise<CoworksMove | null> {
       status: s.status,
     }));
 
+  // Club members' Stripe customers, read together: their default card, and any discount (lib/stripe/move-check.ts).
+  const customers = new Map<string, Stripe.Customer | null>();
+  const wanted = members.map(({ m }) => m.stripeCustomerId).filter((c): c is string => Boolean(c && byCustomer.has(c)));
+  await Promise.all(
+    Array.from({ length: 6 }, async () => {
+      for (let c = wanted.shift(); c; c = wanted.shift()) {
+        const got = await stripe.customers.retrieve(c, { expand: ["invoice_settings.default_payment_method"] }).catch(() => null);
+        customers.set(c, got && !got.deleted ? got : null);
+      }
+    }),
+  );
+  const priceCents = async (id: string | undefined) => (id ? ((await stripe.prices.retrieve(id).catch(() => null))?.unit_amount ?? null) : null);
+  const [soloCents, teamCents] = await Promise.all([priceCents(env(process.env.STRIPE_PRICE_SOLO)), priceCents(env(process.env.STRIPE_PRICE_TEAM))]);
+
   // A card the move could use: the plan's own, else the customer's default, else any card.
   const cardCache = new Map<string, string | null>();
   async function cardFor(cus: string, sub: Stripe.Subscription): Promise<string | null> {
@@ -134,8 +152,7 @@ export async function coworksMove(): Promise<CoworksMove | null> {
     const pmId = typeof sub.default_payment_method === "string" ? sub.default_payment_method : sub.default_payment_method?.id;
     let pm: Stripe.PaymentMethod | null = pmId ? await stripe.paymentMethods.retrieve(pmId).catch(() => null) : null;
     if (!pm) {
-      const c = await stripe.customers.retrieve(cus, { expand: ["invoice_settings.default_payment_method"] }).catch(() => null);
-      const def = c && !c.deleted ? c.invoice_settings?.default_payment_method : null;
+      const def = customers.get(cus)?.invoice_settings?.default_payment_method ?? null;
       pm = def && typeof def !== "string" ? def : null;
     }
     if (!pm?.card) pm = (await stripe.paymentMethods.list({ customer: cus, type: "card", limit: 1 }).catch(() => ({ data: [] }))).data[0] ?? null;
@@ -172,6 +189,12 @@ export async function coworksMove(): Promise<CoworksMove | null> {
       const extras = mailboxMoves ? [] : extraItems.map((i) => names.get(productId(i)) || "another plan");
       const onRecord = m.stripeSubscriptionId ? liveById.get(m.stripeSubscriptionId) : undefined;
       const card = await cardFor(m.stripeCustomerId, sub);
+      // Would they pay more, or be charged on the spot? The same check the move itself makes.
+      const clubCents = planOf(m.plan).id === "team" ? teamCents : planOf(m.plan).id === "solo" ? soloCents : null;
+      const check =
+        clubCents === null
+          ? null
+          : await checkMove({ sub, customer: customers.get(m.stripeCustomerId) ?? null, isClub: isClubItem, clubCents, mailboxCents: mailboxMoves ? clubMailboxCents! : 0, renewsAt: new Date(renews), comp: m.comp }).catch(() => ({ nowCents: 0, afterCents: 0, why: "Couldn't read what they pay now — open them in Stripe and check" }));
       const why =
         club.length > 1
           ? "More than one Club plan on Coworks — open them and check"
@@ -179,6 +202,8 @@ export async function coworksMove(): Promise<CoworksMove | null> {
             ? "Their Coworks plan is already set to end"
             : sub.status === "past_due"
               ? "Their Coworks plan is past due"
+              : check?.why
+                ? check.why
               : onRecord && onRecord.id !== sub.id && !isMovedSubscription(onRecord)
                 ? "Their record points at a different live plan — open them and check"
                 : sub.collection_method === "send_invoice"
@@ -195,7 +220,7 @@ export async function coworksMove(): Promise<CoworksMove | null> {
                         ? "Enterprise — billed by agreement, not here"
                         : null;
       const target = why ? out.conversation : out.ready;
-      target.push({ ...row, plans: plansOf([sub, ...other]), card, ...(why ? { why } : {}), ...(mailboxMoves ? { carries: "Mailbox moves too" } : {}) });
+      target.push({ ...row, plans: plansOf([sub, ...other]), card, ...(why ? { why } : {}), ...(mailboxMoves ? { carries: "Mailbox moves too" } : {}), ...(check && !why ? { nowCents: check.nowCents, afterCents: check.afterCents } : {}) });
       continue;
     }
     // Only other Coworks plans: what they move to is Geekdom's call.

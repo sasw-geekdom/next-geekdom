@@ -1545,6 +1545,18 @@ members use personal Gmail, and the hint hid their accounts.
     moved (the Overview's count went 27 → 45 with it; `isSiteSubscription`
     tells ours from Coworks'). Tested on the sandbox end to end: same
     moment, $0 charged, record moved, mark set.
+  - **A MOVE NEVER RAISES WHAT THEY PAY, OR CHARGES ON THE SPOT**
+    (December 28, 2026; [move-check.ts](lib/stripe/move-check.ts)). It used
+    to compare list prices only: NINE members have a Coworks discount that
+    makes the Club free ($0, or $50 with a mailbox), and moving them would
+    have started $100 a month. Found before anyone was moved. `checkMove`
+    refuses a discount (plan, item or customer), a higher Club price, a
+    complimentary tag running here, a plan not billed monthly, and one
+    renewing within the hour (it would charge at once and couldn't be
+    undone). The Move page and the move itself both call it, so the list
+    and the button can't disagree. The review shows "Pays now" and "Will
+    pay"; UNDO is in the slide-out too, until the first charge. Live on the
+    day: 32 ready (all same price), 10 to talk to, 3 for Geekdom to decide.
   - **MOVE FROM COWORKS — TEMPORARY** (December 2026; Members → **Move from
     Coworks**, `/portal/admin/coworks`, [coworks-move.ts](lib/admin/coworks-move.ts),
     [coworks-move.tsx](components/admin/coworks-move.tsx)). The admin team

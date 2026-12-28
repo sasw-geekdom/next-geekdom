@@ -28,6 +28,8 @@ const date = (iso: string | null) =>
   iso ? new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", year: "numeric" }).format(new Date(iso)) : "—";
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
 const planLine = (p: CoworksPlan) => `${p.name} · ${usd(p.monthlyCents)}/mo`;
+/** "$100 → $100": their whole monthly bill, before and after. */
+const change = (r: CoworksRow) => (r.nowCents === undefined || r.afterCents === undefined ? "—" : `${usd(r.nowCents)} → ${usd(r.afterCents)}/mo`);
 const memberHref = (id: string) => `/portal/admin/members?m=${id}`;
 
 type Result = { ok: boolean; message: string };
@@ -86,7 +88,7 @@ export function CoworksMoveManager({ data, management, viewOnly }: { data: Cowor
           {data.sandbox && <span className="text-muted-foreground"> · sandbox data</span>}
         </p>
         <div className="max-w-3xl border border-dashed border-border px-4 py-3 text-sm leading-relaxed text-muted-foreground">
-          <strong className="font-medium text-graphite">How a move works.</strong> One click starts their Club billing on our side at the moment their Coworks plan would renew, and stops the Coworks plan from renewing. Same card, nobody charged twice, and nothing to do in Coworks. It&rsquo;s undoable until their first Club charge.
+          <strong className="font-medium text-graphite">How a move works.</strong> One click starts their Club billing on our side at the moment their Coworks plan would renew, and stops the Coworks plan from renewing. Same card, nobody charged twice, and nothing to do in Coworks. It&rsquo;s undoable until their first Club charge. Anyone who&rsquo;d pay more isn&rsquo;t in this list, and can&rsquo;t be moved until you&rsquo;ve decided.
           {!management && " Management moves members; everyone can see the list."}
           {management && viewOnly && " This copy shows real billing but can't change it — the moves happen on the live site."}
         </div>
@@ -131,7 +133,7 @@ export function CoworksMoveManager({ data, management, viewOnly }: { data: Cowor
                 <li key={r.memberId} className="flex justify-between gap-4 border-b border-border px-3 py-1.5 last:border-b-0">
                   <span className="truncate text-graphite">{r.name}</span>
                   <span className="shrink-0 tabular-nums text-muted-foreground">
-                    from {date(r.plans[0]?.next ?? null)} · {r.card}
+                    {change(r)} · from {date(r.plans[0]?.next ?? null)} · {r.card}
                   </span>
                 </li>
               ))}
@@ -149,8 +151,8 @@ export function CoworksMoveManager({ data, management, viewOnly }: { data: Cowor
         <List
           rows={data.ready}
           empty="Nobody is waiting — everyone with a Club plan on Coworks is moved or needs a conversation."
-          columns={["Coworks plan", "Next charge", "Card"]}
-          cells={(r) => [`${planLine(r.plans[0])}${r.carries ? " · mailbox moves too" : ""}`, date(r.plans[0]?.next ?? null), r.card ?? "—"]}
+          columns={["Coworks plan", "Pays now → after", "Next charge", "Card"]}
+          cells={(r) => [`${r.plans[0]?.name ?? ""}${r.carries ? " · mailbox moves too" : ""}`, change(r), date(r.plans[0]?.next ?? null), r.card ?? "—"]}
           action={(r) =>
             !management ? null : results[r.memberId] ? (
               <span className={cn("text-[13px]", results[r.memberId].ok ? "text-graphite" : "text-geekdom-red")}>{results[r.memberId].ok ? "Moved" : "Didn't move"}</span>
@@ -306,7 +308,7 @@ function List({
         <tr>
           <Th className="w-56">Member</Th>
           {columns.map((c, i) => (
-            <Th key={c} className={cn(i === 0 ? "" : wide ? "w-[40%] max-md:hidden" : "w-44 max-md:hidden")}>
+            <Th key={c} className={cn(i === 0 ? "" : wide ? "w-[55%] max-md:hidden" : "w-40 max-md:hidden")}>
               {c}
             </Th>
           ))}
