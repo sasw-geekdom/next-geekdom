@@ -80,7 +80,8 @@ const teamReceived = editable<Who>(
 
 /** The moment they send it. */
 export function inquiryReceivedEmail(kind: InquiryKind, v: Who): Email {
-  return { event: eventReceived, partner: partnerReceived, team: teamReceived }[kind](v);
+  if (kind === "team") return teamReceived(v);
+  return kind === "event" ? eventReceived(v) : partnerReceived(v);
 }
 
 const eventAccepted = editable<Who>(
@@ -243,5 +244,6 @@ const teamStaff = editable<StaffVars>(
 
 /** To staff: a new request, with everything they asked. */
 export function inquiryStaffEmail(kind: InquiryKind, id: string, v: Who & Omit<StaffVars, "id" | keyof Who>): Email {
-  return { event: eventStaff, partner: partnerStaff, team: teamStaff }[kind]({ ...v, id });
+  if (kind === "team") return teamStaff({ ...v, id });
+  return kind === "event" ? eventStaff({ ...v, id }) : partnerStaff({ ...v, id });
 }
