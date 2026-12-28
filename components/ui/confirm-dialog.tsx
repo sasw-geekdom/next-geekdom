@@ -91,12 +91,12 @@ export function ConfirmDialog({
           </p>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-3 border-t border-border bg-bone-light px-6 py-4 sm:px-7">
-        <Button type="button" variant="ink" onClick={onConfirm} disabled={pending}>
-          {pending ? pendingLabel : confirmLabel}
-        </Button>
+      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border bg-bone-light px-6 py-4 sm:px-7">
         <Button type="button" variant="ghost" onClick={onClose} disabled={pending} data-autofocus>
           {keepLabel}
+        </Button>
+        <Button type="button" variant="ink" onClick={onConfirm} disabled={pending}>
+          {pending ? pendingLabel : confirmLabel}
         </Button>
       </div>
     </dialog>

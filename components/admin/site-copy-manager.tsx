@@ -132,11 +132,11 @@ export function SiteCopyManager({ page, edits }: { page: CopyPageId; edits: Reco
         description={field ? `${meta.label} · ${field.section}` : undefined}
         footer={
           <>
-            <Button type="submit" form="copy-form" variant="ink" disabled={pending || !changed || !length}>
-              {pending ? "Saving…" : "Save"}
-            </Button>
             <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
               Cancel
+            </Button>
+            <Button type="submit" form="copy-form" variant="ink" disabled={pending || !changed || !length}>
+              {pending ? "Saving…" : "Save"}
             </Button>
           </>
         }

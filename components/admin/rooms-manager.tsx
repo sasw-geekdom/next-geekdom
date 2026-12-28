@@ -383,11 +383,11 @@ export function RoomsManager({
             </Button>
           ) : (
           <>
-            <Button type="submit" form="rooms-form" variant="ink" disabled={pending}>
-              {pending ? "Working…" : pane?.kind === "block" ? "Block it" : pane?.kind === "cancel" ? (pane.booking.kind === "block" ? "Remove block" : "Cancel and email them") : "Save"}
-            </Button>
             <Button type="button" variant="ghost" onClick={close} disabled={pending}>
               {pane?.kind === "cancel" ? "Keep it" : "Cancel"}
+            </Button>
+            <Button type="submit" form="rooms-form" variant="ink" disabled={pending}>
+              {pending ? "Working…" : pane?.kind === "block" ? "Block it" : pane?.kind === "cancel" ? (pane.booking.kind === "block" ? "Remove block" : "Cancel and email them") : "Save"}
             </Button>
           </>
           )

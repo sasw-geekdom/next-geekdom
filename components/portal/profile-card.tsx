@@ -179,11 +179,11 @@ export function ProfileCard({
         title="Edit your profile"
         footer={
           <>
-            <Button type="submit" form="profile-form" variant="ink">
-              Save profile
-            </Button>
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
               Cancel
+            </Button>
+            <Button type="submit" form="profile-form" variant="ink">
+              Save profile
             </Button>
           </>
         }

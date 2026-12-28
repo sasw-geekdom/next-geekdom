@@ -24,6 +24,9 @@ import { HEADING, MONO } from "@/components/site/section";
 
   Brand: Bone panel, a Graphite hairline on its leading edge, square corners,
   a sticky footer for the actions so Save never scrolls out of reach.
+  FOOTER ORDER: actions sit on the RIGHT, Cancel then the main button last
+  (in the markup too, so Tab follows the screen). Anything else — a note,
+  Delete, previous/next — goes first with `mr-auto`, on the left.
 */
 export function Drawer({
   open,
@@ -121,7 +124,7 @@ export function Drawer({
         <div className="flex-1 overflow-y-auto px-6 py-6 sm:px-8">{children}</div>
 
         {footer && (
-          <footer className="flex flex-wrap items-center gap-3 border-t border-border bg-bone-light px-6 py-4 sm:px-8">
+          <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-border bg-bone-light px-6 py-4 sm:px-8">
             {footer}
           </footer>
         )}

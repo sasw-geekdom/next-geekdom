@@ -176,17 +176,17 @@ export function TagsManager({
         description="Members tagged after a change get the new terms; everyone already tagged keeps theirs."
         footer={
           <>
-            <Button type="submit" form="tag-form" variant="ink" disabled={pending}>
-              {pending ? "Saving…" : "Save"}
-            </Button>
-            <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
-              Cancel
-            </Button>
             {draft?.original && (
-              <button type="button" onClick={remove} disabled={pending} className="ml-auto text-sm text-muted-foreground underline underline-offset-2 hover:text-graphite">
+              <button type="button" onClick={remove} disabled={pending} className="mr-auto text-sm text-muted-foreground underline underline-offset-2 hover:text-graphite">
                 Delete tag
               </button>
             )}
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
+              Cancel
+            </Button>
+            <Button type="submit" form="tag-form" variant="ink" disabled={pending}>
+              {pending ? "Saving…" : "Save"}
+            </Button>
           </>
         }
       >

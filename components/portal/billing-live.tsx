@@ -133,11 +133,11 @@ function LiveBillingDrawer({ open, onClose, billing, planName }: { open: boolean
       </>
     ) : panel === "card" ? (
       <>
-        <Button type="submit" form="card-form" variant="ink" disabled={pending || !clientSecret}>
-          {pending ? "Saving…" : pastDue && b.open ? `Save card and pay ${b.open.amount}` : "Save card"}
-        </Button>
         <Button type="button" variant="ghost" disabled={pending} onClick={() => go("overview")}>
           Back
+        </Button>
+        <Button type="submit" form="card-form" variant="ink" disabled={pending || !clientSecret}>
+          {pending ? "Saving…" : pastDue && b.open ? `Save card and pay ${b.open.amount}` : "Save card"}
         </Button>
       </>
     ) : (

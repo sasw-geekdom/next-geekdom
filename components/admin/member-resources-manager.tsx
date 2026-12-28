@@ -252,11 +252,11 @@ export function MemberResourcesManager({
         }
         footer={
           <>
-            <Button type="submit" form="resources-form" variant="ink" disabled={pending}>
-              {pending ? "Saving…" : "Save"}
-            </Button>
             <Button type="button" variant="ghost" onClick={close} disabled={pending}>
               Cancel
+            </Button>
+            <Button type="submit" form="resources-form" variant="ink" disabled={pending}>
+              {pending ? "Saving…" : "Save"}
             </Button>
           </>
         }

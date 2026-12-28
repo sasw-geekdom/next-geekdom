@@ -1265,7 +1265,8 @@ members use personal Gmail, and the hint hid their accounts.
   ([drawer.tsx](components/ui/drawer.tsx)), next-sasw's pattern rebuilt
   without `motion`: a native `<dialog>` (top layer, focus containment,
   Escape) with the slide in CSS (`.drawer` in globals.css). One column of
-  `FieldGroup`s, Save/Cancel pinned in its footer. Not inline forms above the
+  `FieldGroup`s, the actions pinned in its footer ON THE RIGHT, Cancel then the
+  main button last (notes, Delete and previous/next go left, `mr-auto`). Not inline forms above the
   list — Jesse found that "staggered". Mark the first field `data-autofocus`;
   React's `autoFocus` loses to `showModal()`.
 - **TEAMS ARE RECORDS** (Geekdom, November 2026: "teams is a string" — it

@@ -204,11 +204,11 @@ export function EventManager({
         title={draft?.id ? "Edit this event" : "Add an event"}
         footer={
           <>
-            <Button type="submit" form="event-form" variant="ink" disabled={pending}>
-              {pending ? "Saving…" : draft?.id ? "Save changes" : "Add to the homepage"}
-            </Button>
             <Button type="button" variant="ghost" onClick={close} disabled={pending}>
               Cancel
+            </Button>
+            <Button type="submit" form="event-form" variant="ink" disabled={pending}>
+              {pending ? "Saving…" : draft?.id ? "Save changes" : "Add to the homepage"}
             </Button>
           </>
         }
