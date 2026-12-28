@@ -695,8 +695,8 @@ members use personal Gmail, and the hint hid their accounts.
   [launch-tasks.ts](lib/admin/launch-tasks.ts)): the jobs that END, in one
   place with progress — invite members, members finish setting up, decide
   the special cases, move billing from Coworks. One link above the sidebar
-  with "4 left", and a panel on the Overview (it replaced Portal launch and
-  the Coworks rows). BOTH VANISH when nothing is left. It counts members
+  with "4 left", and one row in the Overview's Needs attention (it replaced
+  Portal launch and the Coworks rows). BOTH VANISH when nothing is left. It counts members
   who were here AT LAUNCH, so a later member can't reopen a finished task.
   Management can close the two people tasks by hand (some members may
   never finish) and reopen them; the billing two end only when they're
@@ -862,6 +862,14 @@ members use personal Gmail, and the hint hid their accounts.
     j / k do the same outside a text field. A decision moves on to the
     next item (else the one before, else the list) and says what it did
     there (`?done=`, cleared from the address once shown).
+  - **THE OVERVIEW ANSWERS TWO QUESTIONS** (Jesse, December 28, 2026: "too
+    busy"): what needs me today, how is the Club doing. THREE sections:
+    Needs attention (Launch tasks is its first row while it lasts), one row
+    of numbers, Rooms today. "Why members leave" shows only once someone
+    has. Off the page, each on its own: next on the homepage, recent
+    activity, recently joined, the Launch tasks panel. The entries below
+    are the history; this one wins. Don't add a section that answers
+    neither question.
   - **The Overview is ONE SCREEN, MOSTLY** (Jesse, December 2026: "too
     busy and really long" — 2,324px became 1,236px at 1440 wide): one
     inbox (Needs attention, with the Coworks rows in it), one row of
