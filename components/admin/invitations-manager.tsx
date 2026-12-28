@@ -4,6 +4,7 @@ import { ADMIN_LABEL } from "@/components/admin/admin-ui";
 import * as React from "react";
 import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Combobox } from "@/components/ui/combobox";
 import { cn } from "@/lib/utils";
 import { portalInviteEmail } from "@/lib/email/member-templates";
@@ -57,6 +58,7 @@ export function InvitationsManager({ rows }: { rows: InviteRow[] }) {
     setPicked(new Set(matching(f).map((r) => r.id)));
   };
   const [pending, startTransition] = React.useTransition();
+  const [ask, question] = useConfirm();
   const [result, setResult] = React.useState<{ ok: boolean; message: string } | null>(null);
 
   const chosen = shown.filter((r) => picked.has(r.id));
@@ -80,6 +82,7 @@ export function InvitationsManager({ rows }: { rows: InviteRow[] }) {
 
   return (
     <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      {question}
       {/* ── Who ─────────────────────────────────────────────────────── */}
       <section className="min-w-0">
         <div className="flex flex-wrap items-end justify-between gap-4">
@@ -141,10 +144,12 @@ export function InvitationsManager({ rows }: { rows: InviteRow[] }) {
             variant="outline"
             disabled={!INVITES_LIVE || pending || chosen.length === 0}
             className="self-start"
-            onClick={() =>
-              window.confirm(`Send the invitation to ${Math.min(chosen.length, WAVE_LIMIT)} members now?`) &&
-              startTransition(async () => setResult(await sendInvitations(chosen.map((r) => r.id))))
-            }
+            onClick={async () => {
+              const n = Math.min(chosen.length, WAVE_LIMIT);
+              const who = n === 1 ? "1 member" : `${n} members`;
+              if (!(await ask({ title: `Send the invitation to ${who}?`, body: "The email goes out now.", confirmLabel: `Send to ${who}`, keepLabel: "Not yet" }))) return;
+              startTransition(async () => setResult(await sendInvitations(chosen.map((r) => r.id))));
+            }}
           >
             {!INVITES_LIVE && <Lock className="h-4 w-4" strokeWidth={1.8} />}
             Send to {Math.min(chosen.length, WAVE_LIMIT)} {Math.min(chosen.length, WAVE_LIMIT) === 1 ? "member" : "members"}

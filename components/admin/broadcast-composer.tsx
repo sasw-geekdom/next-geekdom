@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Field, Input } from "@/components/ui/field";
 import { Combobox } from "@/components/ui/combobox";
 import { RichEditor } from "@/components/admin/rich-editor";
@@ -70,6 +71,7 @@ export function BroadcastComposer({
   clubEmail: string;
 }) {
   const router = useRouter();
+  const [ask, question] = useConfirm();
   const [subject, setSubject] = React.useState(draft?.subject ?? "");
   const [preheader, setPreheader] = React.useState(draft?.preheader ?? "");
   const [look, setLook] = React.useState<"branded" | "plain">(draft?.look ?? "branded");
@@ -154,6 +156,7 @@ export function BroadcastComposer({
 
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
+      {question}
       <div className="flex flex-col gap-6">
         {/* 1. The look */}
         <fieldset className="border border-border bg-bone-light p-5">
@@ -330,8 +333,8 @@ export function BroadcastComposer({
             <button
               type="button"
               disabled={pending}
-              onClick={() => {
-                if (!window.confirm("Delete this draft?")) return;
+              onClick={async () => {
+                if (!(await ask({ title: "Delete this draft?", body: "It hasn’t been sent to anyone. This can’t be undone.", confirmLabel: "Delete draft" }))) return;
                 startTransition(async () => {
                   const r = await deleteBroadcast(savedId);
                   if (r.ok) router.push("/portal/admin/emails");

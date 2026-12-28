@@ -40,6 +40,7 @@ export function ProfileCard({
   const [profile, setProfile] = React.useState(initial);
   const [result, setResult] = React.useState<{ ok: boolean; message: string } | null>(null);
   const [open, setOpen] = React.useState(false);
+  const [dirty, setDirty] = React.useState(false);
   const [saved, setSaved] = React.useState(false);
   const [listing, setListing] = React.useState(false);
   // A fresh editor each time the drawer opens, starting from the card.
@@ -175,6 +176,7 @@ export function ProfileCard({
       <Drawer
         open={open}
         onClose={() => setOpen(false)}
+        unsaved={dirty}
         eyebrow="Directory profile"
         title="Edit your profile"
         footer={
@@ -190,6 +192,7 @@ export function ProfileCard({
       >
         <ProfileEditor
           key={editorKey}
+          onDirty={setDirty}
           initial={profile}
           formId="profile-form"
           topicSuggestions={topicSuggestions}

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { X } from "lucide-react";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
 import { HEADING, MONO } from "@/components/site/section";
 
@@ -27,6 +28,12 @@ import { HEADING, MONO } from "@/components/site/section";
   FOOTER ORDER: actions sit on the RIGHT, Cancel then the main button last
   (in the markup too, so Tab follows the screen). Anything else — a note,
   Delete, previous/next — goes first with `mr-auto`, on the left.
+
+  UNSAVED WORK IS NEVER LOST BY A STRAY CLICK (December 2026): the X, Escape
+  and a click outside ask first when something changed. Pass `draft`, the
+  form's state (compared with what it was when the panel opened), or
+  `unsaved` when the caller already knows. A footer's Cancel closes at once:
+  pressing it is the decision.
 */
 export function Drawer({
   open,
@@ -35,6 +42,8 @@ export function Drawer({
   title,
   description,
   footer,
+  draft,
+  unsaved,
   children,
   className,
 }: {
@@ -46,15 +55,36 @@ export function Drawer({
   description?: React.ReactNode;
   /** Pinned under the scrolling body — the form's Save and Cancel. */
   footer?: React.ReactNode;
+  /** The form's state: closing asks first once it differs from how it opened. */
+  draft?: unknown;
+  /** Instead of `draft`: there are unsaved changes right now. */
+  unsaved?: boolean;
   children: React.ReactNode;
   className?: string;
 }) {
   const ref = React.useRef<HTMLDialogElement>(null);
   const titleId = React.useId();
+  const [asking, setAsking] = React.useState(false);
+  // Opened or closed from outside (a save finishing): the question goes with it.
+  const [wasOpen, setWasOpen] = React.useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    setAsking(false);
+  }
+  const latest = React.useRef(draft);
+  const opened = React.useRef<string | undefined>(undefined);
+  React.useEffect(() => {
+    latest.current = draft;
+  });
+  const requestClose = () => {
+    if (unsaved ?? JSON.stringify(draft) !== opened.current) setAsking(true);
+    else onClose();
+  };
 
   React.useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
+    if (open) opened.current = JSON.stringify(latest.current);
     if (open && !dialog.open) {
       dialog.showModal();
       // showModal() moves focus to the first focusable element (the close
@@ -77,6 +107,7 @@ export function Drawer({
   }, [open]);
 
   return (
+    <>
     <dialog
       ref={ref}
       aria-labelledby={titleId}
@@ -91,11 +122,11 @@ export function Drawer({
         // here too, and used to close the whole drawer.
         if (e.target !== e.currentTarget) return;
         e.preventDefault();
-        onClose();
+        requestClose();
       }}
       // A click on the dialog element itself (not its panel) is the backdrop.
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) requestClose();
       }}
       className={cn(
         "drawer fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-xl border-0 border-l border-graphite bg-bone p-0 text-graphite",
@@ -113,7 +144,7 @@ export function Drawer({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             aria-label="Close"
             className="-mr-2 inline-flex h-10 w-10 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:text-graphite focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay"
           >
@@ -130,5 +161,19 @@ export function Drawer({
         )}
       </div>
     </dialog>
+    <ConfirmDialog
+      open={asking && open}
+      title="Close without saving?"
+      confirmLabel="Discard changes"
+      keepLabel="Keep editing"
+      onConfirm={() => {
+        setAsking(false);
+        onClose();
+      }}
+      onClose={() => setAsking(false)}
+    >
+      Your changes here haven&rsquo;t been saved.
+    </ConfirmDialog>
+    </>
   );
 }

@@ -5,6 +5,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Eye, EyeOff, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Combobox } from "@/components/ui/combobox";
 import { Switch } from "@/components/ui/switch";
@@ -55,6 +56,7 @@ export function MemberResourcesManager({
   autoAnswers?: Record<string, string>;
 }) {
   const router = useRouter();
+  const [ask, question] = useConfirm();
   const [pending, startTransition] = React.useTransition();
   const [editing, setEditing] = React.useState<Editing | null>(null);
   const [drawerOpen, setDrawerOpen] = React.useState(false);
@@ -94,6 +96,10 @@ export function MemberResourcesManager({
 
   const run = (fn: () => Promise<ActionResult>, okText: string) => startTransition(async () => report(await fn(), okText));
 
+  const remove = async (what: string, fn: () => Promise<ActionResult>) => {
+    if (await ask({ title: `Remove “${what}”?`, body: "Members stop seeing it right away.", confirmLabel: "Remove" })) run(fn, "Removed.");
+  };
+
   // Edit the open draft, whichever kind it is.
   function set<K extends string>(k: K, v: string | boolean) {
     setEditing((e) => (e ? ({ ...e, draft: { ...e.draft, [k]: v } } as Editing) : e));
@@ -107,6 +113,7 @@ export function MemberResourcesManager({
 
   return (
     <div className="flex flex-col gap-6">
+      {question}
       {notice && (
         <p role={notice.tone === "error" ? "alert" : "status"} className={cn("text-sm", notice.tone === "error" ? "text-geekdom-red" : "text-graphite")}>
           {notice.text}
@@ -145,7 +152,7 @@ export function MemberResourcesManager({
                     onUp={() => run(() => moveResource("link", l.id, -1), "Moved.")}
                     onDown={() => run(() => moveResource("link", l.id, 1), "Moved.")}
                     onEdit={() => open({ kind: "link", draft: { ...l } })}
-                    onDelete={() => window.confirm(`Remove “${l.title}”?`) && run(() => deleteLink(l.id), "Removed.")}
+                    onDelete={() => remove(l.title, () => deleteLink(l.id))}
                   />
                 ))}
               </ul>
@@ -187,7 +194,7 @@ export function MemberResourcesManager({
                           onUp={() => run(() => moveResource("faq", f.id, -1), "Moved.")}
                           onDown={() => run(() => moveResource("faq", f.id, 1), "Moved.")}
                           onEdit={() => open({ kind: "faq", draft: { ...f } })}
-                          onDelete={() => window.confirm(`Remove “${f.q}”?`) && run(() => deleteFaq(f.id), "Removed.")}
+                          onDelete={() => remove(f.q, () => deleteFaq(f.id))}
                         />
                       );
                     })}
@@ -243,6 +250,7 @@ export function MemberResourcesManager({
       <Drawer
         open={drawerOpen}
         onClose={close}
+        draft={editing}
         title={
           editing?.kind === "basics"
             ? "Slack, Wi-Fi and hours"

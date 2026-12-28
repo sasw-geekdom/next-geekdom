@@ -24,6 +24,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
@@ -177,6 +178,7 @@ function GroundToggle({ value, onChange }: { value: Ground; onChange: (g: Ground
 
 export function NoteEditor({ note }: { note: AdminNote }) {
   const router = useRouter();
+  const [ask, question] = useConfirm();
   const id = note.id;
   const [c, setC] = React.useState<NoteContent>(() => pick(note));
   const [saved, setSaved] = React.useState(() => fingerprint(pick(note)));
@@ -290,8 +292,8 @@ export function NoteEditor({ note }: { note: AdminNote }) {
     setSel(i + 1);
   }
 
-  function removeFrame(i: number) {
-    if (!window.confirm(`Delete frame ${i + 1} (${FRAME_LABELS[c.frames[i].type]})?`)) return;
+  async function removeFrame(i: number) {
+    if (!(await ask({ title: `Delete frame ${i + 1}?`, body: `The ${FRAME_LABELS[c.frames[i].type].toLowerCase()} frame and what’s in it.`, confirmLabel: "Delete frame" }))) return;
     setC((p) => ({ ...p, frames: p.frames.filter((_, j) => j !== i) }));
     setSel((s) => Math.max(0, Math.min(s, c.frames.length - 2)));
   }
@@ -314,8 +316,8 @@ export function NoteEditor({ note }: { note: AdminNote }) {
     });
   }
 
-  function onUnpublish() {
-    if (!window.confirm("Unpublish this Field Note? It stays here as a draft.")) return;
+  async function onUnpublish() {
+    if (!(await ask({ title: "Unpublish this Field Note?", body: "It comes off the site and stays here as a draft.", confirmLabel: "Unpublish", keepLabel: "Keep it live" }))) return;
     startTransition(async () => {
       const res = await unpublishNote(id);
       setNotice(res.ok ? { tone: "ok", text: "Unpublished. It's a draft again." } : { tone: "error", text: res.error ?? "Couldn't unpublish." });
@@ -323,8 +325,8 @@ export function NoteEditor({ note }: { note: AdminNote }) {
     });
   }
 
-  function onDelete() {
-    if (!window.confirm(`Delete “${c.title || "this Field Note"}” and its photos and videos? This can't be undone.`)) return;
+  async function onDelete() {
+    if (!(await ask({ title: `Delete “${c.title || "this Field Note"}”?`, body: "Its photos and videos go too. This can’t be undone.", confirmLabel: "Delete" }))) return;
     startTransition(async () => {
       const res = await deleteNote(id);
       if (res.ok) {
@@ -360,6 +362,7 @@ export function NoteEditor({ note }: { note: AdminNote }) {
 
   return (
     <div className="flex flex-col">
+      {question}
       {/* ── Top bar ─────────────────────────────────────────────────────── */}
       <div className="sticky top-0 z-30 border-b border-border bg-bone/95 px-6 py-3 backdrop-blur lg:px-10">
         <div className="flex max-w-7xl flex-wrap items-center justify-between gap-3">

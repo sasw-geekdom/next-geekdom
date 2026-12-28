@@ -10,6 +10,7 @@ import { Combobox } from "@/components/ui/combobox";
 import { perkSummary, type PerkTag } from "@/lib/perks";
 import { planOf, planPrice } from "@/lib/membership";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Field, Textarea } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 import { hasWriting, MIN_DECLINE_REASON } from "@/lib/application-research";
@@ -382,12 +383,13 @@ export function ReviewPanel({
  */
 export function BanLink({ application, afterHref }: { application: Application; afterHref: string }) {
   const router = useRouter();
+  const [ask, question] = useConfirm();
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   if (application.status === "banned") return null;
 
   async function ban() {
-    if (!window.confirm(`Ban ${application.name}? No email is sent, and any future application from ${application.email} is marked banned automatically.`)) return;
+    if (!(await ask({ title: `Ban ${application.name}?`, body: `No email is sent, and any future application from ${application.email} is marked banned automatically.`, confirmLabel: "Ban", keepLabel: "Don’t ban" }))) return;
     setPending(true);
     setError(null);
     const res = await moveApplication(application.id, "ban");
@@ -402,6 +404,7 @@ export function BanLink({ application, afterHref }: { application: Application; 
 
   return (
     <div className="px-1 text-xs text-muted-foreground">
+      {question}
       <p>
         <button
           type="button"

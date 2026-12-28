@@ -145,6 +145,7 @@ export function TeamsManager({ teams, owners, canManage }: { teams: TeamSummary[
       <Drawer
         open={open}
         onClose={() => setOpen(false)}
+        unsaved={Boolean(draft && canManage && (editing ? dirty : !draft.id && (draft.name || draft.ownerId)))}
         title={editing ? editing.name : "Create a team"}
         description={
           editing ? (

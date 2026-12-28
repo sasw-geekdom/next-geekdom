@@ -5,6 +5,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, ChevronDown, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Field, Input } from "@/components/ui/field";
 import { Combobox } from "@/components/ui/combobox";
 import { Drawer } from "@/components/ui/drawer";
@@ -111,6 +112,7 @@ export function EventManager({
   now: number;
 }) {
   const router = useRouter();
+  const [ask, question] = useConfirm();
   const [pending, startTransition] = React.useTransition();
   const [draft, setDraft] = React.useState<Draft | null>(() => (startAdding ? blank() : null));
   // Separate from `draft` so the form stays rendered while the panel slides out.
@@ -158,8 +160,8 @@ export function EventManager({
     });
   }
 
-  function onDelete(ev: AdminEvent) {
-    if (!window.confirm(`Delete “${ev.title}”? This can't be undone.`)) return;
+  async function onDelete(ev: AdminEvent) {
+    if (!(await ask({ title: `Delete “${ev.title}”?`, body: "This can’t be undone.", confirmLabel: "Delete" }))) return;
     startTransition(async () => {
       report(await deleteEvent(ev.id), "Deleted.");
     });
@@ -177,6 +179,7 @@ export function EventManager({
 
   return (
     <div className="flex flex-col gap-8">
+      {question}
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="ink" onClick={() => open(blank())} disabled={pending}>
           <Plus className="h-4 w-4" strokeWidth={1.8} />
@@ -200,6 +203,7 @@ export function EventManager({
       <Drawer
         open={drawerOpen}
         onClose={close}
+        draft={draft}
         eyebrow={draft?.id ? "Edit event" : "New event"}
         title={draft?.id ? "Edit this event" : "Add an event"}
         footer={

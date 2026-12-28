@@ -128,6 +128,7 @@ export function SiteCopyManager({ page, edits }: { page: CopyPageId; edits: Reco
       <Drawer
         open={open}
         onClose={() => setOpen(false)}
+        draft={value}
         title={field?.label ?? "Edit"}
         description={field ? `${meta.label} · ${field.section}` : undefined}
         footer={

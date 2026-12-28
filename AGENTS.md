@@ -1249,13 +1249,13 @@ members use personal Gmail, and the hint hid their accounts.
 - **Outside `(site)`** — no public navbar, footer or Lenis. Same brand: Bone,
   Rubik and Plex Mono, square corners (the admin's old `rounded-*` was swept
   out), Graphite `ink` for main actions because Geekdom Red is reserved.
-- **No `window.confirm` on member-facing actions** — use
+- **No `window.confirm` anywhere** — use
   [confirm-dialog.tsx](components/ui/confirm-dialog.tsx): a centered native
   `<dialog>`, square on Bone, the thing as a small receipt, one plain line
   on what happens, the action in Graphite and the safe choice ("Keep it")
   holding the cursor; errors stay in it, success closes it. Cancelling a
-  booking and taking someone off a team use it. (The admin still has a few
-  native confirms; swap them when touched.)
+  booking and taking someone off a team use it. Mid-function,
+  `useConfirm()` in the same file is the one-line swap.
 - **Custom dropdowns only, never a native `<select>` or date picker** —
   Jesse's call. Use [combobox.tsx](components/ui/combobox.tsx) (now with a
   controlled `value` and a `searchable` override) and
@@ -1266,7 +1266,9 @@ members use personal Gmail, and the hint hid their accounts.
   without `motion`: a native `<dialog>` (top layer, focus containment,
   Escape) with the slide in CSS (`.drawer` in globals.css). One column of
   `FieldGroup`s, the actions pinned in its footer ON THE RIGHT, Cancel then the
-  main button last (notes, Delete and previous/next go left, `mr-auto`). Not inline forms above the
+  main button last (notes, Delete and previous/next go left, `mr-auto`). CLOSING NEVER LOSES
+  WORK: the X, Escape and a click outside ask first when something changed —
+  give a new form's Drawer its `draft` (or `unsaved`). Cancel closes at once. Not inline forms above the
   list — Jesse found that "staggered". Mark the first field `data-autofocus`;
   React's `autoFocus` loses to `showModal()`.
 - **TEAMS ARE RECORDS** (Geekdom, November 2026: "teams is a string" — it

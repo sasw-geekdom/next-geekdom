@@ -47,6 +47,7 @@ export function ProfileEditor({
   initial,
   formId,
   onSave,
+  onDirty,
   topicSuggestions = [],
 }: {
   initial: ProfileDraft;
@@ -55,6 +56,8 @@ export function ProfileEditor({
   /** Set when the form lives in a drawer whose footer holds the Save button. */
   formId?: string;
   onSave?: (draft: ProfileDraft) => void;
+  /** Does the form differ from what it opened with? The drawer asks before closing on it. */
+  onDirty?: (dirty: boolean) => void;
 }) {
   const inDrawer = Boolean(formId);
   const [d, setD] = React.useState(initial);
@@ -63,6 +66,8 @@ export function ProfileEditor({
     setSaved(false);
     setD((x) => ({ ...x, [k]: v }));
   };
+  const dirty = JSON.stringify(d) !== JSON.stringify(initial);
+  React.useEffect(() => onDirty?.(dirty), [dirty, onDirty]);
 
   return (
     <form
