@@ -7,7 +7,7 @@ import { ArrowLeft, ArrowRight, Menu, ShieldCheck, X } from "lucide-react";
 import { signOut } from "firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase/client";
 import {
-  ADMIN_NAV,
+  adminNavFor,
   ADMIN_ROOT,
   MEMBER_NAV,
   activeHref,
@@ -36,7 +36,7 @@ import { buttonClass } from "@/components/ui/button";
   staff access; the word says where it goes. Icon-only on the phone bar,
   where there's no room, with the label in the menu.
 
-  Rendered only when the session's role is staff or superadmin — but hiding
+  Rendered only when the session has an admin role — but hiding
   it is UX, not the gate: every /portal/admin page and server action calls
   `requireAdmin()` on the server.
 
@@ -56,7 +56,7 @@ export function PortalShell({
   const [open, setOpen] = React.useState(false);
   const staff = isAdmin(user);
   const admin = staff && inAdmin(pathname);
-  const groups: NavGroup[] = admin ? ADMIN_NAV : MEMBER_NAV;
+  const groups: NavGroup[] = admin ? adminNavFor(user.role) : MEMBER_NAV;
   const active = activeHref(pathname, groups);
 
   // Close the mobile drawer on navigation, adjusted during render rather than
@@ -66,6 +66,21 @@ export function PortalShell({
     setLastPath(pathname);
     setOpen(false);
   }
+
+  // "/" OPENS ADMIN SEARCH from anywhere in the admin — unless you're typing.
+  React.useEffect(() => {
+    if (!admin) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
+      if (document.querySelector("dialog[open]")) return;
+      e.preventDefault();
+      router.push("/portal/admin/search");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [admin, router]);
 
   async function onSignOut() {
     // Both halves matter: DELETE clears the httpOnly cookie the server checks,
@@ -127,7 +142,7 @@ export function PortalShell({
     return (
       <div className="flex min-h-screen flex-col bg-bone">
         <header className="sticky top-0 z-30 border-b border-border bg-bone">
-          <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-8 px-6 lg:px-10">
+          <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-4 px-6 md:gap-8 lg:px-10">
             {/*
               NAMED AS THE MEMBER PORTAL, beside the wordmark — the bare
               wordmark read as the public site, so nothing said you were
@@ -194,7 +209,10 @@ export function PortalShell({
 
         <nav
           aria-label="Portal"
-          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-border bg-bone md:hidden"
+          // One column per page — it was a fixed four, and a fifth (Rooms)
+          // pushed Profile off the bar.
+          style={{ gridTemplateColumns: `repeat(${memberItems.length}, minmax(0, 1fr))` }}
+          className="fixed inset-x-0 bottom-0 z-30 grid border-t border-border bg-bone md:hidden"
         >
           {memberItems.map((item) => {
             const isActive = active === item.href;
@@ -246,11 +264,12 @@ export function PortalShell({
       <aside
         id="portal-nav"
         className={cn(
-          "shrink-0 flex-col border-border bg-bone-light lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:border-r",
+          "shrink-0 flex-col border-border bg-bone-light lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-64 lg:border-r",
           open ? "flex border-b" : "hidden",
         )}
       >
-        <div className="hidden px-6 pb-5 pt-6 lg:block">
+        {/* Sized so the whole admin rail fits a 900px-tall window (Jesse, November 2026) — Tags & perks and the activity log sat below the fold with no sign the rail scrolled. */}
+        <div className="hidden px-6 pb-4 pt-4 lg:block">
           <Link href="/portal" aria-label="Portal home">
             <Logo title="" className="h-8 w-auto" />
           </Link>
@@ -258,13 +277,13 @@ export function PortalShell({
             {admin ? "Admin portal" : "Member portal"}
           </p>
         </div>
-        {switchLabeled && <div className="px-3 pt-3 lg:pb-5 lg:pt-0">{switchLabeled}</div>}
+        {switchLabeled && <div className="px-3 pt-3 lg:pb-4 lg:pt-0">{switchLabeled}</div>}
 
-        <nav aria-label={admin ? "Admin" : "Portal"} className="px-3 py-3 lg:py-0">
+        <nav aria-label={admin ? "Admin" : "Portal"} className="px-3 py-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:py-0 lg:pb-4">
           {groups.map((group, i) => (
-            <div key={group.label ?? i} className={cn(i > 0 && "mt-6")}>
+            <div key={group.label ?? i} className={cn(i > 0 && (admin ? "mt-2" : "mt-3"))}>
               {group.label && (
-                <p className={cn(MONO.label, "px-3 pb-2 text-muted-foreground")}>
+                <p className="px-3 pb-1 text-[13px] font-medium text-muted-foreground">
                   {group.label}
                 </p>
               )}
@@ -281,7 +300,9 @@ export function PortalShell({
                           // Square, with a Clay rule on the active row rather
                           // than a tinted pill: the accent is a marker, the
                           // words stay Graphite (Clay can't carry small text).
-                          "flex items-center gap-3 border-l-2 px-3 py-2.5 text-sm transition-colors",
+                          "flex items-center gap-3 border-l-2 px-3 text-sm transition-colors",
+                          // 30px rows in the admin: the rail must fit a 900px window with Move from Coworks in it (measured: 770px of rows in 687px).
+                          admin ? "py-[5px]" : "py-[7px]",
                           isActive
                             ? "border-clay bg-bone font-medium text-graphite"
                             : "border-transparent text-graphite/70 hover:bg-bone hover:text-graphite",
@@ -304,7 +325,8 @@ export function PortalShell({
           rail. It was name, email, a "Staff" label and two loose text links —
           a different pattern for the same job. Opens upward here.
         */}
-        <div className="mt-6 border-t border-border px-3 py-4 lg:mt-auto">
+        {/* Pinned: the nav above scrolls on a short window, never this. */}
+        <div className="mt-6 shrink-0 border-t border-border px-3 py-3 lg:mt-0">
           <AccountMenu
             name={user.name}
             email={user.email}

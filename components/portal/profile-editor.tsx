@@ -1,14 +1,16 @@
 "use client";
 
 import * as React from "react";
-import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Combobox } from "@/components/ui/combobox";
+import { TopicInput } from "@/components/portal/topic-input";
+import { HeadlineField } from "@/components/portal/headline-field";
 import { Switch } from "@/components/ui/switch";
 import { FieldGroup } from "@/components/admin/field-group";
 import { MONO } from "@/components/site/section";
 import { cn } from "@/lib/utils";
+import { PhotoField } from "@/components/portal/photo-field";
 import { AUDIENCES, type Audience } from "@/lib/membership";
 
 /*
@@ -45,8 +47,11 @@ export function ProfileEditor({
   initial,
   formId,
   onSave,
+  topicSuggestions = [],
 }: {
   initial: ProfileDraft;
+  /** "Ask me about" topics other members use. */
+  topicSuggestions?: string[];
   /** Set when the form lives in a drawer whose footer holds the Save button. */
   formId?: string;
   onSave?: (draft: ProfileDraft) => void;
@@ -54,15 +59,9 @@ export function ProfileEditor({
   const inDrawer = Boolean(formId);
   const [d, setD] = React.useState(initial);
   const [saved, setSaved] = React.useState(false);
-  const [tag, setTag] = React.useState("");
   const set = <K extends keyof ProfileDraft>(k: K) => (v: ProfileDraft[K]) => {
     setSaved(false);
     setD((x) => ({ ...x, [k]: v }));
-  };
-  const addTag = () => {
-    const t = tag.trim();
-    if (t && !d.askMeAbout.includes(t) && d.askMeAbout.length < 6) set("askMeAbout")([...d.askMeAbout, t]);
-    setTag("");
   };
 
   return (
@@ -78,16 +77,16 @@ export function ProfileEditor({
     >
       <div className="flex flex-col gap-10">
         <FieldGroup title="About you">
-          <PhotoField
-            name={d.name}
-            value={d.photo}
-            onChange={(url) => set("photo")(url)}
-          />
+          {/* Saved on its own the moment it's chosen (lib/portal/photo-actions.ts) — not by the form's Save. */}
+          <div>
+            <p className="mb-2 text-sm font-medium text-graphite">Photo</p>
+            <PhotoField photo={d.photo ?? null} name={d.name} />
+          </div>
           <Field label="Name" htmlFor="p-name">
             <Input id="p-name" value={d.name} onChange={(e) => set("name")(e.target.value)} data-autofocus />
           </Field>
           <Field label="Headline" htmlFor="p-headline" hint="One line, in your words: what you're building or doing.">
-            <Input id="p-headline" value={d.headline} maxLength={120} onChange={(e) => set("headline")(e.target.value)} />
+            <HeadlineField id="p-headline" value={d.headline} onChange={set("headline")} />
           </Field>
           <div className="grid gap-5 sm:grid-cols-2">
             <Field label="Role" htmlFor="p-role">
@@ -112,36 +111,9 @@ export function ProfileEditor({
         </FieldGroup>
 
         <FieldGroup title="How you can help, and what you need">
-          <div>
-            <label htmlFor="p-ask" className="mb-2 block text-sm font-medium text-graphite">
-              Ask me about
-            </label>
-            <div className="flex min-h-11 flex-wrap items-center gap-1.5 border border-border bg-bone-light px-2 py-1.5 focus-within:ring-2 focus-within:ring-clay focus-within:ring-offset-1">
-              {d.askMeAbout.map((t) => (
-                <span key={t} className="inline-flex items-center gap-1 border border-border bg-bone px-2 py-0.5 text-sm text-graphite">
-                  {t}
-                  <button type="button" aria-label={`Remove ${t}`} onClick={() => set("askMeAbout")(d.askMeAbout.filter((x) => x !== t))} className="text-muted-foreground hover:text-graphite">
-                    <X className="h-3 w-3" strokeWidth={2} />
-                  </button>
-                </span>
-              ))}
-              <input
-                id="p-ask"
-                value={tag}
-                onChange={(e) => setTag(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === ",") {
-                    e.preventDefault();
-                    addTag();
-                  }
-                }}
-                onBlur={addTag}
-                placeholder={d.askMeAbout.length ? "" : "Type a topic and press Enter"}
-                className="min-w-40 flex-1 bg-transparent px-1 py-1 text-base text-graphite outline-none placeholder:text-muted-foreground"
-              />
-            </div>
-            <p className="mt-2 text-xs text-muted-foreground">Up to six. What you&rsquo;re happy to be asked about over coffee.</p>
-          </div>
+          <Field label="Ask me about" htmlFor="p-ask" hint="Up to six. What you're happy to be asked about over coffee — it's how members find you.">
+            <TopicInput id="p-ask" value={d.askMeAbout} onChange={set("askMeAbout")} suggestions={topicSuggestions} />
+          </Field>
           <Field label="Looking for" htmlFor="p-looking" hint="What would help you most right now? A hire, a customer, an intro. Optional.">
             <Input id="p-looking" value={d.lookingFor} onChange={(e) => set("lookingFor")(e.target.value)} />
           </Field>
@@ -210,85 +182,3 @@ export function ProfileEditor({
   );
 }
 
-/*
-  THE PROFILE PHOTO. Square, like every frame on the site — no circle crop.
-  Shown at 96px in the directory pane and 44px in the list, so a phone photo
-  is plenty; it's cropped to fill with `object-cover`.
-
-  DESIGN PREVIEW: the chosen file is shown from an object URL and goes
-  nowhere. When profiles are stored (Phase 3) it uploads to the Blob store
-  through a server action that checks the session, the type (JPEG, PNG,
-  WebP) and the size — the same shape as the portfolio logo upload.
-*/
-const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
-
-function PhotoField({
-  name,
-  value,
-  onChange,
-}: {
-  name: string;
-  value?: string;
-  onChange: (url: string | undefined) => void;
-}) {
-  const input = React.useRef<HTMLInputElement>(null);
-  const [problem, setProblem] = React.useState<string | null>(null);
-
-  function choose(file: File | undefined) {
-    setProblem(null);
-    if (!file) return;
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      setProblem("Use a JPEG, PNG or WebP photo.");
-      return;
-    }
-    if (file.size > PHOTO_MAX_BYTES) {
-      setProblem("That photo is over 5 MB. Try a smaller one.");
-      return;
-    }
-    onChange(URL.createObjectURL(file));
-    if (input.current) input.current.value = "";
-  }
-
-  return (
-    <div>
-      <p className="mb-2 text-sm font-medium text-graphite">Photo</p>
-      <div className="flex items-center gap-4">
-        {value ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={value} alt="" className="h-20 w-20 shrink-0 border border-border bg-bone object-cover" />
-        ) : (
-          <span aria-hidden="true" className={cn(MONO.label, "flex h-20 w-20 shrink-0 items-center justify-center bg-graphite text-bone")}>
-            {initials(name)}
-          </span>
-        )}
-        <div className="flex flex-col items-start gap-1.5">
-          <input
-            ref={input}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="sr-only"
-            tabIndex={-1}
-            aria-hidden="true"
-            onChange={(e) => choose(e.target.files?.[0])}
-          />
-          <div className="flex items-center gap-1">
-            <Button type="button" variant="outline" size="sm" onClick={() => input.current?.click()}>
-              {value ? "Replace photo" : "Upload photo"}
-            </Button>
-            {value && (
-              <Button type="button" variant="ghost" size="sm" onClick={() => onChange(undefined)}>
-                Remove
-              </Button>
-            )}
-          </div>
-          <p className="text-xs text-muted-foreground">A clear photo of your face. JPEG, PNG or WebP, up to 5 MB.</p>
-        </div>
-      </div>
-      {problem && (
-        <p role="alert" className="mt-2 text-sm text-geekdom-red">
-          {problem}
-        </p>
-      )}
-    </div>
-  );
-}

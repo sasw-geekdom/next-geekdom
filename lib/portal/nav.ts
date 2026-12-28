@@ -4,15 +4,26 @@ import {
   BookOpen,
   CalendarDays,
   Contact,
+  History,
+  DoorOpen,
   Images,
   Inbox,
   LayoutGrid,
+  MessageSquare,
   NotebookPen,
   Shapes,
+  ShieldCheck,
+  Tag,
+  Type,
   UserRound,
   Users,
+  ArrowRightLeft,
+  Search,
+  Mail,
   type LucideIcon,
+  Scale,
 } from "lucide-react";
+import { can, type Permission, type Role } from "@/lib/auth/roles";
 
 export interface NavItem {
   href: string;
@@ -20,6 +31,8 @@ export interface NavItem {
   icon: LucideIcon;
   /** A shorter label for the phone tab bar, where four sit side by side. */
   short?: string;
+  /** Shown only to roles that have it (lib/auth/roles.ts). The page and its actions check too. */
+  permission?: Permission;
 }
 
 export interface NavGroup {
@@ -37,6 +50,8 @@ export const MEMBER_NAV: NavGroup[] = [
     items: [
       { href: "/portal", label: "Dashboard", short: "Home", icon: LayoutGrid },
       { href: "/portal/directory", label: "Directory", icon: Contact },
+      // Phase 4: the conference rooms (lib/rooms/).
+      { href: "/portal/rooms", label: "Book a room", short: "Rooms", icon: DoorOpen },
       { href: "/portal/resources", label: "FAQ & resources", short: "FAQ", icon: BookOpen },
       { href: "/portal/profile", label: "Profile", icon: UserRound },
     ],
@@ -45,16 +60,46 @@ export const MEMBER_NAV: NavGroup[] = [
 
 /*
   WHAT THE ADMIN SWITCH OPENS. Staff only — rendered when the session's role is
-  staff or superadmin, and every page under /portal/admin re-checks that on
+  an admin role, and every page under /portal/admin re-checks that on
   the server. Hiding the Admin switch is UX; it is not the gate.
+*/
+/*
+  GROUPED BY THE KIND OF WORK:
+    Reviews       — things waiting on a yes or no (applications, requests)
+    Members       — the people (the roster, what members read)
+    Site content  — what the public site shows
+    Settings      — the admin itself: who can sign in (Admin access) and
+                    what they did (Activity log). Admin access sat under
+                    Members, but it's about Geekdom's team, not the Club.
+  Invitations is NOT here: it's the launch tool for members who joined
+  before the workflow existed, so it's a button on the Members page (and
+  lives under /members, which keeps Members highlighted while it's open).
 */
 export const ADMIN_NAV: NavGroup[] = [
   {
-    label: "Members",
     items: [
       { href: "/portal/admin", label: "Overview", icon: LayoutGrid },
+      // One box for a person across members, applications and requests. "/" opens it too.
+      { href: "/portal/admin/search", label: "Search", icon: Search },
+    ],
+  },
+  {
+    label: "Reviews",
+    items: [
       { href: "/portal/admin/applications", label: "Applications", icon: Inbox },
+      // Event requests (/club) and Studio partner requests (/studio).
+      { href: "/portal/admin/requests", label: "Requests", icon: MessageSquare },
+    ],
+  },
+  {
+    label: "Members",
+    items: [
       { href: "/portal/admin/members", label: "Members", icon: Users },
+      // TEMPORARY (December 2026): the move from Coworks billing. Delete this
+      // line together with app/portal/admin/coworks once nobody is left on it.
+      { href: "/portal/admin/coworks", label: "Move from Coworks", icon: ArrowRightLeft },
+      // Conference-room bookings and the rooms themselves.
+      { href: "/portal/admin/rooms", label: "Rooms", icon: DoorOpen },
       // What members read on FAQ & resources, and the dashboard's Slack tile.
       { href: "/portal/admin/resources", label: "Member resources", icon: BookOpen },
     ],
@@ -65,13 +110,38 @@ export const ADMIN_NAV: NavGroup[] = [
       // BY HOW OFTEN THEY'RE USED: events expire and need weekly attention,
       // Field Notes are regular work; the wall and the photo archive are
       // mostly set once.
-      { href: "/portal/admin/events", label: "This month", icon: CalendarDays },
+      // The words on the public pages — the scope of work's "maintain
+      // website content without developer assistance".
+      { href: "/portal/admin/copy", label: "Site copy", icon: Type, permission: "site.claims" },
+      // The Terms of Membership — what members agree to before the portal opens; published from here.
+      { href: "/portal/admin/terms", label: "Terms", icon: Scale, permission: "site.claims" },
+      { href: "/portal/admin/events", label: "Events", icon: CalendarDays },
       { href: "/portal/admin/field-notes", label: "Field Notes", icon: NotebookPen },
-      { href: "/portal/admin/portfolio", label: "Built at Geekdom", icon: Shapes },
-      { href: "/portal/admin/gallery", label: "Photo wall", icon: Images },
+      { href: "/portal/admin/portfolio", label: "Portfolio", icon: Shapes, permission: "site.claims" },
+      { href: "/portal/admin/gallery", label: "Photo archive", icon: Images, permission: "site.claims" },
+    ],
+  },
+  {
+    // About the admin itself, not the Club — last, like Linear's and
+    // Vercel's settings: who can sign in, and the record of what they did.
+    label: "Settings",
+    items: [
+      // Who can sign in to this admin, and their role — Management manages
+      // it; Staff can read it (so they know who to ask).
+      { href: "/portal/admin/team", label: "Admin access", icon: ShieldCheck },
+      // Member tags, and the PERK tags that make a membership complimentary.
+      { href: "/portal/admin/tags", label: "Tags & perks", icon: Tag },
+      // Every automated email, as people receive it — view only, with a test send.
+      { href: "/portal/admin/emails", label: "Emails", icon: Mail },
+      { href: "/portal/admin/activity", label: "Activity log", icon: History },
     ],
   },
 ];
+
+/** The admin sidebar for one role: items it can't use are left out, and so is an emptied group. */
+export function adminNavFor(role: Role): NavGroup[] {
+  return ADMIN_NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || can(role, i.permission)) })).filter((g) => g.items.length);
+}
 
 export const ADMIN_ROOT = "/portal/admin";
 

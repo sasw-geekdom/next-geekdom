@@ -169,20 +169,30 @@ body {
   (components/site/section.tsx), which is where size and tracking move
   together; this is only the floor for a heading that doesn't use the scale.
 */
-h1,
-h2,
-h3 {
-  letter-spacing: -0.01em;
-  text-wrap: balance;
-}
-
 /*
-  `text-wrap: pretty` on paragraphs prevents single-word last lines in the long
-  long-form prose, which is what is most likely to be read start to
-  finish.
+  IN THE BASE LAYER, ON PURPOSE (December 2026): these are DEFAULTS. Unlayered,
+  they beat every Tailwind utility, so a heading or paragraph that asked for
+  one line (`truncate`, `whitespace-nowrap`) wrapped anyway — in the admin
+  portal's tables and lists (Vercel-style one-line rows) and in two member-
+  portal spots (account menu, profile card). Layered, prose keeps its
+  balanced and pretty wrapping, and an explicit utility wins.
 */
-p {
-  text-wrap: pretty;
+@layer base {
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+
+  /*
+    `text-wrap: pretty` on paragraphs prevents single-word last lines in the long
+    long-form prose, which is what is most likely to be read start to
+    finish.
+  */
+  p {
+    text-wrap: pretty;
+  }
 }
 
 /*
@@ -405,45 +415,6 @@ p {
   into a clean instant swap instead of a flicker.
 */
 /*
-  THE TYPEFORM POPUP (/apply's "Start application"). Typeform draws its
-  overlay frame with rounded corners; this is our page, and Geekdom's rule is
-  "No rounded corners… 90 degrees." Everything INSIDE the frame is styled in
-  Geekdom's Typeform account. `!important` because Typeform's popup.css loads
-  after ours.
-*/
-.tf-v1-popup .tf-v1-iframe-wrapper,
-.tf-v1-popup iframe {
-  border-radius: 0 !important;
-}
-
-/*
-  FULL PAGE, AT GEEKDOM'S REQUEST: "when the application starts they want
-  the Typeform full page." Their live embed is now configured the same way
-  in Typeform. So on every screen the popup fills the viewport, edge to edge
-  — it was a centered 880x680 window for a while, which read as less of a
-  takeover on a laptop; the client asked for the takeover.
-
-  THE CLOSE BUTTON MOVES INSIDE. Typeform parks its × 34px ABOVE the frame
-  in white, which works with a margin of dimmed page around the window and
-  vanishes (off-screen, white on white) once the frame is the whole page.
-  Inside the top-right corner in Graphite, the placement Typeform itself
-  uses on phones.
-*/
-.tf-v1-popup .tf-v1-iframe-wrapper {
-  width: 100vw !important;
-  height: 100svh !important;
-}
-/* `:root` for specificity: Typeform's popup.css sets the × to white with
-   !important at desktop widths and loads after this file, so an equal
-   selector loses the tie. */
-:root .tf-v1-popup .tf-v1-close {
-  top: 14px !important;
-  right: 16px !important;
-  z-index: 1;
-  color: var(--graphite) !important;
-}
-
-/*
   THE SOFT SCROLL-IN. An element rises 24px and fades in as it enters the
   viewport, driven by its own scroll position rather than a timer — so it
   moves exactly as fast as the reader scrolls and never replays.
@@ -581,6 +552,80 @@ p {
 }
 @media (prefers-reduced-motion: reduce) {
   .lightbox {
+    transition: none;
+  }
+}
+
+/*
+  THE APPLICATION TAKEOVER (components/forms/apply-takeover.tsx): the whole
+  viewport fades in, and each question rises into place as it arrives —
+  the Typeform feel Geekdom liked, in CSS. Reduced motion: no movement.
+*/
+.apply-takeover {
+  opacity: 0;
+  transition:
+    opacity 220ms ease-out,
+    overlay 220ms allow-discrete,
+    display 220ms allow-discrete;
+}
+.apply-takeover[open] {
+  opacity: 1;
+}
+@starting-style {
+  .apply-takeover[open] {
+    opacity: 0;
+  }
+}
+.apply-takeover::backdrop {
+  background: var(--color-bone);
+}
+.apply-step {
+  animation: apply-step-in 260ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+@keyframes apply-step-in {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .apply-takeover {
+    transition: none;
+  }
+  .apply-step {
+    animation: none;
+  }
+}
+
+/*
+  THE BRANDED CONFIRM (components/ui/confirm-dialog.tsx): fades and settles
+  in, the drawer's technique — @starting-style for the entrance,
+  allow-discrete so the exit plays; without them it simply appears.
+*/
+.confirm-dialog {
+  opacity: 0;
+  translate: 0 8px;
+  transition:
+    opacity 180ms ease-out,
+    translate 180ms ease-out,
+    overlay 180ms allow-discrete,
+    display 180ms allow-discrete;
+}
+.confirm-dialog[open] {
+  opacity: 1;
+  translate: 0 0;
+}
+@starting-style {
+  .confirm-dialog[open] {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+.confirm-dialog::backdrop {
+  background: rgb(27 27 27 / 0.45);
+}
+@media (prefers-reduced-motion: reduce) {
+  .confirm-dialog {
     transition: none;
   }
 }
@@ -785,4 +830,68 @@ p {
 }
 .fn-rich .ProseMirror {
   outline: none;
+}
+
+/* RESEARCH NOTES — the admin's rich text (components/admin/research-note.tsx):
+   the Field Notes allowlist, set as a working document rather than a frame.
+   Rubik at reading size, sections as small medium-weight labels, Clay link
+   underlines. No italic in the toolbar (the guide sends italics to
+   Fraunces, which the admin doesn't load). */
+.note-rich {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--graphite);
+}
+.note-rich > :first-child,
+.note-rich .ProseMirror > :first-child {
+  margin-top: 0;
+}
+.note-rich p {
+  margin: 0.4rem 0;
+}
+.note-rich h2,
+.note-rich h3 {
+  margin: 1.25rem 0 0.25rem;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.note-rich ul,
+.note-rich ol {
+  margin: 0.4rem 0;
+  padding-left: 1.25rem;
+}
+.note-rich ul {
+  list-style: disc;
+}
+.note-rich ol {
+  list-style: decimal;
+}
+.note-rich li p {
+  margin: 0.1rem 0;
+}
+.note-rich strong {
+  font-weight: 500;
+}
+.note-rich blockquote {
+  border-left: 2px solid var(--border);
+  padding-left: 0.75rem;
+}
+.note-rich a {
+  text-decoration: underline;
+  text-decoration-color: var(--clay);
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.note-rich .ProseMirror {
+  outline: none;
+  min-height: 12rem;
+}
+.note-rich p.is-empty::before {
+  content: attr(data-placeholder);
+  color: var(--muted-foreground);
+  opacity: 0.6;
+  pointer-events: none;
+  float: left;
+  height: 0;
 }

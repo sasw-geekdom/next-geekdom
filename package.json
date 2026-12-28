@@ -2,6 +2,7 @@
   "name": "next-geekdom",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "pnpm@10.33.0",
   "engines": {
     "node": ">=20.19.0"
   },
@@ -10,12 +11,16 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
     "og": "node scripts/og.mjs",
     "photos:grade": "node scripts/grade-photos.mjs",
     "brand:kit": "node scripts/brand-kit.mjs",
-    "preview:seed": "node --env-file=.env.local scripts/seed-preview-data.mjs"
+    "preview:seed": "node --env-file=.env.local scripts/seed-preview-data.mjs",
+    "import:airtable": "node --env-file=.env.local scripts/import-airtable.mjs"
   },
   "dependencies": {
+    "@stripe/react-stripe-js": "^7.1.0",
+    "@stripe/stripe-js": "^10.3.0",
     "@tiptap/core": "^3.32.0",
     "@tiptap/extensions": "^3.32.0",
     "@tiptap/pm": "^3.32.0",

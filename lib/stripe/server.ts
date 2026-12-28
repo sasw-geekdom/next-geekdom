@@ -3,6 +3,8 @@ import "server-only";
 import Stripe from "stripe";
 import { SITE_URL } from "@/lib/site";
 import type { MemberStatus } from "@/lib/firebase/collections";
+import type { PlanId } from "@/lib/membership";
+import { env } from "@/lib/env";
 
 /**
  * Stripe client, constructed lazily.
@@ -34,13 +36,39 @@ export function getStripe(): Stripe {
   return client;
 }
 
-/** The single recurring price backing the one membership. */
-export function membershipPriceId(): string {
-  const id = process.env.STRIPE_MEMBERSHIP_PRICE_ID;
+/**
+ * THE RECURRING PRICE FOR A PLAN — one Stripe price per paid plan.
+ * Solo falls back to STRIPE_MEMBERSHIP_PRICE_ID, the price from before there
+ * were plans. Enterprise has none: its terms are agreed off the site.
+ */
+function priceIdFor(plan: PlanId): string | undefined {
+  if (plan === "solo") return env(process.env.STRIPE_PRICE_SOLO) ?? env(process.env.STRIPE_MEMBERSHIP_PRICE_ID);
+  if (plan === "team") return env(process.env.STRIPE_PRICE_TEAM);
+  return undefined;
+}
+
+/*
+  VIEW-ONLY BILLING — `STRIPE_VIEW_ONLY=1` (Jesse, December 2026). A copy of
+  the site pointed at Geekdom's LIVE Stripe account with a READ-ONLY
+  restricted key, so staff see the 57 members' real cards, plans and
+  payments before launch without anything here able to touch the billing
+  Coworks still runs. Stripe would refuse every write with that key anyway;
+  this makes the refusal a sentence, hides the controls that would hit it,
+  and keeps the webhook out of it. Launch removes the flag and swaps in the
+  site's own live key.
+*/
+export const stripeViewOnly = () => env(process.env.STRIPE_VIEW_ONLY) === "1";
+export const VIEW_ONLY_MESSAGE = "Billing is view-only on this copy of the site: it reads Geekdom's Stripe, but can't change it.";
+
+/** Can this plan take payment yet? (Stripe key + the plan's price both set, and billing not view-only.) */
+export function canCheckout(plan: PlanId): boolean {
+  return Boolean(env(process.env.STRIPE_SECRET_KEY) && priceIdFor(plan) && !stripeViewOnly());
+}
+
+function membershipPriceId(plan: PlanId): string {
+  const id = priceIdFor(plan);
   if (!id) {
-    throw new Error(
-      "STRIPE_MEMBERSHIP_PRICE_ID is not set — create the recurring price in Stripe and add it to the environment.",
-    );
+    throw new Error(`No Stripe price for the ${plan} plan — set STRIPE_PRICE_${plan.toUpperCase()}.`);
   }
   return id;
 }
@@ -97,10 +125,20 @@ export async function getOrCreateCustomer(
 ): Promise<Stripe.Customer> {
   const normalized = email.trim().toLowerCase();
 
-  const existing = await getStripe().customers.list({ email: normalized, limit: 1 });
-  if (existing.data[0]) return existing.data[0];
+  // The BEST match, not the newest: on Geekdom's account one email often has
+  // several customers (Coworks made some), and the one with the plan and the
+  // card is the one to keep (lib/stripe/link.ts — loaded here, not at the
+  // top, because link.ts imports this file).
+  const { findBestCustomer } = await import("@/lib/stripe/link");
+  const best = await findBestCustomer(normalized);
+  if (best) {
+    const c = await getStripe().customers.retrieve(best.id);
+    if (!c.deleted) return c;
+  }
 
-  return getStripe().customers.create({ email: normalized, name });
+  // Two checkout clicks at once make one customer.
+  const { idempotencyKey } = await import("@/lib/stripe/idempotency");
+  return getStripe().customers.create({ email: normalized, name }, { idempotencyKey: idempotencyKey("checkout-customer", [normalized, name ?? null]) });
 }
 
 /**
@@ -115,16 +153,17 @@ export async function createCheckoutSession(opts: {
   email: string;
   name?: string;
   applicationId?: string;
+  plan: PlanId;
 }): Promise<Stripe.Checkout.Session> {
   const customer = await getOrCreateCustomer(opts.email, opts.name);
 
   return getStripe().checkout.sessions.create({
     mode: "subscription",
     customer: customer.id,
-    line_items: [{ price: membershipPriceId(), quantity: 1 }],
+    line_items: [{ price: membershipPriceId(opts.plan), quantity: 1 }],
     // Stripe fills {CHECKOUT_SESSION_ID} in on redirect.
     success_url: `${SITE_URL}/welcome?session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${SITE_URL}/membership`,
+    cancel_url: `${SITE_URL}/club`,
     allow_promotion_codes: true,
     billing_address_collection: "auto",
     // Duplicated onto the subscription because `customer.subscription.updated`
@@ -133,23 +172,13 @@ export async function createCheckoutSession(opts: {
       metadata: {
         applicationId: opts.applicationId ?? "",
         name: opts.name ?? "",
+        plan: opts.plan,
       },
     },
     metadata: {
       applicationId: opts.applicationId ?? "",
       name: opts.name ?? "",
+      plan: opts.plan,
     },
-  });
-}
-
-/** Stripe-hosted billing portal — update card, view invoices, cancel. */
-export async function createPortalSession(
-  customerId: string,
-  /** Where Stripe's "Return to Geekdom" goes. /account for the emailed link. */
-  returnPath = "/account",
-): Promise<Stripe.BillingPortal.Session> {
-  return getStripe().billingPortal.sessions.create({
-    customer: customerId,
-    return_url: `${SITE_URL}${returnPath}`,
   });
 }

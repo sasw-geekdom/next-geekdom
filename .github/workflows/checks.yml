@@ -1,0 +1,63 @@
+# Checks: lint, typecheck and build, on every pull request and every push to
+# main. Main is geekdom.com — Vercel deploys whatever lands there — so this is
+# what catches a broken build or a type error before it reaches the site
+# (December 2026, from the next-angels review).
+#
+# No secrets: the build runs without credentials by design (every Stripe,
+# Firebase and Resend client is made lazily, and content falls back to the
+# static copy in lib/site.ts), so a build that NEEDS a secret is itself a bug
+# this catches.
+#
+# Actions are pinned to full commit SHAs (the tag is in the comment). To
+# upgrade one, take the commit its release tag points to
+# (`git ls-remote https://github.com/<action> refs/tags/<tag>`) and change
+# both together.
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: lint, typecheck, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The pnpm version comes from package.json's packageManager field.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install (exactly the lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Build
+        run: pnpm build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"

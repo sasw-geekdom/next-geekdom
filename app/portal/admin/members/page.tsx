@@ -1,11 +1,24 @@
-import { Download } from "lucide-react";
+import { after } from "next/server";
+import { refreshIfStale } from "@/lib/stripe/refresh";
+import Link from "next/link";
+import { stripeViewOnly } from "@/lib/stripe/server";
+import { getClubMoney } from "@/lib/stripe/money";
+import { currentTermsVersion } from "@/lib/terms-server";
+import { Download, Send } from "lucide-react";
 import { listMembers } from "@/lib/admin/queries";
 import { loginStates } from "@/lib/admin/member-logins";
+import { readPerkTags } from "@/lib/perks-server";
 import { MembersManager, type MemberRow } from "@/components/admin/members-manager";
 import { PageHeader, AdminSection } from "@/components/admin/page-header";
 import { buttonClass } from "@/components/ui/button";
+import { requireAdmin } from "@/lib/auth/session";
+import { can } from "@/lib/auth/roles";
+import { MembersTabs } from "@/components/admin/members-tabs";
+import { listTeams } from "@/lib/teams";
 
 export const metadata = { title: "Members" };
+// Room for the background billing refresh (lib/stripe/refresh.ts), which runs after the page is sent.
+export const maxDuration = 120;
 
 /**
  * The member roster: search, filters, "Add a member", and a slide-out per
@@ -13,11 +26,20 @@ export const metadata = { title: "Members" };
  * comps, plan changes — stay in Stripe, linked from each Stripe-billed record.
  */
 export default async function MembersPage(props: PageProps<"/portal/admin/members">) {
-  const { add } = await props.searchParams;
-  const [members, logins] = await Promise.all([
+  // On a view-only copy, keep members' billing copies current (at most daily, in the background).
+  after(refreshIfStale);
+  const { add, view, m } = await props.searchParams;
+  const me = await requireAdmin();
+  const money = can(me.role, "members.money");
+  const exports = can(me.role, "data.export");
+  const [members, logins, perks, teams, stripeMoney] = await Promise.all([
     listMembers(),
     // Firebase being slow or down shouldn't take the roster with it.
     loginStates().catch(() => new Map()),
+    readPerkTags().catch(() => []),
+    listTeams().catch(() => []),
+    // Who still pays Coworks (lib/stripe/money.ts, cached 5 min) — the "On a Coworks plan" view. Optional.
+    getClubMoney().catch(() => null),
   ]);
   const rows: MemberRow[] = members.map((m) => ({
     ...m,
@@ -30,26 +52,39 @@ export default async function MembersPage(props: PageProps<"/portal/admin/member
   return (
     <>
       <PageHeader
-        eyebrow="Members"
         title="Members"
         description={`${active} current · ${members.length - active} former`}
         actions={
-          /*
-            A plain <a>, not <Link>: a file download from a route handler.
-            Client-side navigation would fetch the CSV as an RSC payload.
-          */
-          // eslint-disable-next-line @next/next/no-html-link-for-pages
-          <a
-            href="/api/admin/export/members"
-            className={buttonClass("outline", "sm", "border-border bg-bone-light")}
-          >
-            <Download className="h-3.5 w-3.5" strokeWidth={1.8} />
-            Export CSV
-          </a>
+          <div className="flex flex-wrap gap-2">
+            {/*
+              THE LAUNCH INVITATIONS live here, not in the sidebar: they're for
+              the members who joined before the workflow existed
+              (lib/invitations.ts).
+            */}
+            {money && (
+              <Link href="/portal/admin/members/invitations" className={buttonClass("outline", "sm", "border-border bg-bone-light")}>
+                <Send className="h-3.5 w-3.5" strokeWidth={1.8} />
+                Invitations
+              </Link>
+            )}
+            {/*
+              A plain <a>, not <Link>: a file download from a route handler.
+              Client-side navigation would fetch the CSV as an RSC payload.
+            */}
+            {exports && (
+              // eslint-disable-next-line @next/next/no-html-link-for-pages
+              <a href="/api/admin/export/members" className={buttonClass("outline", "sm", "border-border bg-bone-light")}>
+                <Download className="h-3.5 w-3.5" strokeWidth={1.8} />
+                Export CSV
+              </a>
+            )}
+          </div>
         }
       />
       <AdminSection>
-        <MembersManager members={rows} startAdding={add === "1"} />
+        <MembersTabs active="people" people={active} teams={teams.length} />
+        <div className="mt-6" />
+        <MembersManager teams={teams.map((t) => ({ id: t.id, name: t.name, plan: t.plan, ownerId: t.ownerId, seats: t.seats, used: t.used }))} members={rows} perks={perks} canManageMoney={money} billingViewOnly={stripeViewOnly()} coworksCustomers={stripeMoney?.coworksCustomerIds ?? []} termsVersion={await currentTermsVersion()} startAdding={add === "1"} startView={typeof view === "string" ? view : undefined} startMemberId={typeof m === "string" ? m : undefined} />
       </AdminSection>
     </>
   );

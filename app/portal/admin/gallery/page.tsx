@@ -1,3 +1,4 @@
+import { requirePermission } from "@/lib/auth/session";
 import { PageHeader, AdminSection } from "@/components/admin/page-header";
 import { GalleryManager } from "@/components/admin/gallery-manager";
 import { getGalleryManifest } from "@/lib/gallery";
@@ -6,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { ArrowUpRight } from "lucide-react";
 import { FOUNDED_YEAR } from "@/lib/site";
 
-export const metadata = { title: "Photo wall" };
+export const metadata = { title: "Photo archive" };
 
 /**
  * The archive behind /since-2011.
@@ -24,15 +25,15 @@ export const metadata = { title: "Photo wall" };
 export const dynamic = "force-dynamic";
 
 export default async function AdminGalleryPage() {
+  await requirePermission("site.claims"); // Management only — Staff are sent to the Overview
   const manifest = await getGalleryManifest();
   const years = new Date().getFullYear() - FOUNDED_YEAR;
 
   return (
     <>
       <PageHeader
-        eyebrow="Site content"
-        title="Photo wall"
-        description={`The ${years}-years archive behind /since-2011. The page is live but not linked from the site for now — its footer door is parked until the wall has photographs.`}
+        title="Photo archive"
+        description={`${years} years of Geekdom photos, shown on /since-2011 — reached from the old Geekdom wordmark in the site's footer, the member dashboard and the 404 page.`}
       />
 
       <AdminSection>

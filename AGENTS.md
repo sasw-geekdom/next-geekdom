@@ -42,12 +42,13 @@ rule above still applies.
 explicit: "I definitely don't want to talk about why an application." They
 may want something else in that slot — ask, don't fill it.
 
-**"This month in the Club" is edited in the admin** (`/portal/admin/events`,
+**"This month in the Club" is edited in the admin** (Site content → **Events**, `/portal/admin/events` — named for what staff manage, not the section; "This month" read as a monthly page),
 the `events` collection), with `THIS_MONTH` in [lib/site.ts](lib/site.ts) as
 its fallback — see "Member portal and admin" below. Rows leave the site when
-their event ends. Luma isn't connected. When it is, merge its events into the
-list instead of swapping the list for cards, because some entries aren't
-Geekdom-hosted.
+their event ends. **Luma is not connected to the app and won't be** (Geekdom's
+call): the calendar lives on Luma and the site only links to it
+(`LUMA_CALENDAR_URL`). The API client, the admin's read-only Luma list and
+the sample events were deleted — don't rebuild them.
 
 - **The Club and the Studio sit side by side as two panels, with no
   photographs** — `Offering` in the homepage. Geekdom found the old
@@ -92,7 +93,7 @@ black and white). [scripts/grade-photos.mjs](scripts/grade-photos.mjs) does
 it per photograph toward one shared target:
 
 - **Originals live in `photos/originals/`** (not served, never edited).
-  `npm run photos:grade` writes the graded copy to `public/photos/` under the
+  `pnpm photos:grade` writes the graded copy to `public/photos/` under the
   same name, which is what `lib/photos.ts` imports. A new photo: drop the
   original in, run the script, import it as usual.
 - **Tune the constants and re-grade everything from source**; never grade a
@@ -299,51 +300,185 @@ same bug.
   Geekdom.", the Fraunces line "Membership is by application. We respond
   within two weeks.", and one paragraph ("about ten minutes"). No price and no
   explanation of why there's an application — Geekdom asked for neither.
-- **The form is Geekdom's Typeform, opened as a popup from our own button**
-  ([typeform-popup-button.tsx](components/forms/typeform-popup-button.tsx),
-  `TYPEFORM_FORM_ID` in [lib/site.ts](lib/site.ts)). /apply shows only the
-  source-copy header and a Geekdom Red "Start application"; the Typeform
-  opens FULL PAGE when clicked, on every screen — Geekdom's request, and how
-  they configured their live embed. (A centered 880x680 window was tried
-  first.) The × is moved inside the frame in Graphite — see globals.css. An inline embed was tried first and
-  put Typeform's own styling in the middle of a Bone page. Load-bearing:
-  - It is a real `<a href>` to the form, so it works before (or without) the
-    script; once Typeform is ready the click opens the popup instead.
-  - `data-tf-popup` + `tf.load()` from `<Script onReady>` — the declarative
-    path loads popup.css, and `onReady` re-runs on client-side navigation.
-  - Callbacks are global names, one pair per control (from `useId`), so
-    several forms can live on the site; on /apply, submit + close sends the
-    visitor to /apply/thanks (`thanksHref`).
-  - **The same component opens Geekdom's other Typeforms** — /club's "Host
-    an event" and /studio's corporate-partner ask — as an ARROW LINK
-    (`appearance="link"`), because Red is Apply's alone. Their ids are
-    `EVENTS_TYPEFORM_ID` / `STUDIO_PARTNER_TYPEFORM_ID` in lib/site.ts,
-    `null` until Geekdom sends the forms. While null, REVIEW builds
-    (localhost, Vercel previews — `ON_LIVE_DOMAIN` false) open a clickable
-    MOCKUP (components/forms/typeform-mock.tsx) with the questions we propose
-    in data/mock/forms.ts — the spec Geekdom builds the real form from — and
-    geekdom.com gets an arrow link to /contact. The mock sends nothing and
-    must never show on the live domain: a form that looks real and collects
-    nothing is worse than a contact link.
-  - `TYPEFORM_FORM_ID` is the FORM id (`xzboPb6K`), read from the live
-    embed Geekdom sent (`01M3AFG25RTFW121XX356HREK9`), which resolves to it.
-  - The overlay's corners are squared in globals.css. Everything inside the
-    frame (colors, Inter, copy, its rounded button) is Geekdom's Typeform.
-- **The custom `<ApplyForm />` is unrendered, not deleted.** It fed the whole
-  membership pipeline — `/api/apply` → the admin review queue → acceptance
-  email → Stripe checkout → the webhook that creates the member. Typeform
-  submissions go to Typeform/Airtable instead, so none of that runs from
-  /apply now. Reconnecting it (a Typeform webhook into `/api/apply`, or the
-  admin creating applications) is the integration step, deferred with the
-  others until the design is agreed.
-- **`formerMember` ("I was a Geekdom coworking member.") was load-bearing** in
-  the custom form — it reaches the admin detail view, the CSV export and the
-  team email. If Typeform is ever wired into the pipeline, map an equivalent
-  question onto it.
+- **/apply asks GEEKDOM'S OWN QUESTIONS, word for word** —
+  [lib/application-questions.ts](lib/application-questions.ts), in the
+  wording of GEEKDOM'S TYPEFORM (what geekdom.com's "Start application"
+  opened before launch — checked against the live form, December 2026;
+  four questions had been the shorter Airtable column names: city,
+  shipped, links, other communities). The Airtable import reads its CSV by
+  the COLUMN names, so imported and new applications land in the same
+  fields: first
+  and last name, phone, city, LinkedIn or personal site, how they heard,
+  the one-sentence brag, what they're building, what they've shipped in
+  90 days, links, "which best describes you" (a checkbox group — Geekdom's
+  nine options verbatim, commas and all), why Geekdom, what they'll give
+  back, the next 6 months, other communities, anything else, and "I'm a
+  current Geekdom member" (stored as `formerMember`). Ours on top: the plan
+  picker and Company (required for Team and Enterprise).
+- **Applications are ours again, end to end** (November 2026). Geekdom moved
+  off Typeform and Airtable and runs the whole review in the admin. /apply
+  is the heading and ONE red "Start application" button that opens
+  [apply-takeover.tsx](components/forms/apply-takeover.tsx): the whole
+  viewport, one question at a time — the Typeform experience Geekdom
+  liked, on our own form (Enter moves on, Shift+Enter is a new line,
+  letters pick a choice; closing keeps the answers for the visit; the
+  cursor starts on the PICKED choice, or on the group when none is, so
+  Enter never ticks an answer by accident). It posts to
+  [/api/apply](app/api/apply/route.ts): saved for research, a
+  "we have your application" email to the applicant, a "new application"
+  email to `APPLICATION_REVIEW_EMAILS` (Monica; falls back to
+  `TEAM_NOTIFY_EMAILS`).
+- **Three plans, one application** (`PLANS` in [lib/membership.ts](lib/membership.ts)):
+  Solo ($100), Team ($500 for up to 10 — Geekdom, November 2026; it was
+  $200), Enterprise (no listed price; a custom amount set per account). The form opens on
+  a plan picker (`/apply?plan=team` preselects; /club's plan rows link that
+  way); Team and Enterprise require a company. Figures come from `PLANS`,
+  never typed. `MEMBERSHIP_PRICE_CENTS` is still the Solo price, for the
+  single-price surfaces (terms, structured data, the billing mock).
+- **The review is RESEARCH, then the TEAM'S decision** (Geekdom, November
+  2026; [lib/admin/actions.ts](lib/admin/actions.ts), `moveApplication`):
+
+      initial_review ─send to the team─▶ team_review ─approve─▶ approved
+       (Research)  └─obvious no──▶ declined ◀──decline──┘   ban: anywhere, no email
+
+  **Research is not a decision.** It's Monica's step (any staff can act, so
+  nothing stalls when she's away): she looks the applicant up and writes
+  it up for the team — rich text, the Field Notes allowlist, stored as a
+  JSON string on `research` with a RECOMMENDATION (Approve / Decline /
+  Unsure — discuss; [lib/application-research.ts](lib/application-research.ts)).
+  The stored status keeps the name `initial_review`; only labels say
+  Research. "Send to the team" REQUIRES a write-up (the template's
+  headings alone don't count) and a recommendation, checked on the server.
+  She can stop an obvious no, but a decline from research REQUIRES a
+  written reason (≥10 characters), kept in the history as "declined at
+  research" — the record the team can check later.
+  - **The team decides in a meeting of 3–4 staff**, from the application
+    page: the write-up sits ABOVE the answers with its recommendation and
+    a "Links shared" list of every link in it (empty template sections
+    are hidden when reading). The Team review tab is the meeting's agenda,
+    with a Recommendation column. The decision note is a "Meeting note".
+    The write-up stays editable while it's with the team and closes once
+    decided. Saving it is logged as THAT it changed, never its text.
+  - **Read left, write right; one job per card, so no label repeats**
+    (Jesse: "Research" in both columns was confusing, and the answers
+    sat buried under the write-up). The CENTRE is the application —
+    "Who they are" first. The SIDE column (wider on this page, and it
+    stays in view) is **Next step** in research — a Research → Team
+    decision → Decided line, a readiness checklist (write-up,
+    recommendation) that enables "Send to the team", and a quiet "Decline
+    as an obvious no…" that opens the required reason — or **Team
+    decision** with the team; then the **Write-up** beside the answers it
+    describes; then details, history, and Ban as a quiet link at the very
+    foot. The stage itself is only the header's status marker. Messages
+    show beside the control that caused them.
+  - **There's no separate staff-notes box.** The old notes (Airtable's,
+    mostly) WERE the write-ups, so an application with notes and no
+    write-up opens its Write-up with them ("From the earlier staff
+    notes", links kept — `notesToDoc`); saving stores it as a write-up.
+  - **The write-up starts blank** with a one-line prompt. A Who they are ·
+    What I found · Concerns template was tried and dropped (Jesse); if
+    Monica settles on a format, that becomes the template.
+  - **The team email is a pointer, not the write-up** — who, the
+    recommendation, a link. Notes about a person stay on the application,
+    not in inboxes. ([research-note.tsx](components/admin/research-note.tsx)
+    is the editor and the read view; `ResearchProvider` wraps the page so
+    "Send to the team" saves unsaved work first.)
+  - Approve sends the congratulations: Solo/Team get their
+    Stripe payment link in it ("pay, then portal" — they become members when
+    the webhook confirms payment, then sign in and fill in their profile);
+    ENTERPRISE IS A MEMBER AT APPROVAL (record + login created, terms agreed
+    off the site) and the email links straight to sign-in. While Stripe isn't
+    connected, the email says the payment link follows and staff use "Send
+    payment link" once it is. Either decline sends the applicant a kind no.
+  - **Who's researching** (December 2026): "Pick it up" / "Take it over" /
+    "Hand it back" in the Next step card (`pickUpResearch`,
+    `handBackResearch`; `researcher` on the application) — every admin,
+    logged; saving the first write-up picks it up. The Research tab's
+    Progress reads "Picked up · Monica, today" until there's a draft.
+  - **Approved but unpaid** (December 2026): a daily cron
+    ([payment-reminders](app/api/cron/payment-reminders/route.ts),
+    vercel.json, 9:30 AM Central, CRON_SECRET-gated) emails an /apply
+    Solo/Team approval ONCE, 7+ days after its payment link, with a FRESH
+    link (`paymentReminderEmail` — checkout links expire); skips Airtable
+    imports, Enterprise, anyone already a member, and any copy that can't
+    take payment (view-only). The Approved tab reads "Waiting 9 days ·
+    reminded"; the Overview's unpaid row gives the oldest wait.
+  - **Every move is checked in a transaction** against the table of
+    allowed starting statuses, so a double click or two staff at once can't
+    send two emails; emails, Stripe and member creation run after the
+    commit and never undo it.
+  - **Banned**: no email. A later application from that address is saved
+    straight to Banned, staff aren't notified, and the applicant gets the
+    ordinary "we have it" email — nothing tips them off. Reopen undoes it.
+  - **Old statuses are read, never written**: "new"/"reviewing" read as
+    research, "waitlisted" as declined (`normalizeApplicationStatus`).
+  - The list is stage tabs with counts, filtered after one read (a status
+    filter + date sort would need a composite index), with Vercel's list
+    conventions: ONE "Applicant" cell — name, flags ("Current member";
+    "From Airtable" only when the view mixes sources), and their
+    one-sentence PITCH beneath (email is in search and on the page) —
+    Plan, City, a PROGRESS cell whose question changes with the tab
+    (Research: Not started / Earlier notes / Draft · who, when / Ready;
+    Team review: the recommendation; Approved: Member / Paid / Payment
+    link sent / Waiting on payment; Declined: at research or by the team
+    — a Recommendation column alone sat empty through the migration), and
+    WAITING (days since applying) on the open
+    tabs — red past /apply's two-week promise, ONLY for /apply applicants
+    (Airtable imports never got that promise; during the migration every
+    one would be red — the Overview's overdue count follows the same
+    rule). SEARCH (`?q=`, name/email/company/city, components/admin/
+    table-search.tsx) sits beside the tabs; the header's totals ignore it.
+    "Describes themselves" came off the table (cut to a few words it
+    helped no one choose); it's on the application. The detail page shows
+    the plan and the full history — each step, who, when, and its note.
+- **The emails are in [application-templates.ts](lib/email/application-templates.ts)**,
+  on the member emails' brand (Bone, square, the red wordmark, Graphite
+  buttons). The old rounded-corner application templates were deleted.
+  Never the generosity line in a decline — said to someone being turned
+  away it reads as a verdict.
+- **`EMAIL_REDIRECT_TO` is the test safety**
+  ([lib/email/resend.ts](lib/email/resend.ts)): on any copy that isn't
+  geekdom.com, every email goes to that one inbox, with the real recipients
+  in the subject. Set it on Vercel's Preview environment and when testing
+  locally (`delivered@resend.dev` is Resend's test inbox) — otherwise a
+  reviewer approving a test application emails a real person, or club@.
+  Read at send time; ignored on the live domain.
+- **`formerMember` ("I was a Geekdom coworking member.") is load-bearing**
+  — it reaches the admin detail view and the CSV export.
+- **Event requests and Studio partner inquiries are ours too**
+  ([lib/inquiries.ts](lib/inquiries.ts)). /club's "Plan an event" and
+  /studio's "Contact us" are arrow links (Red is Apply's alone) that open
+  [inquiry-form.tsx](components/forms/inquiry-form.tsx) in the slide-out
+  — a native `<dialog>` in the top layer, so it escapes the sections'
+  reveal transforms, with `data-lenis-prevent`. They post to
+  [/api/inquiries](app/api/inquiries/route.ts) — LISTED in
+  instrumentation-client.ts's BotID `protect`, like every route that calls
+  `isBot()` — which saves the request and emails "we have it" to the
+  sender and a notice to `EVENTS_NOTIFY_EMAILS` / `PARTNER_NOTIFY_EMAILS`
+  (both fall back to `TEAM_NOTIFY_EMAILS`).
+  - **One review step, not the Club's two**: they're requests to talk, not
+    memberships. new → accepted ("let's plan it" / "let's talk") or
+    declined, each emailing the sender (lib/email/inquiry-templates.ts);
+    reopen moves it back to New quietly. Same transaction-checked moves and
+    activity logging as applications. Reviewed at /portal/admin/requests
+    (kind tabs — Event requests, Studio partners — and status chips), under
+    Reviews → Requests; the Overview has a row of what's new.
+  - **Requests follow the applications' patterns** (keep them in step):
+    the list is a "Requester" cell (company, then contact · what they
+    asked for), a Progress cell (Not answered yet / Accepted · no room
+    held yet / Room held · Weston · Nov 23 / Accepted — talking /
+    Declined), Waiting while New, and search; a request page's right
+    column is **Next step** (a New → Decided line, the shared `Steps` in
+    review-layout.tsx), then **Rooms** for an event (a room is what
+    follows a yes), Notes, Contact, History; answers are short-label rows.
+    Every side card's heading is Graphite.
+  - **Typeform is gone from the site** — the popup component, the review
+    mockups, their questions and its CSS were deleted. The inquiry forms
+    ask the questions that were proposed to Geekdom in those mockups.
 
 ## Share cards and metadata
 
-- **Cards are Bone, type-led, and carry no shader.** `npm run og` photographs
+- **Cards are Bone, type-led, and carry no shader.** `pnpm og` photographs
   `/og-preview/[slug]` ([og-card.tsx](components/site/og-card.tsx)) into each
   route's `opengraph-image.png`. The primary wordmark in Geekdom Red is the
   only mark on them — no crown as decoration, flat or WebGL: the guide bans
@@ -351,7 +486,7 @@ same bug.
   and the cards were the shader crown's most distributed placement.
 - **Every card is in `OG_CARDS`** ([lib/og.ts](lib/og.ts)), and its two lines
   come from that page's own copy. A PNG with no entry there is an orphan that
-  `npm run og` never regenerates.
+  `pnpm og` never regenerates.
 - **A page with its own card passes `ownCard: true`** to `pageMetadata()`;
   without it the page gets the root card, with alt text and dimensions.
 - **Descriptions stay under 160 characters.** Google cuts at about 155, and
@@ -386,11 +521,12 @@ easing in or the page gliding, wanted both. They are two separate mechanisms:
 
 ## Member portal and admin
 
-**One sign-in, three roles.** `/sign-in` serves members and staff; the
+**One sign-in, four roles.** `/sign-in` serves members and staff; the
 account decides where it lands. Roles resolve on EVERY request in
-[lib/auth/session.ts](lib/auth/session.ts), never from the cookie: superadmin
-(`SUPER_ADMIN_EMAILS`), staff (`@geekdom.com`), member (an email with a
-`members` doc whose status is active, trialing or past_due). Admin wins over
+[lib/auth/session.ts](lib/auth/session.ts), never from the cookie: developer
+(`SUPER_ADMIN_EMAILS`), management (the Admin access list), staff
+(`@geekdom.com`), member (an email with a `members` doc whose status is
+active, trialing or past_due). Admin wins over
 member. **Everyone signs in without a password**: members by email link,
 staff by email link or Google (the password option came off the form).
 **Roles are only given to VERIFIED emails** (`trusted()` in session.ts) —
@@ -422,6 +558,71 @@ members use personal Gmail, and the hint hid their accounts.
   so lookups are capped at 10 per IP per 15 minutes. Former members (paused,
   canceled) are told their membership isn't active, with club@ to restart it. One link per address per minute (`authThrottle`). Its continue URL is SITE_URL/sign-in, so that domain
   must be in Firebase's authorized domains.
+- **Admin access is managed at `/portal/admin/team`** (Settings → Admin
+  access) — the scope of work's "manage administrative user access"
+  (November 2026). [admin-access.ts](lib/auth/admin-access.ts):
+  `settings/adminAccess` holds `management` (people given the Management
+  role), `added` (anyone outside @geekdom.com given staff access) and
+  `removed` (an @geekdom.com address switched off without deleting it). **`adminRoleFor()` is the ONE staff check** — the session
+  on every request and the sign-in-link route both call it; don't call
+  `resolveAdminRole` (the env/domain rule) alone anywhere else, or a
+  removed person gets back in. Cached 30s, tag cleared on change.
+  - **Three admin roles: Developer · Management · Staff** (Jesse, November
+    2026; [roles.ts](lib/auth/roles.ts)). The rule: **Staff do the daily
+    work; Management makes the calls that admit people, move money, or
+    speak for Geekdom in public; the Developer keeps the keys.**
+    - **Developer** — `SUPER_ADMIN_EMAILS` (hosting settings), Jesse. Same
+      access as Management; listed, never changeable or removable on the
+      screen, so Geekdom can't lock itself out. Replaced "Owner"
+      (`superadmin`), which read as Geekdom's own leadership.
+    - **Management** — Brooke and Leslie. Given on the screen ("Make
+      Management", or Add someone → Role), by Management or the Developer,
+      so Geekdom runs its own access without editing hosting settings.
+    - **Staff** — every verified @geekdom.com address, plus anyone added.
+  - **`can(role, permission)` is the one table.** Management-only:
+    `access.manage` (this screen), `tags.define`, `applications.decide`
+    (approve, decline AT TEAM REVIEW, ban, reopen — research, "send to the
+    team" and the obvious-no decline are Staff's), `members.money`
+    (Stripe link/start billing, complimentary tags, a member's status and
+    plan, the launch invitations), `data.export` (CSVs), `rooms.configure`
+    (the rooms themselves; booking, blocking and cancelling are Staff's),
+    `site.claims` (Site copy, Portfolio, Photo archive). Everything else —
+    requests, members' records, events, Field Notes (publishing too),
+    member resources, the payment-link resend — is every admin's.
+  - **The server is the gate**: actions call `adminAllowed(permission)`
+    and return `MANAGEMENT_ONLY_MESSAGE`; Management-only pages call
+    `requirePermission()` (Staff land on the Overview); the export route
+    403s. The sidebar (`adminNavFor`) hides Site copy, Portfolio and
+    Photo archive from Staff, and screens hide or disable the controls
+    (Staff see a member's status, plan, perk tags and billing read-only;
+    an application with the team says Management records the decision).
+    Admin access and Tags & perks stay visible to Staff, read-only, so
+    they know who to ask. A new admin write picks a permission or
+    deliberately none.
+  - **Names are set on the screen** — click the NAME (the name is the
+    control; a separate "Edit name" button squeezed the column so names
+    truncated — Jesse), `setAdminName`: email-link logins carry no name, so a staff member read
+    as "brooke@geekdom.com" in the list, history and activity log. Stored as
+    `names` in the same doc and preferred by the SESSION (no extra read — it
+    rides the cached access list), so it applies on their next page load.
+    Blank clears it (an explicit `FieldValue.delete()` — a merge write
+    leaves an omitted map key in place; tested). The access writes MERGE
+    so they never drop `names`.
+    Not a staff profile: no photo or contact details, on purpose — Slack
+    and Workspace already have them.
+  - Nobody changes or removes their OWN access, and an added person is
+    emailed how to sign in, with their role (`adminAccessEmail`). Every
+    change is in the activity log ("Admin access"). A future limited role
+    (e.g. Reviewer) is a new row in `can()`.
+  - @geekdom.com staff appear in the list once they have a login (their
+    first sign-in link creates it); people added here appear at once.
+  - Tested: plain staff read-only; add → the person reaches the admin;
+    remove → sent to sign-in; remove an @geekdom.com address → out, listed
+    under "Access removed"; give it back → in again. Roles (November 2026):
+    Staff's sidebar lacks the three, the four Management pages send them
+    to the Overview, export 403s; Management adds someone as Management,
+    makes them Staff, removes them; promoting a Staff user shows them Site
+    copy on their next load, demoting hides it.
 - **`/portal` is the member portal; `/portal/admin` is the admin behind the
   sidebar's labeled "Admin" switch** (a shield, and "← Member portal" inside
   the admin). It was a bare wrench; an unlabeled tool icon reads as the
@@ -429,52 +630,428 @@ members use personal Gmail, and the hint hid their accounts.
   renders only for staff, but that is UX: every admin page and action calls
   `requireAdmin()`, which sends a signed-in member to `/portal`. Tested: a
   member replaying a staff save action is redirected and nothing is written.
-- **The admin follows the portal's rules**: Graphite buttons only (no red
-  "Sync photos" / "Approve"), arrow links for secondary actions, square
-  status badges, dashed notices (no off-palette tints), content capped at
-  max-w-7xl, an eyebrow on every PageHeader (compact 24px title on purpose —
-  it's a workspace), and the same account menu at the foot of the sidebar
-  (opens upward). The Overview leads with members and site content — not
-  application counts, which stay at zero while applications live in
-  Typeform → Airtable — with quick actions that open the right drawer via
-  `?add=1`. /portal/admin/applications explains, to Geekdom's team, the two
-  ways to connect it (Typeform webhook to the site — recommended, keeps
-  Airtable fed too — or reading from Airtable).
+- **The admin sidebar is grouped by the kind of work** (`ADMIN_NAV` in
+  lib/portal/nav.ts): Overview on top; **Reviews** — Applications and
+  Requests (event and Studio partner requests; the code still calls them
+  inquiries, lib/inquiries.ts), the things waiting on a yes or no;
+  **Members** — the roster, Rooms and Member resources; **Site content**;
+  admin links are named for WHAT STAFF MANAGE, not the public section that
+  shows it (Events, not "This month"; Portfolio, not "Built at Geekdom";
+  Photo archive, not "Photo wall") — each page's description says where it
+  appears; **Settings** — Admin access and the Activity log (the admin itself, not
+  the Club — Admin access sat under Members and read as out of place).
+  Invitations has no sidebar entry: it's the launch tool for members who
+  joined before the workflow, opened from a button on Members and living
+  at /portal/admin/members/invitations so Members stays highlighted.
+- **After the admin review** (Jesse, November 2026):
+  - **Search across the admin** — "Search" under Overview in the
+    sidebar, and "/" from anywhere in the admin (not while typing or with
+    a slide-out open): [search/page.tsx](app/portal/admin/search/page.tsx)
+    matches name, email, company (and city for applications) across
+    members, applications and requests, 15 a group — AS YOU TYPE
+    ([admin-search.tsx](components/admin/admin-search.tsx): the page
+    reads the three lists once, slimmed; the browser filters, and `?q=`
+    follows the box with replaceState so it can be linked and reloaded). A member
+    result opens their slide-out (`/portal/admin/members?m=<id>`).
+  - **"Why members leave · last 90 days"** on the Overview: left vs
+    leaving, the reasons counted (exit survey and staff's), and the
+    latest notes "in their words".
+  - **The sidebar fits a 900px-tall window** (Search included): tighter
+    rows and group gaps — Tags & perks and the activity log sat below
+    the fold with no sign it scrolled.
+  - **The activity log offers every area**, in the sidebar's order, with
+    "Nothing in Rooms yet" for an empty one.
+  - **Phone Overview**: header buttons wrap instead of squeezing; the
+    attention rows' links hide on phones as intended — `cn(LINK_ARROW,
+    "hidden …")`, LINK_ARROW FIRST: after it, its `inline-flex` beat
+    `hidden` in tailwind-merge.
+  - **Every Combobox has a name**: `label` prop, else the field's `name`
+    made readable — a `combobox` role takes no name from its text, so
+    unlabelled ones read as just "combobox" (axe button-name). axe is
+    clean on every admin screen checked.
+  - Checked, not a bug: imported applications' dates come from Airtable's
+    "Record Created" (noon Central) — a "today" date is a real, recent
+    Airtable application.
+- **Settings → Emails** (Jesse, November 2026; editable and two-way
+  December 2026). **ONE START PAGE, TWO PLAIN LISTS, ONE BUTTON** (Jesse:
+  a two-pane browser — 45 emails beside a preview, under two tabs — left a
+  first visitor not knowing where to start): "Write to members" in the
+  header; **To members** (drafts, then sent) and **Sent automatically**,
+  FOLDED BY MOMENT — nine closed groups (native `<details>`), each heading
+  saying how many emails it holds and how many have edited wording, so a
+  change is never hidden (Jesse: 45 rows read as "a really long list").
+  Folded by group, not per email: each email is one line already. Each
+  automatic email opens on its own page (`/emails/automatic/[key]`), and
+  every page inside has "← All emails". Don't bring back the two-pane
+  browser or the tabs.
+  - **Sent automatically** — every email the site sends on its own, exactly
+    as received: who gets it, when, subject and preview line,
+    desktop/phone, "Send a test to me" (the admin's own address,
+    "[Test]"). [catalog.ts](lib/email/catalog.ts) builds each from
+    the REAL template with sample data; a new automated email needs an
+    entry there, and its key must match its template's key.
+    **Management edits the wording** ("Edit wording", `emails.manage`): each
+    template is built with `editable()` in
+    [member-templates.ts](lib/email/member-templates.ts) — its WORDS are
+    named fields with the shipped wording (subject, preview line, heading,
+    paragraphs, button, small print), `{merge fields}` fill in the person
+    (`{first name}`, `{amount}`, `{calendar link}`…), and the FACTS stay in
+    code (amounts, links, receipt tables, who it goes to). A blank field
+    drops out except the required ones; an unknown `{merge field}` is
+    refused on save. Edits are stored per field, only where they differ, in
+    `settings/emails` ([edits.ts](lib/email/edits.ts), cached 60s, tag
+    `email-copy`), and **applied inside `sendSafely`** — so call sites pass
+    the whole email (`sendSafely({ to, mail })`) and never know edits
+    exist. Variants are separate emails (approved with link / link to
+    follow / Enterprise; terms changed / first time; comp ending with
+    billing / add a card; one booking today / several; event vs Studio
+    requests). Plain text is DERIVED from the HTML (`htmlToText`), so an
+    edit can't leave it saying something else. Converting kept 36 of 39
+    emails word for word; the other three were fixes ("sent a event" →
+    "an event"; a stale "hours are back in your week").
+  - **To members** (`/portal/admin/emails/members/new`, `/members/[id]`) — emails staff WRITE:
+    the look (**Geekdom** — the shell with wordmark and footer — or a
+    **Plain letter**), subject, preview line, the message in the admin's
+    RichEditor (`{first name}` greets each person;
+    [letter.ts](lib/email/letter.ts) renders the allowlist to email HTML,
+    and the composer previews with the same function), an optional button
+    (https/mailto only), **who gets it** ([audience.ts](lib/email/audience.ts):
+    everyone current, a plan, a tag, never signed in, signed in but
+    hasn't finished setting up (the welcome flow — how staff nudge anyone
+    who stalls, instead of an automatic reminder), or people picked —
+    then untick anyone; former members never), and where replies go
+    (club@ by default, or the sender). Every admin drafts and tests;
+    **only Management sends** ("Review and send" → "Send to N members").
+    The server resolves the recipients again at send time, moves the draft
+    to "sending" in a transaction (no double send), and sends each person
+    their OWN copy in Resend batches of 100.
+  - **Unsubscribe**: every member email carries a signed link
+    (`/unsubscribe` — asks first, because mail scanners open links) and a
+    one-click `List-Unsubscribe` header (`/api/email/unsubscribe`, RFC
+    8058). It sets `MemberDoc.emailPrefs.announcements = false`; Profile
+    has the switch to turn it back on. Unsubscribed members are skipped and
+    counted. Billing, sign-in, Terms and booking emails always go. The
+    signing key derives from RESEND_API_KEY (nothing new to set).
+  - **Every send is recorded** ([log.ts](lib/email/log.ts), `emailLog`, one
+    doc per address — never the body) and shows in the member slide-out's
+    **History** ("Emailed: …" · Delivered / Bounced / on a test copy). A
+    sent member email shows each person's delivery.
+    [app/api/resend/webhook](app/api/resend/webhook/route.ts) takes
+    Resend's events (signed, `RESEND_WEBHOOK_SECRET`; unset → 503, and the
+    log just stays at "sent"); statuses only move forward.
+  - Tested on the PREVIEW database with email redirected: edit → preview →
+    save → test send; a bad merge field refused; a member email to 3 (1
+    unsubscribed skipped); unsubscribe page, forged link, one-click; the
+    History line; the webhook (forged 400, delivered, late "delayed"
+    ignored).
+- **The email logo is on Vercel Blob** (`EMAIL_LOGO` in
+  member-templates.ts), not the site: the review and staging URLs are
+  behind Vercel's login, and geekdom.com answers an automated image fetch
+  with Vercel's bot challenge — both 403, so logos arrived broken. Blob
+  serves it to anyone (checked as Gmail's image proxy).
+- **The admin follows the brand, but works like a tool** (Linear / Vercel
+  dashboard conventions; Jesse's call, November 2026). ADMIN ONLY — the
+  public site and the member portal keep the brand's reading conventions.
+  - **Kept from the brand**: palette, Rubik, square corners, Graphite buttons
+    only (no red "Sync photos" / "Approve"), arrow links for secondary
+    actions, dashed notices (no off-palette tints), content capped at
+    max-w-7xl, the same account menu at the foot of the sidebar.
+  - **Lists are tables** ([admin-ui.tsx](components/admin/admin-ui.tsx):
+    `Table`, `Th`, `Tr`, `Td`, `RowLink`/`RowButton`): 44px rows, a sticky
+    header row, fixed layout (each `Th` sets its width, long text
+    truncates), the whole row clickable. Sort where it helps — in the URL on
+    server pages (Applications: `?sort=&dir=`), in state on client lists
+    (Members). Hide the least useful columns below md/lg rather than letting
+    a phone scroll sideways.
+  - **Don't show a column that says the same thing on every row**: the
+    Status column appears only on an "All" tab; Company only when someone
+    in view gave one.
+  - **Status is a square marker + a word** (`Status`, `ApplicationStatusLabel`,
+    `MemberStatusLabel`, `InquiryStatusLabel`), never a tinted chip, and
+    never wraps. Only a real problem is red (past due); waiting in a queue
+    is Clay ("todo"), not an alert. `MemberBadge` stays for the member
+    portal.
+  - **Labels are sentence-case Rubik 13px** (`ADMIN_LABEL`), not tracked
+    uppercase mono; Tile takes `plainLabel` in the admin. `FieldGroup` keeps
+    its mono legend because the member portal's drawers share it.
+  - **No eyebrow on PageHeader** — the sidebar already names the group.
+    Compact 24px title, on purpose. Views are underlined `Tabs` (with
+    counts); a second filter row is `Segments`.
+  - **A review is a PAGE, not a drawer** (an application, a request —
+    [review-layout.tsx](components/admin/review-layout.tsx)): drawers are
+    for editing a record; reviewing is reading long answers beside a
+    decision that emails someone. Answers left, grouped by what decides
+    it (Who they are / Why Geekdom / Anything else) as ROWS — a SHORT
+    LABEL left ("In one sentence", "Building", "Shipped, last 90 days"),
+    the answer right, Geekdom's full question on hover (Jesse: the
+    full-question labels read unstructured). Freehand links are
+    CLICKABLE wherever they're typed ([lib/linkify.ts](lib/linkify.ts):
+    two in three imported answers have no "https://"), and the site and
+    "Links to work" answers are one "Links" row;
+    the next step (an application's write-up beside it; a request's staff
+    notes), details and history in a right column that scrolls on its own. Ban is a quiet link at its foot.
+  - **Previous / Next walk the list the reviewer came from** — the row
+    link carries the tab and sort, and both sides order through
+    [review-queue.ts](lib/admin/review-queue.ts), so they can't disagree.
+    j / k do the same outside a text field. A decision moves on to the
+    next item (else the one before, else the list) and says what it did
+    there (`?done=`, cleared from the address once shown).
+  - **The Overview is ONE SCREEN, MOSTLY** (Jesse, December 2026: "too
+    busy and really long" — 2,324px became 1,236px at 1440 wide): one
+    inbox (Needs attention, with the Coworks rows in it), one row of
+    numbers (members, applications; Club revenue and collected for
+    Management — "Signed in" and "Past due" left, covered by Portal launch
+    and a Needs attention row), Portal launch, then four short lists of
+    FOUR one-line rows, each with its "All" link. Field Notes left the page
+    (unpublished changes are an attention row); "Why members leave" shows
+    only once someone has. **globals.css's heading/paragraph wrapping
+    (`text-wrap: balance` / `pretty`) lives in `@layer base`**: unlayered it
+    beat every utility, so `truncate` and `whitespace-nowrap` on a <p> or
+    h1–h3 silently wrapped — 12 places, admin portal tables and lists and
+    two member-portal spots. Keep site-wide element rules in a layer.
+  - **The Overview, December 2026 additions** (Jesse): **"You have N
+    applications picked up"** heads Needs attention (→ Applications
+    `?mine=1`, which filters to your research); **The move from Coworks**
+    — Club members still on a Coworks plan (→ Members, view "On a Coworks
+    plan") and people paying Coworks who aren't in the Club, counting down
+    to `COWORKS_DEADLINE` ([lib/transition.ts](lib/transition.ts) — Feb 28,
+    2027 until Geekdom names the day); dollars for Management only, and
+    the money row adds "Still billed through Coworks: $X/month". From the
+    same cached Stripe read (`coworksCents`, `coworksCustomerIds` in
+    money.ts), shared per request with React `cache()`; nothing on the
+    sandbox. **Portal launch** — invited / signed in / agreed to the terms
+    / finished the welcome / billing in hand, each "n of current".
+    **Rooms today** — the day's bookings, who, "in use". The money read
+    was ~300 Stripe calls on the live account (a retrieve per Coworks
+    invoice); it now names products in one list and judges ended
+    subscriptions from the invoice itself (~11s cold, cached 5 min).
+  - **The Overview leads with "Needs attention"** — Linear's inbox: one
+    row per kind of waiting work, each a count with a link to do it, and a
+    row with nothing in it isn't shown (overdue applicants, initial and
+    team review with the oldest's age, approved-but-unpaid, new requests,
+    past due, nothing upcoming on the homepage, Field Notes with
+    unpublished changes). "Waiting longer than two weeks" holds Geekdom to
+    /apply's own promise. Then three numbers that move — current members
+    (+ joined in 30 days), applications through /apply in 30 days vs the
+    30 before, and portal sign-ins (the launch question) — then events,
+    activity, recently joined and Field Notes. The add actions are in the
+    header (`?add=1` opens the right drawer).
 - **The top bar's right side**: "Admin portal" (staff only — it pairs with
   the "Member portal" label; not "Admin", not "management platform"), then
   the ACCOUNT MENU ([account-menu.tsx](components/portal/account-menu.tsx)):
-  initials + name opens Profile, Admin portal (staff) and "Sign out" in
+  initials + name opens Profile, Admin portal (staff), geekdom.com (a new
+  tab — the portal's only way back to the public site) and "Sign out" in
   words. It replaced a bare sign-out icon parked away from the name.
 - **Two layouts in one shell** ([portal-shell.tsx](components/portal/portal-shell.tsx)):
-  the MEMBER portal is a top bar (four pages, full width — the directory
-  needs it) with a bottom tab bar on phones; the ADMIN keeps the sidebar.
-- **The dashboard is a bento** ([app/portal/page.tsx](app/portal/page.tsx)):
-  membership + a compact Graphite Slack CTA; this month's events as the
-  LARGEST tile (it changes most — not Field Notes, which updates rarely)
-  with a right column of a compact Follow Geekdom row (SOCIALS as arrow
-  links) over Field Notes; New in the Club full width (four newest); a slim
-  "Need something?" row. Don't let a small tile stretch to a tall row's
-  height — stack it with another instead. **New in the Club is the people tile and the
-  reason it exists**: everything else is Geekdom broadcasting, and the
-  Club's promise is a person. No Studio tile — that's the Club→Studio
-  pathway Geekdom ruled out.
-- **The profile fits one screen** (next-angels' layout): a Graphite
-  membership card and the directory-profile card on the left, billing with
-  payment history inside it on the right. The ten-field form opens in the
-  slide-out from the card's Edit button — never inline again; that was the
-  scroll. The top bar says "Member portal" beside the wordmark.
-- **Billing is fully in-app — members never see Stripe's hosted portal**
-  (Geekdom decision). "Manage billing" opens the billing slide-out
-  ([billing-drawer.tsx](components/portal/billing-drawer.tsx)): plan, card +
-  Update card, invoices and receipts, cancel at period end / resume, and a
-  past-due banner that pays the open invoice in place. A MOCK until the
-  Stripe keys exist; the real build is Stripe's Payment Element in the
-  drawer (SetupIntent, card data never on our servers), `invoices.list`,
-  `invoices.pay`, `cancel_at_period_end`. No "More billing options" link —
-  no tax IDs or other payment methods needed. No autopay toggle: the
-  subscription always auto-charges. **The mock's card fields are read-only
-  on purpose** — never let a mock accept a real card number. `/account`
-  still emails a Stripe portal link; switch it to "sign in" when this ships.
+  the MEMBER portal is a top bar (five pages — Book a room joined in
+  Phase 4 — full width, the directory needs it) with a bottom tab bar on phones; the ADMIN keeps the sidebar.
+- **The dashboard is a bento** ([app/portal/page.tsx](app/portal/page.tsx)),
+  ordered by what changes most: the membership as ONE LINE under the
+  welcome (plan · since · "Profile and billing →"; past due gets its own
+  notice — it was a two-column tile for three facts that live on Profile);
+  This month in the Club beside **Book a room** (your next bookings and
+  hours left this week, or the way in); New in the Club full width (four
+  newest — the people tile, and the reason the dashboard exists:
+  everything else is Geekdom broadcasting, and the Club's promise is a
+  person); the REAL latest Field Note (featured, else newest — it was a
+  hard-coded sample with a dead link) beside Slack over Follow; Since 2011;
+  a slim "Need something?" row. No "Sample content" banner — nothing on
+  it is a sample. No Studio tile — that's the Club→Studio pathway Geekdom
+  ruled out.
+- **The profile leads with the DIRECTORY PROFILE** (the wide column — it's
+  how other members see you, and the part a member works on), with a
+  "Complete your profile" line naming what's missing (headline, role, ask
+  me about, bio — each opens the editor). Beside it ONE membership panel:
+  a Graphite band (plan, status, member since), then billing — plan,
+  next payment, card, Manage billing, payment history. It was a Graphite
+  card AND a billing section that each carried a date and disagreed
+  ("Renews —" beside "Next payment"). The ten-field form opens in the
+  slide-out from the card's Edit — never inline. Sample billing is said
+  INSIDE the billing panel, not as a page banner; staff keep the preview
+  notice. On a phone the profile comes first.
+- **Tags & perks** (Settings → Tags & perks, `/portal/admin/tags`; Geekdom,
+  November 2026 — TAGS, not discount codes: a code is something a member
+  must know and type; a tag is staff deciding "this person gets this").
+  [lib/perks.ts](lib/perks.ts) (rules), [perks-server.ts](lib/perks-server.ts),
+  [perks-actions.ts](lib/perks-actions.ts).
+  - **Definitions** in `settings/memberTags`: name (the lowercased key members
+    carry), label ("DEVSA community"), effect — label only / complimentary
+    for N months / complimentary, no end date — and a staff note.
+    **MANAGEMENT creates and changes them** (`tags.define`); every admin can
+    read the list and apply LABEL tags; perk tags are Management's
+    (`members.money`).
+  - **Tags are CREATED ONLY in Tags & perks** (Jesse, November 2026): a
+    tag exists to turn on a discount or a complimentary membership, so a
+    member's slide-out PICKS from the defined list (`TagPicker`, a
+    Combobox — no typing), and `saveMember` refuses a new tag that isn't
+    defined. A tag a member already carries from before the rule stays
+    until removed; Tags & perks lists any such as "Not set up", with a
+    count, and Management clicks one to define it under the same key.
+    Under the picker, Management gets "New tag in Tags & perks ↗" — a NEW
+    TAB (`/portal/admin/tags?new=1` opens the form), not an option inside
+    the list: leaving the page would lose the half-filled member. Coming
+    back to the tab refreshes, so the new tag is in the list and the form
+    is as they left it (tested). Logged ("Tags & perks").
+  - **Applying a perk tag** in a member's slide-out (the Tags field; a
+    preview says what saving will do) stamps `MemberDoc.comp` — tag, label,
+    since, until (**12 months from the day applied** for DEVSA), by,
+    paused — and, if they have a Stripe subscription, **pauses its billing
+    until then** (`pause_collection`, behavior "void", `resumes_at` =
+    until; Stripe resumes it on its own). **Removing** the tag ends the
+    period today and resumes billing. Re-adding a tag can't restart a
+    period, and editing a tag's terms never changes anyone already tagged.
+  - Shown to the member (it's the one tag they see): dashboard line
+    "· complimentary until …", profile billing "Complimentary until …,
+    courtesy of DEVSA community" (no sample billing when there's no Stripe
+    billing). Staff: the slide-out's "Complimentary" row, "· complimentary"
+    beside the plan in the Members list, perk tags shown by their label.
+  - Tested end to end (sandbox): create → apply (paused until next year) →
+    member view → remove (resumed).
+  - **The reminder**: a daily Vercel cron (vercel.json, 9 AM Central) hits
+    [/api/cron/comp-reminders](app/api/cron/comp-reminders/route.ts) with
+    `Authorization: Bearer $CRON_SECRET` (unset → it refuses: fails
+    closed). Members whose period ends within 30 days get
+    `compEndingEmail` ONCE (`comp.remindedAt`): "billing resumes on <date>
+    on Visa •••• 4242" if Stripe billing was paused, else "add a card". The
+    Overview shows "N complimentary memberships end in the next 30 days"
+    → Members filtered to **Complimentary** (`?view=comp`).
+
+  (Geekdom decision). LIVE since November 2026 against a Stripe SANDBOX
+  ("Geekdom website" — a clean one, not the old account's test mode, which
+  still holds coworking-era plans):
+  - **The drawer** ([billing-live.tsx](components/portal/billing-live.tsx))
+    reads Stripe on every visit ([lib/stripe/billing.ts](lib/stripe/billing.ts)
+    `getBilling`, uncached — it's one member's money): plan, next payment,
+    card, invoices (Stripe's PDF + hosted receipt), and a past-due banner.
+    Actions ([billing-actions.ts](lib/stripe/billing-actions.ts)) resolve
+    the PAYER from the session — never an id from the browser, never a
+    teammate: **update card** (Stripe's Payment Element in the drawer
+    confirming a SetupIntent — card numbers go browser → Stripe; it pays
+    anything owed with the new card), **pay now**, **cancel at period end /
+    keep it**. The design mock (billing-drawer.tsx) stays for staff
+    previews and copies without Stripe; the profile panel shows "Sample
+    billing" only then.
+  - **The invoice list reads like Vercel's, in the brand**: an **Upcoming**
+    row first (Stripe's `invoices.createPreview` — date, amount, period; a
+    complimentary member's reads "Complimentary until …", from
+    `pause_collection.resumes_at`), then each invoice named by the MONTH it
+    bills for, marked **Paid** (Graphite) / **Due** (Red, with Pay now on
+    that row) / **Void** (hollow) — a square marker and a word, never a
+    tinted pill. Stripe sets the status; nobody labels an invoice by hand.
+    **Not an endless list**: Upcoming, anything Due, and the latest three
+    (`RECENT`); the rest of the newest 24 (two years) fold behind "Show N
+    earlier invoices", and anything older is a line pointing to club@.
+    Every member is on autopay (the subscription charges the card); there's
+    no pay-by-invoice or ACH.
+  - **The portal only ever pays THE CLUB'S invoices** (December 2026;
+    `isClubInvoice` in lib/stripe/link.ts, shared with the webhook).
+    Geekdom's Stripe account bills Coworks' plans on the SAME customers, so
+    "update card" (which pays what's owed with the new card) and "Pay now"
+    skip a Coworks invoice, and the billing view never offers "Pay now" on
+    one — Coworks collects its own. Tested on the sandbox: a $100 Club and a
+    $75 Coworks invoice open on one customer; only the Club one is payable.
+    (Updating the card still sets the CUSTOMER's default, which Coworks'
+    plans also charge — 201 of 278 live subscriptions have no card of their
+    own. One card everywhere is usually what the member wants.)
+  - **Card only, no Stripe Link** in the Payment Element (`wallets.link:
+    "never"`): Link's banner, "save my information" box and "Bank · $5
+    back" tab were off-brand and sign members up for a Stripe account.
+  - **The webhook** ([route.ts](app/api/stripe/webhook/route.ts)) RE-READS
+    every subscription and invoice from Stripe rather than trusting the
+    event's copy — the sandbox's default API version is 2017, whose
+    subscriptions carry no item-level period end. It sends Geekdom's own
+    billing emails (member-templates.ts): receipt on `invoice.paid` (and
+    `lastPaymentAt`/`lastPaymentCents` on the member), "update your card"
+    on `invoice.payment_failed`, cancellation confirmed / welcome back when
+    `cancel_at_period_end` flips, membership ended on deletion. Each event
+    is handled ONCE: CLAIMED before any work (`stripeEvents/{id}` created
+    with `create()`, [webhook-claim.ts](lib/stripe/webhook-claim.ts)), so
+    a delivery arriving while another runs gets a 409 and Stripe retries
+    later; a failed handler RELEASES the claim so the retry runs it. A
+    subscription event before its member exists is retried only if it's
+    OURS (`metadata.plan`) and not canceled — other apps' subscriptions on
+    the account are skipped, not retried for days.
+    **It acts ONLY on the Club's billing** (December 2026): a Club
+    subscription (`isClubSubscriptionLive` — ours, or Coworks' own "Club
+    Membership"), the member's recorded `stripeSubscriptionId`, our mailbox
+    and one-off invoices, and checkouts carrying `metadata.plan`. Geekdom's
+    live account also bills Coworks' plans, and once members are LINKED to
+    their customers, a Coworks charge sent a "Club membership" receipt, and
+    ending a Coworks plan during the move ended the member's access with a
+    goodbye email. Tested on the sandbox (7 cases). Testing tip: the
+    sandbox's real events also reach STAGING (older code, live database) —
+    create a QA member only after its fixtures' events have landed.
+  - **A CLUB PLAN COWORKS STILL RUNS IS MIRRORED, NEVER ACTED ON**
+    (December 2026; `isCoworksClubSubscription` in lib/stripe/link.ts).
+    Geekdom launches the portals but KEEPS BILLING IN COWORKS until staff
+    move each member (mid-January, at their choosing). So for a "Club
+    Membership" subscription the site didn't make and nobody has moved:
+    the WEBHOOK keeps the record in step (status, next charge, last
+    payment) and sends NO email — Coworks sends its own; one that ENDS
+    keeps the member's status and sets `billingEnded` for staff to decide,
+    never cutting access; the MEMBER'S billing panel shows everything and
+    lets them update the card, but has no "Pay now" (`isPayableHere`),
+    "Cancel" or "Keep" — it points to club@ (refused on the server too);
+    the welcome flow's membership step says Coworks bills
+    them for now. "Move to Club billing" ends all of it for that member:
+    the site's own subscription, emails and controls take over.
+    **MANAGEMENT CAN STILL CANCEL (or keep) A COWORKS-RUN PLAN** from the
+    slide-out — it's a subscription in Geekdom's own Stripe account. That
+    is a decision, not a lapse, so the member IS emailed, access ends on
+    the date chosen, and they can undo it in the portal. The webhook tells
+    the two apart by a mark on the subscription itself
+    (`geekdom_canceled_here` / `geekdom_kept_here`; `isCanceledHere`),
+    which goes stale if Coworks reverses it. (Blocking the button was tried
+    and undone the same day — Jesse.) Coworks' own screens may still list
+    them; the form says so. Tested on
+    the sandbox beside a site-made control: the same four events sent 0
+    emails and kept access, against 4 emails and canceled.
+  - **REFRESH FROM STRIPE** ([lib/stripe/refresh.ts](lib/stripe/refresh.ts);
+    Jesse, December 2026). A linked member's record keeps a COPY of their
+    Club billing (subscription, status, next charge, cancel flag); on a
+    view-only copy the webhook stands down, so the copy stood still while
+    Coworks billed (Dec 1: 15 renewals, 3 trials became paid, Julie
+    Navarro's Club plan canceled). The refresh re-reads Stripe (read only)
+    and rewrites the copy; when the subscription on the record ENDED it
+    sets `billingEnded` and KEEPS THE STATUS — a lapsed Coworks plan isn't
+    proof they left, and canceling cuts access — so a person decides
+    (Overview row, Members view "Club billing ended", a row in the Billing
+    box; changing their status clears it). No emails, nothing written to
+    Stripe; logged as "Stripe refresh". **It runs itself on a view-only
+    copy**: the Overview and Members call `after(refreshIfStale)` and run
+    one in the background when the last is over 20 hours old (lock:
+    `settings/stripeRefresh`; `maxDuration = 120` on both pages) — Vercel's
+    scheduled jobs don't run on preview deployments, so a cron couldn't.
+    First applied Dec 3: 15 updated, 1 billing ended. After launch the
+    webhook does this, and the refresh stands down (view-only off).
+  - **VIEW-ONLY BILLING, `STRIPE_VIEW_ONLY=1`** (Jesse, December 2026 —
+    staff hesitated because the 57 members showed "No billing on file"):
+    a copy pointed at Geekdom's LIVE account with a READ-ONLY restricted
+    key shows real cards, plans, invoices and the money row while Coworks
+    still bills. Every Stripe write refuses with `VIEW_ONLY_MESSAGE`
+    (server.ts) — member billing actions, the admin's Stripe actions, perk
+    pauses, checkout links (`canCheckout` is false) — and the screens hide
+    those controls; LINKING still works (it writes only our record). The
+    webhook acknowledges and ignores everything. A customer linked on one
+    account and read with the other's keys shows "no billing" (admin:
+    "Linked to cus_… on Geekdom's live Stripe account"), never an error.
+    Invoices for a non-Club plan carry `otherPlan` ("Community Membership
+    (Coworks)") so a Coworks bill never reads as the Club. At launch: drop
+    the flag, use the site's own live key.
+  - **Prices**: `STRIPE_PRICE_SOLO` / `STRIPE_PRICE_TEAM` (lookup keys
+    `club_solo_monthly`, `club_team_monthly`, metadata `app: next-geekdom`);
+    `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` for the card form. Local webhook:
+    `stripe listen --forward-to localhost:3000/api/stripe/webhook` (its
+    `--print-secret` is `STRIPE_WEBHOOK_SECRET`).
+  - **Testing**: Stripe's hosted Checkout blocks automated browsers — test
+    the checkout step by hand (card 4242 4242 4242 4242); everything after
+    it (webhook, drawer, card update, cancel/keep) was tested end to end
+    with an API-made subscription on the test card.
+  - **`/account` sends members to sign in** and opens Profile → Billing
+    (old emails and bookmarks still point there). The emailed Stripe
+    billing-portal link, its route (/api/billing/portal), form and email,
+    and the unused "open Stripe's portal" action were REMOVED — members
+    never see Stripe's hosted pages.
 - **Every member-portal page starts with `PortalPage`**
   ([portal-page.tsx](components/portal/portal-page.tsx)): eyebrow, Section-H1,
   optional sample notice, then Tiles. No full-width rules, no standfirst —
@@ -487,14 +1064,109 @@ members use personal Gmail, and the hint hid their accounts.
   sticky letter headings (`top-16`, under the 64px top bar) with an A–Z
   jump bar, a sticky profile pane on desktop, the slide-out on phones.
   Search covers "Ask me about" so "who knows X?" is answered by typing X.
-- **Sample members get ILLUSTRATED portraits, never photos**
-  (`public/mock/avatars/`, DiceBear Notionists, CC0, generated by a one-off
-  script with `data/mock/directory-more.ts`). Invented names on
-  real-looking faces would be invented people. Real members upload their
-  own photo; frames stay square.
+  Each row's second line is role · company, else the HEADLINE — most
+  imported profiles have neither role nor company, and a list of bare
+  names said nothing about who to talk to. The pane shows only sections
+  the member filled in (an empty "Ask me about" heading read as broken),
+  with one quiet line for a sparse profile. The audience filter appears only once a member
+  has set one, and lists only audiences in use (none imported had one).
+- **"Ask me about" is the directory's spine, so it's REQUIRED in the
+  welcome flow** (≥1 topic; Jesse, November 2026 — all 57 imported
+  profiles had none). One field, [topic-input.tsx](components/portal/topic-input.tsx),
+  in the welcome flow and Profile → Edit, offering the topics members
+  already use ("Members use: + fundraising") so spellings converge
+  (`topicsInUse` in lib/directory.ts, case-insensitive, shown in the most
+  common spelling). In the directory a profile's topics are buttons that
+  show everyone with that topic, and an "Ask about:" row lists topics
+  two or more members share.
+- **The welcome flow STARTS FROM THEIR APPLICATION** (Jesse, November
+  2026; [application-prefill.ts](lib/application-prefill.ts)) — the
+  import's mapping: "In one sentence" → Headline (160, cut at a word),
+  "What are you building?" → About, "LinkedIn or personal site" →
+  LinkedIn or Website, Company → Company. EMPTY FIELDS ONLY (what they
+  wrote wins), nothing saved until "Save and continue", and the step
+  says "We started this from your application." The application is
+  found by `applicationId`, else their newest approved one by email, and
+  never changes — it's staff's record; the profile is the member's.
+  Step 1 still fits 1440×780 with the note (the "You'll be listed" line
+  sits beside the Save button to make room).
+- **The welcome flow, improved** (Jesse, November 2026):
+  - **Starter topics** ([lib/topics.ts](lib/topics.ts), `STARTER_TOPICS`):
+    suggestions are the topics members use, most common first, then the
+    starters nobody's used yet — on launch day nobody has any, and the
+    spellings would drift. Geekdom may edit the list.
+  - **The headline is a two-line box** ([headline-field.tsx](components/portal/headline-field.tsx))
+    with a count in its corner — one paragraph (Enter adds no break), 160
+    max, here and in Profile → Edit (which capped it at 120).
+  - **The directory row previews live** beside step 1's photo and headline
+    (photo, name, headline) — what "How members will see you" means.
+  - **The membership step says what happens with money**: "Nothing is
+    charged today. Your $100/month membership starts when the Club team
+    confirms the date — you'll get an email first"; a card already on
+    file can be swapped ("Use a different card" → Stripe's form, the
+    Manage billing flow); "You're all set" says it renews monthly on the
+    card and where receipts are.
+  - **"You're in" shows People to meet** (lib/portal/people-actions.ts,
+    read when the step opens so it uses the topics just saved): up to
+    three listed members sharing their topics ("You both know
+    fundraising"), else the newest members. "Ask for an intro" finishes
+    the welcome and opens `/portal/directory?m=…&intro=1` — their profile
+    with the intro form open.
+- **After the portal review** (Jesse, November 2026):
+  - **The dashboard checklist doesn't repeat the welcome flow**: once
+    `welcomedAt` is set, `stepsFor` drops profile, directory and basics
+    (the welcome covered them) — events, and Slack once its link is set,
+    under "One more thing." / "Two more things." Its directory line no
+    longer says "You're listed" (a member may have hidden).
+  - **Profile**: the directory switch is ON the card (saves when
+    flipped); billing shows the LAST payment, and the full invoice list is
+    Manage billing's (a second "Payment history" list disagreed with it);
+    an **Intros** card lists who you asked and who asked you
+    ([intros.ts](lib/portal/intros.ts) — never the note); "Role" no longer
+    prints as a placeholder.
+  - **Rooms**: each booking has "Add to calendar" — an .ics (Apple /
+    Outlook) and a Google link ([calendar.ts](lib/rooms/calendar.ts)); the
+    confirmation email carries the Google link (and lost a stale "hours
+    back to your week" line); a **morning-of reminder**
+    ([room-reminders](app/api/cron/room-reminders/route.ts), vercel.json,
+    13:00 UTC = 7 AM CST / 8 AM CDT) emails each member today's bookings
+    once (`remindedAt`), CRON_SECRET-gated like comp-reminders.
+    `toBooking` tolerates a booking with no `createdAt`.
+  - **Phone dashboard**: "Need something?" follows the people tile
+    (`max-lg:order-*`); Field Notes, Slack/Follow and Since 2011 after it.
+  - **Accessibility**: axe-core (WCAG 2.1 A/AA) is clean on every member
+    page and panel. Fixed: a hidden profile was shown at 50% opacity
+    (failed contrast — it now says so in words, dashed border in the
+    welcome preview); the photo field's file input had no label.
+- **"Ask {name} for an intro"** on every profile but your own
+  ([intro-actions.ts](lib/portal/intro-actions.ts)): Geekdom emails the
+  member your note (`introRequestEmail`) with REPLY-TO set to you — their
+  reply comes straight to you, and their address stays private until
+  they answer. A 20–1,000 character note; 5 a day per member and the same
+  person once a week (`introLimits`, in one transaction); `intros` keeps
+  who, whom and when — never the note. Staff without a membership see a
+  line instead of the button. Tested with Resend's test inbox: delivered,
+  reply-to correct, the repeat refused.
+- **The directory is REAL MEMBERS, LISTED BY DEFAULT** (Geekdom's call,
+  November 2026) — [lib/directory.ts](lib/directory.ts): every current
+  member whose `profile.listed` isn't false; they opt out at Profile →
+  Edit. PROFILE FIELDS ONLY (headline, role, company, "ask me about", bio,
+  links) — never an email or a phone. The profile is stored on the member
+  (`MemberDoc.profile`, saved by `saveMyProfile`, the member resolved from
+  the session); the dashboard's "New in the Club" is the four newest
+  listed. The sixty invented sample people were deleted. Photos aren't
+  stored yet — initials stand in (`public/mock/avatars/` remains only for
+  the sample Field Notes authors, illustrated, never photos).
 - **Outside `(site)`** — no public navbar, footer or Lenis. Same brand: Bone,
   Rubik and Plex Mono, square corners (the admin's old `rounded-*` was swept
   out), Graphite `ink` for main actions because Geekdom Red is reserved.
+- **No `window.confirm` on member-facing actions** — use
+  [confirm-dialog.tsx](components/ui/confirm-dialog.tsx): a centered native
+  `<dialog>`, square on Bone, the thing as a small receipt, one plain line
+  on what happens, the action in Graphite and the safe choice ("Keep it")
+  holding the cursor; errors stay in it, success closes it. Cancelling a
+  booking and taking someone off a team use it. (The admin still has a few
+  native confirms; swap them when touched.)
 - **Custom dropdowns only, never a native `<select>` or date picker** —
   Jesse's call. Use [combobox.tsx](components/ui/combobox.tsx) (now with a
   controlled `value` and a `searchable` override) and
@@ -507,12 +1179,80 @@ members use personal Gmail, and the hint hid their accounts.
   `FieldGroup`s, Save/Cancel pinned in its footer. Not inline forms above the
   list — Jesse found that "staggered". Mark the first field `data-autofocus`;
   React's `autoFocus` loses to `showModal()`.
-- **A Geekdom membership is one person**: one `members` record, one
+- **TEAMS ARE RECORDS** (Geekdom, November 2026: "teams is a string" — it
+  was the owner's free-text Company). [lib/teams.ts](lib/teams.ts): a
+  `teams` doc holds the name, plan (Team / Enterprise), seats and the
+  OWNER (who pays); the owner and every teammate carry `teamId`. The
+  owner model below is unchanged underneath — billing and status still
+  live on the owner — so the webhook and `syncTeamStatus` need nothing new.
+  - **Members → Teams** (`/portal/admin/members/teams`, a TAB on Members,
+    not a sidebar row — the sidebar fits 900px): the accounts, who pays,
+    seats used, monthly; "Create a team" around a current member who pays
+    (Management). The slide-out's people are the owner's TeamCard.
+  - **PLAN FIRST, THEN THE TEAM** (Jesse, December 2026 — a Solo member was
+    offered a Team dropdown): the Team row appears only on a Team or
+    Enterprise plan, listing that plan's teams or "Their own … account —
+    they pay". On their own account the text field reads **Team name** /
+    **Account name** (Solo: Company) — it names the new team record, then
+    the record is the source. A teammate leaves by going back to Solo; a
+    plan change with no team picked is refused, not read as leaving.
+    Joining a team is Management's, like the plan. Picking a team and a
+    Team plan in one save joins it — it no longer makes them an owner first.
+  - **The member slide-out's Team is a DROPDOWN** of team records, never a
+    typed company: picking one makes them a teammate (`joinTeam` — plan,
+    company and status follow; refused if they pay for their own Club
+    subscription, pay for a team, or the seats are full); "No team" takes
+    a teammate off (their membership ends, as before). An owner's Team row
+    is read-only, and their Plan locks — it changes on the team.
+  - **A team record appears wherever an owner does** (`ensureTeamFor`):
+    a Team checkout (webhook), an approved Enterprise application, and
+    Management moving a member to Team/Enterprise. A team's name is its
+    people's `company`. Transactions READ BEFORE THEY WRITE — Firestore
+    refuses a read after a write (createTeam shipped that bug for an hour).
+- **Teams: a Team membership is up to 10 people, the owner included;
+  Enterprise has no fixed cap** (`seats` in `PLANS`; Enterprise's cap is
+  ours, pending Geekdom). [lib/team.ts](lib/team.ts). EACH PERSON IS STILL
+  A MEMBER IN THEIR OWN RIGHT — their own `members` record, login and
+  directory profile — so sign-in and the directory need no special case. A
+  teammate's record carries `teamOwnerId` (the member who applied and
+  pays); the OWNER'S STATUS IS THE TEAM'S: `syncTeamStatus` copies it to
+  every teammate from the Stripe webhook and from staff saving the owner,
+  so a paused, canceled or past-due owner takes the team with them and a
+  reactivated one brings them back (tested). The owner adds and removes
+  people at Profile → Your team (`TeamCard`, actions resolve the owner from
+  the SESSION, never the request); staff do the same from the owner's
+  slide-out on Members. Adding is one transaction (seat count + write, so
+  two adds can't overfill) and reuses a FORMER member's record for that
+  email — an email with a current membership of its own is refused.
+  Removing cancels the teammate and moves the link to `formerTeamOwnerId`.
+  Teammates see whose membership they're on and no billing. Invitation and
+  removal emails are in member-templates.ts.
+- **Otherwise a Geekdom membership is one person**: one `members` record, one
   Firebase login. Staff add, edit and deactivate members at
   `/portal/admin/members` ([members-manager.tsx](components/admin/members-manager.tsx),
   [member-actions.ts](lib/admin/member-actions.ts)) — borrowed from
-  next-angels' CRM: search + status/sign-in/tag filters, a folding
-  slide-out per member, staff-only tags and notes, and each person's login
+  next-angels' CRM: search + status/sign-in/tag filters, a slide-out
+  per member that reads as a RECORD first (Linear's side panel: email and
+  status under the name, then BILLING (a box: Club, each Coworks plan
+  with its price and next charge, card, mailbox; then payments, one line
+  each) / PORTAL (sign-in, getting started once opened, invitation, terms)
+  / Membership / Member / Staff only / Team — what staff open a member for
+  first, the editable record after (Jesse, December 2026: the old "at a
+  glance" strip only repeated those sections, and went). ADDING keeps
+  Member first. **READ FIRST, EDIT ON PURPOSE** (December 2026): Billing
+  and Portal act at once; Membership, Member and Staff only open as facts
+  with an "Edit" that turns them into fields and brings Save/Cancel — so
+  nobody wonders whether a button needs saving. Saving keeps the drawer
+  open on the record ("Saved." under Membership). The header carries the
+  phone (from the application), "Application ↗" and "Directory profile ↗";
+  Portal has a Directory row (listed, headline, topics); a team's people
+  sit after Portal; **History** closes the panel — the application and its
+  decisions, the record's dates, and the activity log about them
+  ([member-history-actions.ts](lib/admin/member-history-actions.ts)).
+  Reading, the footer steps through the list as shown (‹ 14 of 71 ›, j / k
+  outside a text field) — not while editing. Label left and control right, nothing folded; the cursor
+  only jumps into Name when ADDING; Save stays disabled until something
+  changes, and Cancel reads Close), staff-only tags and notes, and each person's login
   state (no login / never signed in / last signed in) from ONE paged
   `listUsers`, not a lookup per member.
   - **Adding a member creates their Firebase login** (no email sent), which
@@ -524,9 +1264,46 @@ members use personal Gmail, and the hint hid their accounts.
     (like past events); a search that matches one opens it. Past due stays
     current — a failed card isn't leaving. A Stripe-billed member's status is
     Stripe's and isn't editable here.
+  - **Ending a membership, and why** (Jesse, November 2026 —
+    [membership-exit.ts](lib/membership-exit.ts)). Three ways, one record
+    (`MemberDoc.cancellation`: by, how, reason, note, at), shown in the
+    slide-out as "Leaving"/"Left":
+    - **The member** cancels in Manage billing → Cancel membership (at the
+      end of the paid period). The EXIT SURVEY sits on that screen: one
+      optional question — "Before you go — what's the main reason?" — as
+      one-tap answers (`EXIT_REASONS`, stable ids), and an optional
+      "Anything we should know?". Never blocks the cancel, never pleads,
+      never offers a discount (nothing salesy). Logged with the member as
+      the actor. Undoing clears it.
+    - **Management, Stripe-billed**: the Billing panel's "Cancel
+      membership…" (`cancelClubBilling`) — END OF PAID PERIOD (undo with
+      "Keep their membership") or TODAY (no refund) — with the same
+      reasons. It was a trip to Stripe's dashboard. The webhook sends the
+      member the same emails as their own cancel.
+    - **Management, not on Stripe** (Enterprise, complimentary, imported):
+      changing Status asks why (Paused/Canceled) and EMAILS THEM by
+      default — "has ended", "is paused" (`membershipPausedEmail`) or
+      "active again" (`membershipActiveAgainEmail`) — with a switch to
+      skip it. It used to lock them out without a word.
+    The webhook clears an old reason when a subscription is live and not
+    ending (they stayed, or rejoined). Tested end to end on the sandbox.
+    **A team's people are told too** ([team-notify.ts](lib/team-notify.ts),
+    `teammate*Email`): access ends on <date> (owner cancels at period
+    end), continues (they undo it), has ended, is paused, is back — from
+    the webhook and from staff saving the owner (under the same "email
+    them" switch, which then reads "…and their team"). The emails name the
+    TEAM (company, else "<owner>'s team"), never the owner's billing, and
+    nothing goes out for past due — teammates keep access, and it would
+    expose the owner's card. Tested on the sandbox: two teammates got
+    ends → continues → ended; a staff pause reached the teammate.
+    The staff preview's sample billing drawer has the exit survey too
+    (answers go nowhere).
   - **One "View" filter** (all current / past due / never signed in / no
     login) — not separate Status and Sign-in dropdowns, which read as
-    contradicting each other.
+    contradicting each other. **Paused / Canceled / All former members**
+    (Geekdom, November 2026) show former members in the main table, and
+    the fold below goes away; a **Plan** filter (Solo / Team / Enterprise)
+    sits beside it — a teammate counts under their team's plan.
   - **Record ids are auto ids that never change**; email and
     `stripeCustomerId` are fields, looked up by value. The webhook finds a
     member by customer-id doc, then the `stripeCustomerId` field, then (at
@@ -534,9 +1311,401 @@ members use personal Gmail, and the hint hid their accounts.
     is linked, not duplicated. Only a total miss creates a `cus_`-keyed doc.
   - Join dates are stored at noon Central (midnight UTC is the day before
     here).
-- **Geekdom's CSV (~400 members) is a one-time import** — not built yet; it
-  should loop over the same write + `ensureLogin` as "Add a member", with
-  `source: "import"`.
+- **THE TERMS OF MEMBERSHIP ARE AGREED BEFORE THE PORTAL OPENS** (Geekdom,
+  November 2026; [lib/terms.ts](lib/terms.ts)): a REQUIRED switch, "I agree
+  to the Terms of Membership" + "Read them ↗", on the welcome flow's own
+  Terms step (step 3, with the directory switch). Recorded as `MemberDoc.terms` {version, acceptedAt} by
+  `acceptTerms` (member from the session). **The gate is the SERVER**:
+  every member page calls `requirePortalMember()`
+  ([lib/portal/gate.ts](lib/portal/gate.ts)), which sends a member without
+  the CURRENT version to /portal/welcome — a forged welcome cookie can't
+  skip it (tested); sign-in also withholds the cookie until terms are
+  current. Profile's membership panel shows "you agreed on …" and the
+  link; the admin slide-out has a Terms row.
+  **MANAGEMENT PUBLISHES THE TERMS FROM THE ADMIN** (Site content → Terms,
+  `/portal/admin/terms`, `site.claims`; Jesse, December 2026 — no developer
+  needed). [lib/terms-server.ts](lib/terms-server.ts): `termsVersions`, one
+  doc per publish (the Field Notes rich-text allowlist as JSON, version,
+  kind, note, who, when) and a private draft in `settings/termsDraft`.
+  **A new version** (dated, e.g. `2026-12-03`) asks every member to agree
+  again — "What changed" is required and members read it; **a small fix**
+  keeps the version, so nobody is asked again; older texts stay in the
+  history. /terms shows the newest text (in its legal-page shape — each
+  heading a section; title and intro stay in code), else its built-in text,
+  which is version `BASE_TERMS_VERSION` and the editor's starting point
+  ([lib/terms-builtin.ts](lib/terms-builtin.ts), captured from the page).
+  `currentTermsVersion()` (cached 60s, tag `terms`) is the one source —
+  `termsCurrent(t, version)` takes it everywhere: the gate, sign-in, the
+  welcome flow, Profile, the slide-out, the Overview, the reminder.
+  **A member who already finished the welcome goes to `/portal/terms`**,
+  one page (what changed, the terms, "I agree" → back into the portal,
+  welcome cookie restored), not the whole welcome flow; proxy.ts lets
+  `/portal/terms` through. The editor is the admin's shared
+  [rich-editor.tsx](components/admin/rich-editor.tsx) (the research
+  write-up uses it too). Tested end to end on the PREVIEW database. NOTE:
+  the built-in text's "Changes to these terms" promises to EMAIL members
+  before a material change — publishing doesn't email anyone yet.
+- **THE WELCOME FLOW IS REQUIRED** (Geekdom, November 2026) — no "Skip",
+  no "Set this up later". Profile needs a PHOTO, a HEADLINE and "ABOUT YOU"
+  (≥20 characters; links optional); a member with nothing on file must
+  SAVE A CARD before Continue (saving charges nothing). **ONE QUESTION PER
+  SCREEN** (Jesse, December 2026: the profile step asked for seven fields,
+  two switches and the Terms at once — "really busy", and it's the first
+  thing a member sees): 1 Your photo (photo + headline, beside the
+  directory row they make) · 2 About you (about + "Ask me about"; SAVES
+  the profile) · 3 The terms (list me in the directory, website/LinkedIn
+  optional behind "+ Add", agree; SAVES the agreement) · 4 Membership ·
+  5 You're in. Every step fits 1440×780 with Continue in view (measured
+  for a member: 703 / 742 / 595px). Don't fold them back into one screen.
+  A member who stops partway COMES BACK TO THE FIRST STEP THEY HAVEN'T
+  FINISHED (`startStep`, worked out on the welcome page from what's SAVED
+  — an application prefill doesn't count). The photo line is "Your face —
+  a selfie is fine." (a logo defeats the directory; a headshot isn't
+  needed).
+  **proxy.ts is the
+  gate**: every member-portal page (not /portal/admin, not the welcome
+  page) redirects to /portal/welcome until the `gk_welcome_seen` cookie is
+  set — by finishing (30 days), or at sign-in after launch for anyone who
+  already finished. Typing /portal/directory can't skip it. Sized for a
+  MacBook Air: compact header (`PortalPage compact`). The
+  staff preview requires the same fields; its photo is shown locally
+  (`PhotoField local`) and never uploaded.
+- **WELCOME AT EVERY SIGN-IN IS OFF** (Jesse, December 2026, for the
+  launch). `WELCOME_EVERY_SIGN_IN` in [lib/onboarding.ts](lib/onboarding.ts)
+  was on while only Geekdom staff had access, so everyone walked through
+  it at each sign-in to give feedback (staff without a membership get a
+  PREVIEW — nothing saves; step 2 has a "Preview as" switch). Off, only a
+  member who hasn't finished it, or hasn't agreed to the current terms, is
+  sent there; everyone else gets the `gk_welcome_seen` cookie at sign-in
+  (app/api/auth/session). Staff can still open /portal/welcome to see it.
+  Turn it back on only for a staff feedback round, never with members in
+  the portal.
+- **The WELCOME FLOW comes first** ([/portal/welcome](app/portal/welcome/page.tsx),
+  [welcome-flow.tsx](components/portal/welcome-flow.tsx)): the dashboard
+  redirects a member there until `onboarding.welcomedAt` is set (finished,
+  or "Set this up later" — remind, don't block; staff are never sent).
+  1. **Your profile** — PHOTO ([photo-actions.ts](lib/portal/photo-actions.ts):
+     shrunk in the browser under the 1MB action limit, re-encoded by sharp
+     to a 512px square WebP with EXIF/GPS stripped, on Blob at
+     `members/{id}/`; stored as `MemberDoc.photo`, NOT inside `profile`,
+     which saves replace whole; NOT brand-graded — it's a person's own
+     picture), headline, bio, website, LinkedIn.
+  2. **Your membership** — one of: on a team (owner pays) · complimentary
+     (perk tag) · paying ("you're all set") · CARD ON FILE from Geekdom's
+     Stripe (Coworks-era — "the Club team will move your billing over, so
+     you're only charged once") · nothing (add a card; saving charges
+     nothing). Before deciding it AUTO-LINKS them to their Stripe customer
+     by email ([lib/stripe/link.ts](lib/stripe/link.ts): best of several —
+     active subscription, then valid card, then newest; a Club
+     subscription — our prices or a product named "Club Membership" — is
+     recorded as theirs; Coworks' other plans are NOT). Read-only on Stripe.
+  3. **You're in** — directory, rooms, the basics, the dashboard.
+  The dashboard's billing reminder shows only for a member with NOTHING
+  on file (no customer, not comped, not a teammate). The profile's billing
+  panel shows the real "Add a card" for them — the sample billing is only
+  for staff previews now.
+- **BEYOND THE PLAN PRICE — all card, Management only, logged**
+  ([lib/stripe/extras.ts](lib/stripe/extras.ts); Geekdom, November 2026):
+  - **Enterprise: a custom monthly amount, card autopay** — the team
+    slide-out's Billing: a subscription on the owner's card priced inline
+    against the "Club Enterprise" product (`STRIPE_PRODUCT_ENTERPRISE`),
+    today or on a date; changing it applies from the next bill.
+    `TeamDoc.monthlyCents` is the record.
+  - **Mailbox, $50/month** (`STRIPE_PRICE_MAILBOX`, lookup
+    `club_mailbox_monthly`): the member slide-out's Mailbox row. The
+    PARTIAL MONTH IS CHARGED at once (an item on the payer's subscription,
+    `always_invoice`). NOT free for complimentary members — their
+    subscription is paused, so the mailbox gets its OWN subscription
+    (`kind: mailbox`); a future perk tag making mail complimentary would
+    pause that one. A teammate's goes to the owner. `MemberDoc.mailbox`.
+    **A mailbox subscription is never the membership**: isClubSubscription
+    and the webhook skip it (it would otherwise become their
+    stripeSubscriptionId); the money row counts it as revenue, not a member.
+  - **Every billing ACTION lives in one strip at the foot of the Billing
+    box**, inside its border (Jesse, December 2026 — "New invoice" sat
+    outside the box, Start Club billing above Payments, Cancel below them):
+    Start / Keep / Cancel Club billing, Add or Remove mailbox, New invoice
+    — each opening its form or review in place. The Mailbox ROW shows only
+    the fact (`MailboxControl showFact={false}` sits in the strip). On a
+    view-only copy Management sees the money actions with "Available on the
+    live site…"; Staff see no strip.
+  - **Review before money moves; visible before launch** (Jesse, December
+    2026): "New invoice…" → lines → **Review** (`previewOneOffInvoice`,
+    read only): who pays (a teammate's goes to the owner), the card, the
+    due date, lines and total, and the EXACT email they'll get (receipt or
+    invoice, rendered in a sandboxed iframe) — then a button that names the
+    act ("Charge $1,200 to Visa •••• 3987"). The form reads in order —
+    "What it's for" (lines, total), "How they pay" as two CHOICES (square
+    markers, never button-shaped: a black "Charge their card now" toggle
+    above Review read as the action itself), then ONE button, "Review
+    invoice →", beside "Nothing is charged or sent yet." On a VIEW-ONLY copy
+    (staging) Management still sees the Mailbox option and the whole
+    invoice form and review; only the final step is off, saying it's
+    available on the live site. Staff see neither. **Adding a mailbox has
+    the same review** (`previewMailbox` → `mailboxPlan` in extras.ts, read
+    only): billed to whom and on which card, what's charged TODAY (the rest
+    of the period, pro rata, when it rides a billing Club subscription;
+    else $50 on its own, and why), what the monthly bill becomes, and the
+    receipt — then "Add mailbox · charge $46.77 to Visa •••• 4242".
+    Removing (no money moves) keeps a one-line confirm. **Club mailboxes
+    start JANUARY 1, 2027** (`CLUB_MAILBOX_FROM` in lib/transition.ts —
+    Geekdom: $50 from then; until then mailboxes stay on Coworks at $20):
+    before it, the review says so and `addMailbox` refuses. The webhook's
+    receipt names that first partial charge "Mailbox · the rest of this
+    month" (identified by STRIPE_PRICE_MAILBOX — a subscription line's
+    metadata is the subscription's, not the item's).
+  - **One-off invoices, card only** (a company event in the space): the
+    slide-out's "New invoice…" — lines, then CHARGE the card on file now,
+    or SEND it (due in 7/14/30 days, `invoiceEmail`) to pay with Pay now in
+    the portal — members still never see Stripe's pages. A teammate's
+    goes to the owner. Billing lists name it by its description, the
+    receipt says what it was for (`receiptItem`), and a declined one-off
+    doesn't send the "membership payment failed" email.
+  - Tested on the sandbox (removed after): Enterprise $2,500 → $3,000; a
+    teammate's mailbox on the owner's bill ($50 now); a $1,200 one-off
+    charged; a $450 one sent (open, due in 7 days, shown in their
+    billing); a no-plan member's mailbox on its own; money row $3,100,
+    1 paying. **At launch, Production needs** the live `STRIPE_PRICE_TEAM`
+    ($500), `STRIPE_PRICE_MAILBOX` and `STRIPE_PRODUCT_ENTERPRISE`.
+- **Staff's Stripe panel** in the member slide-out
+  ([stripe-actions.ts](lib/admin/stripe-actions.ts)): Club billing, card
+  on file, any OTHER plan they pay (Coworks), "Open in Stripe"; **Link**
+  — NOT a search box any more (Jesse, December 2026: "why are they having
+  to do this when we have access to all the stripe data"): an unlinked
+  member reads "No billing yet · they add a card when they first sign in"
+  (the welcome flow's billing step), and `stripeSuggestion` looks in
+  Stripe itself — email in any capitalization, then Coworks' saved
+  first/last name — offering ONE likely match ("by name") for Management
+  to confirm with **This is them**. It never links by itself (names
+  collide); customers linked to another member are skipped; nothing found
+  shows nothing. **Start Club billing** on the card
+  on file, today or ON A DATE (Stripe `trial_end` — nothing charged
+  before it; never inside a complimentary period). Staff handle the
+  switch from Coworks: start on the day the Coworks plan ends, then end
+  it in Coworks. Logged.
+  - **MOVE TO CLUB BILLING** (December 2026; `moveToClubBilling` /
+    `previewMoveToClub` in stripe-actions.ts). 42 members pay "Club
+    Membership" through a subscription COWORKS made (Stripe `application`
+    = the Coworks app) — "Start Club billing" refuses them, since they
+    already have a Club plan. The Billing box marks such a plan "set up by
+    Coworks" and offers **Move to Club billing…**: a REVIEW (now / from
+    <date> / also ends — e.g. a $20 Coworks mailbox; read only, shown on
+    view-only copies), then one click that creates the site's subscription
+    at the plan's price, on the Coworks plan's card, with `trial_end` = the
+    moment the Coworks plan would renew (nothing charged before), sets the
+    Coworks plan to `cancel_at_period_end` and MARKS it
+    (`metadata.geekdom_moved_to`), and points the record at the new one
+    (`movedFromCoworks`). If marking fails, the new subscription is
+    canceled — never two. **A moved plan is nobody's**
+    (`isMovedSubscription`): not Club billing, not "still on Coworks", and
+    the WEBHOOK IGNORES IT — otherwise its winding down would email "set to
+    end", then "has ended", and cut the member's access. **A Club plan
+    Coworks made counts as still on Coworks** in money.ts until it's
+    moved (the Overview's count went 27 → 45 with it; `isSiteSubscription`
+    tells ours from Coworks'). Tested on the sandbox end to end: same
+    moment, $0 charged, record moved, mark set.
+  - **MOVE FROM COWORKS — TEMPORARY** (December 2026; Members → **Move from
+    Coworks**, `/portal/admin/coworks`, [coworks-move.ts](lib/admin/coworks-move.ts),
+    [coworks-move.tsx](components/admin/coworks-move.tsx)). The admin team
+    wanted the least-friction way over, and the answer is that **nobody
+    needs to log into Coworks**: Coworks' billing is subscriptions in
+    Geekdom's own Stripe account, so the move ends them from Stripe. One
+    page, one live read, everyone billed by Coworks in four groups: **Ready**
+    (one click, or **Move all** after a review list), **Moved** (Club billing
+    starts on the date shown; **Undo** until that first charge), **Need a
+    conversation** (each says why), **Need Geekdom's decision** (Club
+    members on a different Coworks plan, like Community: moving them changes
+    what they pay). **Draft the heads-up email** opens a composer draft
+    addressed to the ready members ("same card, same price, nothing to
+    do"); Management sends it. The Overview's Coworks row links here.
+    Live read, December 17: **42** members on a Coworks "Club Membership"
+    plan (not 18 — 24 records had NO subscription on file, because Coworks
+    set their Club plans up after we linked them; the move now FINDS the
+    plan itself), of which 38 are one click; 4 need a conversation; 3 need
+    a decision. A **Coworks mailbox at the Club's price moves too**, as a
+    Club mailbox on the same new subscription (only extra, same amount,
+    renewing on/after `CLUB_MAILBOX_FROM`). **Undo** restores the Coworks
+    plan, cancels the site's, and clears a carried mailbox — with both
+    plans in `stripeQuiet` for 15 minutes so the webhook doesn't read it as
+    the member leaving and coming back. Tested on the sandbox in the
+    browser: Move all (one with no plan on record + a mailbox, one plain),
+    Undo, the heads-up draft. **DELETE WHEN DONE**: the page folder,
+    lib/admin/coworks-move.ts, components/admin/coworks-move.tsx and the
+    sidebar line in lib/portal/nav.ts, together. The admin rail's rows are
+    30px (`py-[5px]`) and its group gaps 8px so it still fits a 900px window
+    with this link in it (measured 770px of rows in 687px before).
+  - **Billing history** under it (Jesse, November 2026 — Management had
+    to open Stripe to see whether someone paid): the member's OWN Manage
+    billing list — same read (`getBilling`, via `memberBilling`), same
+    rows ([invoice-row.tsx](components/portal/invoice-row.tsx), shared
+    with billing-live.tsx) — Upcoming, Paid/Due/Void, PDF and receipt,
+    "Last paid …", a dashed past-due line. READ ONLY for every admin: no
+    Pay now, nothing that moves money. This is the answer to "view the
+    portal as a member" for billing; a full view-as was weighed and not
+    built (members' actions resolve from the session).
+- **The Overview's money row is MANAGEMENT ONLY** (`members.money`;
+  [lib/stripe/money.ts](lib/stripe/money.ts)): monthly recurring
+  revenue, collected in 30 days, past due (owed, failed charges). From
+  STRIPE, Club subscriptions only (`isClubSubscription` — the account
+  also bills Coworks' other plans); paused (complimentary) and
+  not-yet-started billing are counted apart, not in the revenue. Cached
+  5 min, keyed by test/live mode; it streams under Suspense and says
+  "SANDBOX" on test keys, which staging and localhost have until launch.
+  Tested on the sandbox with a throwaway subscription (removed): $100,
+  1 paying, +$100 collected; Staff don't see the row.
+  - **Testing billing against the sandbox webhook**: the sandbox's
+    webhook points at STAGING, which reads the LIVE database. A test
+    subscription WITHOUT `metadata.plan`, and a member record added only
+    after its events land (deleted before cancelling), passes through it
+    untouched.
+- **First-login onboarding is a checklist, not a tooltip tour**
+  ([lib/onboarding.ts](lib/onboarding.ts), `OnboardingPanel` on the
+  dashboard): check your profile, see the directory, find an event, join
+  Slack (only once the invite link is set), know the basics. Each step's
+  link marks it done and goes there; Skip marks it without going; "Not now"
+  folds it to one line; finished, it never shows again. Saving a profile
+  ticks the profile step. Progress is `MemberDoc.onboarding` (follows them
+  across devices; staff see it in the member slide-out). The first visit
+  says "Welcome", every later one "Welcome back". Members only.
+- **The launch invitations are sent in waves from /portal/admin/members/invitations**
+  ([lib/invitations.ts](lib/invitations.ts)): pick a wave (not invited yet,
+  haven't signed in, everyone, or a tag), tick or untick people, and see
+  the email exactly as it renders — every admin reviews it there, so there
+  is no preview send (one existed and was removed). **LIVE FOR LAUNCH**
+  (December 2026): `INVITES_LIVE` is true; Management sends, nothing goes
+  out on its own, and false locks the waves again. A wave sends at most 40 per click, one at a time,
+  skipping anyone already invited or signed in, and stamps
+  `portalInvitedAt`. The email (`portalInviteEmail`) tells them they're
+  listed in the directory and where to change it — the directory is
+  opt-out, so that line must stay.
+  **One member at a time, from the slide-out's Portal section** (Jesse,
+  December 2026; [member-email-actions.ts](lib/admin/member-email-actions.ts)):
+  "Send invitation" (then "Resend") sends the same email and stamps
+  `portalInvitedAt`, so waves skip them — EVERY admin. "Send a reminder" under Terms sends
+  `termsReminderEmail` ("our terms have changed") only to someone who has
+  signed in and hasn't agreed to the current version — a first visit asks
+  anyway. Both confirm first, stamp the record, and log.
+- **Geekdom's Airtable is imported by script**, not by hand:
+  `pnpm import:airtable "<MASTER - ALL.csv>"` is a DRY RUN (counts
+  only, names the database); add `--commit` to write
+  ([scripts/import-airtable.mjs](scripts/import-airtable.mjs)). The CSV is
+  the Airtable view's "Download CSV" — real people's details, so it lives
+  OUTSIDE the repo. "Recommendation" is the initial review's call and
+  "Status: Approved" + "Response Sent" the team's, so: approved + sent →
+  approved application + ACTIVE Solo member (joined the day the response
+  went out, login created unverified like "Add a member", profile seeded
+  from the application — headline = the "brag" cut to 160, bio = what
+  they're building — LISTED); approved but never told, and recommended
+  Approve → team review; recommended Deny (never told) → initial review
+  with the recommendation in the notes, so the decline email goes out
+  through the workflow; "Banned Camp" → banned. NO EMAIL IS SENT.
+  Re-runnable: an email already imported, or an existing member, is
+  skipped. First run (November 2026): 74 rows → 53 members.
+  **UNTIL LAUNCH GEEKDOM STILL DECIDES IN AIRTABLE** (new applications
+  arrive there too — /apply isn't on geekdom.com yet), so RE-RUN the import
+  with each fresh export (`pnpm import:airtable "<CSV>"`, then `--commit`).
+  A re-run moves an application still OPEN here forward to Airtable's
+  answer — never back, never one staff decided here. **"Denied" + Response
+  Sent → declined** (the no already went out; the first run had put 14 of
+  them in Research, where a decline would have emailed a second no). ALL-
+  CAPS names are tidied ("GABRIEL SALINAS" → "Gabriel Salinas"), and so
+  is an all-caps word of four letters or more in a mixed name ("Akilah
+  LITTLEJOHN" → "Akilah Littlejohn"); DJ, AI and III stay as typed. Second run (December 2026, 97
+  rows): 14 approved → members (71), 14 → declined, 6 new. Third run (Dec 3, 101 rows): 4 new
+  (2 to team review, 2 to research), nothing else changed. Fourth run (Dec 7,
+  105 rows): 6 open applications approved in Airtable → members (77), 3 →
+  declined, 4 new (3 to team review, 1 to research). Fifth and FINAL run
+  (Dec 28, 123 rows, before launch): 18 new (6 to team review, 12 to
+  research), members unchanged at 77; a dry run after it finds nothing
+  left. Close the Airtable form after this. Every run now LISTS
+  who each change is about after the counts, dry run included.
+
+**Conference rooms (Phase 4) are booked in the portal** — `/portal/rooms`
+("Book a room" in the member nav), run from `/portal/admin/rooms` (Members
+→ Rooms). [lib/rooms/](lib/rooms/).
+- **The rules are in [rules.ts](lib/rooms/rules.ts)** (Jesse's call,
+  November 2026; Geekdom can change them): 30-minute steps, **4 hours at
+  most per booking**, **NO WEEKLY LIMIT** (it was 4 hours a week), **one
+  week ahead, rolling** (today + 6 — not "this calendar week", so a Friday
+  can book Monday; it was 14 days), one room at a time per member,
+  instant (no approval), **EVERY DAY, 8 AM – 6 PM** (`BOOKING_WINDOW`,
+  enforced server-side; it was 7 AM – 9 PM). **Weekends are bookable**
+  (Jesse, November 2026 — it was Monday to Friday, set around staff
+  hours): the space is open 24/7 and booking needs no staff. Never say
+  "Closed" about a day — the building doesn't close; a day the rules
+  ever take off reads "Not bookable". Outside the hours, members email
+  club@ (the page says so) and staff block the room for them — blocks
+  can go at any hour. Central time throughout; the
+  schedule shows the window, anything outside it is in the admin's table.
+- **Members ADD TIME to their own booking** (`extendMyBooking`): "Add time"
+  on each booking under Your bookings, in 30-minute steps while the room is
+  free right after it — up to 4 hours in all and the window's close. Same
+  slot locks and transaction as booking; no email (the page says what
+  changed); `extendedBy` records it.
+- **No double booking, by construction**: every 30-minute slot a booking
+  takes is a doc, `roomSlots/{roomId}_{slotIso}`, created in the booking's
+  transaction — two members racing for a slot, one wins (tested). One room
+  at a time the same way: `roomWeeks/{memberId}_{sunday}` holds a member's
+  slots that week, so their bookings can't overlap (it no longer caps
+  hours). Cancelling deletes the slots. The page's free/busy is a convenience;
+  `bookRoom` re-checks everything.
+- **Every admin (every role) can book too**, as themselves, under
+  the same rules — `bookerFor()` in [rooms.ts](lib/rooms/rooms.ts), id
+  `staff_{uid}`, no members record (which would put them in the roster,
+  directory and counts). Staff who are also members book as the member.
+- **Members see free and booked, never WHO**; staff see names. The optional
+  "what's it for" note is staff-only.
+- **Staff can block time — and a block says WHO IT'S FOR** (`heldFor`):
+  **Myself** (the staff member's name on the schedule), **An event
+  request** (from /club's Host an event — linked both ways: the event
+  request page has a "Rooms" card listing its holds and "Hold a room",
+  which opens this form already linked, `?inquiry=`), or **Something else**
+  (a Geekdom event, maintenance — the note says what). Up to 12 hours, any
+  day, any hour. Staff also cancel any booking; cancelling a member's emails
+  them (with an optional reason). A member cancelling their own gets no
+  email; booking sends a receipt ([room-templates.ts](lib/email/room-templates.ts)).
+  Staff actions are in the activity log ("Rooms"); member bookings aren't.
+- **The rooms are Geekdom's four conference rooms** (their floor plan,
+  December 2026): **Weston, Longo, Weinkrantz, Miggie Smalls**. They were
+  Thanksgiving placeholders (Cranberry, Cornbread, Pumpkin, Harvest), and
+  KEEP THOSE IDS (`room-cranberry` = Weston, `room-cornbread` = Longo,
+  `room-pumpkin` = Weinkrantz, `room-harvest` = Miggie Smalls) — ids never
+  change under a booking; a booking keeps the name it was made under. SEATS
+  ARE STILL PLACEHOLDERS (10/10/20/20) and equipment is blank until Geekdom
+  confirms them; descriptions say where each room is. The plan also has four
+  CALL ROOMS (Jones, Dizon, Nathani, Martinez) — not bookable yet, pending
+  Geekdom's rules — and Japhet, the podcast studio (staff, not booked).
+  `DEFAULT_ROOMS` in [rooms.ts](lib/rooms/rooms.ts) is the list until the
+  first admin save writes all four down.
+- **The admin Rooms page is LIVE**: it re-reads every 15 seconds while on
+  screen and when the tab comes back ("Live · updated 2:14:05 PM"),
+  paused while a slide-out is open — a member's booking appears without a
+  reload (tested). Polling `router.refresh()`, not a database listener:
+  the page's reads are server-side and uncached, so this needs no client
+  database access or security rules.
+- **The day picker is the admin's 7-day strip** (Jesse, November 2026 —
+  both sides read the same): seven tiles in one row, weekday · date · one
+  line, the selected day in Graphite, today a Clay rule under its tile.
+  The member's strip is TODAY + 6 (the rolling horizon), so it has no ‹ ›
+  arrows — nothing past it can be booked. Weekends are ordinary days in
+  it (Jesse: they read "Closed" for a day, and the building doesn't
+  close). The line under a day is the member's OWN: a Clay square
+  and "Your room" (square only on a phone) — never anyone else's count.
+  A `?day=` outside the strip opens today. Earlier tries: a row of
+  14 tiles, a labeled week-by-week calendar, two rows starting today, a
+  Monday-to-Friday calendar one row per week. The phone tab bar sizes to
+  its items (it was a fixed four).
+- **The admin Rooms page is a work tool, and a calm one**: one column —
+  a WEEK STRIP picks the day (Sun–Sat, a count only on days with
+  bookings, ‹ › by week, Today), the date with its
+  numbers in ONE LINE ("1 booking · 1 hr · Weston busiest"), the
+  day's reservations as a table (ended rows faded, "In use" on what's
+  happening now), then the room-by-room schedule. The rooms and the rules
+  are settings, so they live in a "Rooms" slide-out, not a side column. A
+  four-box stats row and an always-on rooms/rules column were tried and
+  made the page busy. One query for the week (`bookingsBetween`).
+- Availability reads are uncached on purpose — a stale "free" would send a
+  member into a conflict.
 
 **Member resources are edited in the admin** (`/portal/admin/resources`,
 under Members; `settings/memberResources`, [lib/content/member-resources.ts](lib/content/member-resources.ts)):
@@ -548,8 +1717,15 @@ down, so there is no "copy from the site" step. Every save is a TRANSACTION
 over the one doc: the links and the FAQ are arrays, and two staff saving at
 once would otherwise each write a copy missing the other's change. The
 Wi-Fi password is members-only — both pages that read it check the session
-first. A link with no address lists under "Coming soon"; FAQ "move" swaps
-within its own section.
+first. **"What's the Wi-Fi?" is answered FROM the Wi-Fi fields**
+(`faqForMembers`, matched on the question's wording) — it was its own
+hand-written answer, so updating the Wi-Fi left the FAQ on its placeholder.
+The admin shows that row as "From the Wi-Fi fields". A link with no address lists under "Coming soon"; FAQ "move" swaps
+within its own section. **Book a room is a BUILT-IN resource** on FAQ & resources (like Slack):
+always live, linking to /portal/rooms; a saved "Book a room" row (a
+pre-rooms placeholder) is ignored there and badged "Built in" in the admin.
+On a phone, "At a glance" (Wi-Fi with a Copy button, hours, address) comes
+first, and "Still have a question?" follows the FAQ.
 
 **Every staff change is in the activity log** ([lib/admin/activity.ts](lib/admin/activity.ts),
 the `activity` collection): who, what, to which thing, when — the
@@ -558,7 +1734,43 @@ area). Call `logActivity(user, …)` AFTER a write succeeds; it never throws,
 so a lost history line never refuses the edit. A new admin write should log
 too. Not every save: a Field Note's draft autosaves every 30s, so drafts log
 when created, published, unpublished, featured or deleted — not per save.
-One `orderBy("at")`, filtered after the read, so no composite index.
+One `orderBy("at")`, filtered after the read, so no composite index. Also logged:
+**an application's write-up and a request's staff notes** — THAT they changed, never
+the text (notes about a person stay on their record), and only when they
+actually changed; **every CSV export**, with its row count (the one action
+that takes personal details off the site); and **a Stripe payment that
+makes someone a member**, with "Stripe" as the actor, once per payment
+(guarded against Stripe's redeliveries).
+
+**The public pages' WORDS are edited in the admin** (Site content → Site
+copy, `/portal/admin/copy`) — the scope of work's CMS promise, "maintain
+website content without developer assistance" (November 2026).
+[site-copy-fields.ts](lib/content/site-copy-fields.ts) lists every field
+(121, on Home, Club, Studio, About, Contact and Apply's header): its page,
+section, label, a character limit sized to its slot, and its DEFAULT —
+the text the page shipped with. `settings/siteCopy` holds only the EDITS;
+pages read `getSiteCopy()` ([site-copy.ts](lib/content/site-copy.ts),
+cached 60s with a tag, falls back to the defaults, so a build without
+credentials renders today's site word for word).
+- **Words, not layout.** One field per heading, paragraph or list (one item
+  per line). Section order, photos, prices and plans, email addresses and
+  the street address, page titles and search descriptions, the members
+  letter and terms/privacy stay in code — the screen says so at its foot.
+- **A new public text goes in the registry** with today's wording as its
+  default, and the page reads it through `t("page.section.field")` — never
+  a string typed into the JSX again on those six pages.
+- **Small rules survive edits:** the homepage headline keeps its hand-set
+  line breaks only while it's the shipped line; a closing "?" on the
+  homepage close stays Clay; Apply's last word stays Clay; "San Antonio"
+  never splits in /club's headline; About's `{years}` is filled in (a save
+  without it is refused).
+- **Saving the original back, or "Reset to original", removes the edit**,
+  so the field follows the code's default again. Every save is a
+  transaction over the one doc, logged ("Site copy" in the activity log).
+- Tested: all 121 defaults render on their pages unchanged; an edit is live
+  on the page at once, an over-limit edit is refused, reset restores it.
+  /club's clubhouse line used to read "the historic The Rand Building" —
+  the default now says "the historic Rand Building".
 
 **Site content edited in the admin: `events` and `portfolio`**
 ([lib/content/](lib/content/)). The pattern, for anything added next:
@@ -567,6 +1779,13 @@ One `orderBy("at")`, filtered after the read, so no composite index.
   doesn't enable `cacheComponents`, and turning it on would forbid the
   homepage's `revalidate` export. The cached function THROWS on error so a
   failure isn't cached as the answer.
+- **Give every cache an expiry, never "forever".** The live site, previews
+  and local dev share ONE database but each keeps ITS OWN cache, and
+  `updateTag` clears only the copy the save was made on — so Wi-Fi edited
+  on one copy stayed old on the others indefinitely. Member resources
+  expire in 60s, portfolio and Field Notes in 5 min, events in an hour.
+  Changing an existing cache's options doesn't retire entries already
+  stored: bump its key (`:v2`) when you do.
 - **Fall back to the static data in `lib/site.ts`** when the collection is
   empty or Firestore is unreachable, so `next build` without credentials
   still renders the page (tested: `/` stays `○ 1h`). The static lists are
@@ -580,7 +1799,9 @@ One `orderBy("at")`, filtered after the read, so no composite index.
   title. Past events sit in a closed `<details>` in the admin. No event
   search yet: worth adding once the past list runs to dozens.
 - **Dropdowns never move the page they're in.** The Combobox opens upward
-  when there's no room below inside its scroll container, caps its height to
+  when there's no room below inside its scroll container FOR THE LIST IT
+  HAS (it measured against the 240px cap, so a one-option list near a
+  slide-out's foot flipped up for no reason), caps its height to
   the space it gets, and scrolls only its own list — `scrollIntoView` there
   used to lurch the whole slide-out 200px.
 - **The wall's order is the admin's**: staff drag cells in
@@ -784,6 +2005,14 @@ read at `/field-notes` (a sideways shelf of covers, newest first) and
 - **The preview is at `/preview/field-notes/[id]`, outside /portal** so it
   looks like the public page (no admin sidebar) — so it does its own
   `requireAdmin()`, and `/preview` is disallowed in robots.
+- **Server code fetches stored URLs only through [blob-fetch.ts](lib/blob-fetch.ts)**
+  (`fetchOwnBlob`; GitHub CodeQL flagged two server-side request forgery
+  alerts, November 2026 — grading an uploaded photo in media.ts and the
+  share card's cover photo in og-card.tsx). It accepts only OUR store's
+  exact host (derived from `BLOB_READ_WRITE_TOKEN`'s store id), rebuilds
+  the URL from that fixed origin plus the checked path, refuses redirects,
+  and caps time and size. `isBlobUrl` (any Blob store) stays the schema
+  check for what a note may contain; it is not enough to FETCH with.
 - **`cn()` gotcha, found here:** tailwind-merge drops a `leading-*` that comes
   BEFORE a `text-*` size. Put line-height after the size.
 
@@ -799,7 +2028,7 @@ touching live data. The live site leaves it unset (the default database).
 - **Set-up, once:** create a Firestore database named `preview` in the
   `geekdomdotcom` project (Firebase console → Firestore → add database), set
   `FIREBASE_DATABASE_ID=preview` for Preview in Vercel, redeploy, then
-  `npm run preview:seed` ([scripts/seed-preview-data.mjs](scripts/seed-preview-data.mjs)).
+  `pnpm preview:seed` ([scripts/seed-preview-data.mjs](scripts/seed-preview-data.mjs)).
 - **The seed copies content, never people:** events, portfolio and settings
   (the photo-wall manifest, email copy, member resources). Never members,
   applications or activity — and never `fieldNotes`, because a note's
@@ -816,11 +2045,74 @@ touching live data. The live site leaves it unset (the default database).
 - **Cache keys carry the database** (`dataKey()`): unchanged for the
   default, suffixed for a named one, so a preview's reads can never be
   served from — or into — the live site's cached data.
-- **Every admin page says which database it's editing** on any copy that
-  isn't the production deployment: "Preview data" (its own) or "Live data"
-  (a preview without one, and local dev — `.env.local` uses the live one).
+- **SET UP, November 2026.** The `preview` database exists (nam5), is
+  seeded, and Vercel **Preview** has `FIREBASE_DATABASE_ID=preview` — so
+  the staging link no longer touches live members or applications (staff
+  add test members there). Preview also has `EMAIL_REDIRECT_TO=delivered@resend.dev`
+  (staging email goes nowhere real) and the **Stripe SANDBOX**: secret and
+  publishable keys, `STRIPE_PRICE_SOLO`/`_TEAM`, and `STRIPE_WEBHOOK_SECRET`
+  for a sandbox webhook endpoint at the field-notes-page branch URL.
+  Preview deployments are behind **Vercel's login**, so that endpoint's URL
+  carries `?x-vercel-protection-bypass=…` — a "Protection Bypass for
+  Automation" secret, known only to Stripe (Project → Deployment
+  Protection). Live keys go on **Production** only, at launch.
+- **CHANGED, November 2026 (Jesse): staging now reads the LIVE
+  database**, like localhost — `FIREBASE_DATABASE_ID` was REMOVED from
+  Vercel's Preview environment, so Geekdom staff reviewing staging see
+  the real members, applications and requests instead of an empty copy.
+  What staff DO on staging is real (an approval, a member edit, a room),
+  but EMAIL STAYS HELD: Preview's `EMAIL_REDIRECT_TO` sends every email to
+  the test inbox, so a decision made on staging never reaches the person
+  — follow it up by hand, or make it on the live site. Stripe on staging
+  is still the SANDBOX (a card saved there is a sandbox customer on a
+  live record — the same as localhost). Staff sign in to staging with
+  Google (an email link would go to the test inbox). The `preview`
+  database still exists, unused; to separate staging again, set
+  `FIREBASE_DATABASE_ID=preview` on Preview and redeploy.
+- **The admin shows no "Live data" / "Preview data" banner** — it came off
+  at Jesse's request. Remember it yourself: local dev (`.env.local`) and any
+  preview without `FIREBASE_DATABASE_ID` edit the LIVE database.
 
 ## Repo gotchas
+
+- **Hardening from the next-angels review** (December 2026 — Alamo
+  Ventures' portal, a sibling app; what it did better, borrowed, and
+  nothing more):
+  - **Every Stripe create carries an idempotency key**
+    ([lib/stripe/idempotency.ts](lib/stripe/idempotency.ts)) — customers,
+    subscriptions, the mailbox item, invoices and their lines. The SDK
+    already retries dropped connections; this stops the SAME ACTION
+    ARRIVING TWICE (two tabs, two staff, a double click). The key is the
+    action + its parameters + the record's `updatedAt`, so a deliberate
+    retry after an undo or a cancel gets a new key. Stripe replays a
+    repeated key's FIRST response, so `liveSubscription()` re-reads a
+    replayed subscription and refuses one that has since ended, and a
+    one-off invoice is re-read before anything is added or charged. An
+    invoice's key is its REVIEW (`InvoicePreview.attempt`): one review,
+    one invoice. A new Stripe create gets a key too.
+  - **A customer is FOUND before it's made** (`customerForMember` in
+    link.ts; checkout's `getOrCreateCustomer`): the same best match by
+    email as the welcome flow — most people on Geekdom's account are
+    Coworks customers already.
+  - **Security headers on every response**
+    ([lib/security-headers.ts](lib/security-headers.ts), next.config.ts):
+    a CSP, `frame-ancestors 'none'` + X-Frame-Options (nobody frames the
+    admin), nosniff, a referrer policy. **A new outside service that runs
+    in the browser needs a line there** or it's blocked — the file lists
+    what each allows. Expected and harmless: zod's one `Function("")`
+    probe shows as "script-src ← eval". Tested in Chrome: public pages,
+    the YouTube player, /apply's takeover, the archive wall, the Google
+    popup, the admin and its email previews, and saving a card in
+    Stripe's form.
+  - **CI** ([.github/workflows/](.github/workflows/)): lint, typecheck and
+    build on every pull request and push to main (no secrets — a build
+    that needs one is a bug), and a gitleaks secret scan, its binary
+    pinned by checksum. Actions are pinned to commit SHAs. `pnpm
+    typecheck` runs `next typegen` first: on a fresh clone `PageProps`
+    and the image types don't exist until Next generates them.
+  - **Not borrowed**: next-angels' preview guard (a preview refuses to
+    start against production data). Staging reads the live database on
+    purpose (see Preview data); revisit after launch.
 
 - **Middleware is `proxy.ts` now** (Next 16 renamed it). Creating a
   `middleware.ts` gets you a file that silently never runs. `/portal/*`
@@ -860,16 +2152,11 @@ touching live data. The live site leaves it unset (the default database).
   `apiVersion` to the constructor either — stripe-node pins its own, and the
   TypeScript types are generated against exactly that pin.
 
-- **The Luma API is not the one in most tutorials.** Base URL is
-  `https://public-api.luma.com`, the endpoint is `GET /v1/calendars/events/list`
-  (not `/public/v1/calendar/list-events`), entries are **flat** rather than
-  wrapped in `{ api_id, event }`, and the identifier field is `id`, not
-  `api_id`. The live spec is at `https://public-api.luma.com/openapi.json` and
-  needs no auth — check it before changing [lib/luma.ts](lib/luma.ts).
-
-- **The Stripe webhook is the only thing that creates a member.** `/welcome` is
-  a dumb landing page anyone can visit; it deliberately reads and writes
-  nothing. Never promote an applicant to a member from a client redirect.
+- **A member is created by the Stripe webhook (Solo, Team), by an approved
+  Enterprise application, or by staff — never by a client redirect.**
+  `/welcome` is a dumb landing page anyone can visit; it deliberately reads
+  and writes nothing. The webhook also records the plan (from checkout
+  metadata), stamps the application `paidAt`, and sends the branded welcome.
 
 - **Read the raw body in the webhook.** `await request.text()`, never
   `.json()` — Stripe signs the exact bytes it sent, and re-serializing fails
@@ -941,8 +2228,16 @@ touching live data. The live site leaves it unset (the default database).
   ignores `*`, so every agent sits in ONE group with the same disallows —
   never give one a group of its own without copying them.
 
-- **npm, not pnpm.** There's a `package-lock.json` (the sibling `next-sasw` repo
-  is pnpm — don't copy its commands over).
+- **pnpm, like `next-sasw`** (December 2026 — Jesse: it should have been
+  pnpm from day one; `create-next-app` had been run with npm). The lockfile
+  is `pnpm-lock.yaml`, imported from the old `package-lock.json` with
+  `pnpm import` so every package stayed at the version already tested, and
+  `packageManager` in package.json pins pnpm for everyone and for Vercel.
+  Never commit a `package-lock.json` again. Scripts take arguments without
+  npm's `--`: `pnpm import:airtable "<CSV>" --commit`.
+  [pnpm-workspace.yaml](pnpm-workspace.yaml) lists the install scripts pnpm
+  may skip (protobufjs only warns; @firebase/util is Firebase Hosting
+  setup). `sharp` needs none — it ships prebuilt binaries.
 
 - **Three dependencies exist for one feature each, and none of them look it.**
   A dependency audit that goes by "is this imported from a page" will conclude
@@ -1082,7 +2377,7 @@ globals.css) and a single token background; that also keeps the second red
 (#AA2D29) in the supplied SVGs off the page. Don't reintroduce a shader, a
 gradient, or a crown used as decoration.
 
-**The press brand kit is generated, not hand-made.** `npm run brand:kit`
+**The press brand kit is generated, not hand-made.** `pnpm brand:kit`
 ([scripts/brand-kit.mjs](scripts/brand-kit.mjs)) writes the wordmark, G mark
 and crown in Red, Graphite and Bone (SVG + PNG) and a ZIP to
 `public/brand/kit/`, from the flattened `*-mask.svg` outlines — /media shows
