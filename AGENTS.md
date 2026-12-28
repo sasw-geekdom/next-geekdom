@@ -1590,7 +1590,10 @@ members use personal Gmail, and the hint hid their accounts.
   rows): 14 approved → members (71), 14 → declined, 6 new. Third run (Dec 3, 101 rows): 4 new
   (2 to team review, 2 to research), nothing else changed. Fourth run (Dec 7,
   105 rows): 6 open applications approved in Airtable → members (77), 3 →
-  declined, 4 new (3 to team review, 1 to research). Every run now LISTS
+  declined, 4 new (3 to team review, 1 to research). Fifth and FINAL run
+  (Dec 28, 123 rows, before launch): 18 new (6 to team review, 12 to
+  research), members unchanged at 77; a dry run after it finds nothing
+  left. Close the Airtable form after this. Every run now LISTS
   who each change is about after the counts, dry run included.
 
 **Conference rooms (Phase 4) are booked in the portal** — `/portal/rooms`
