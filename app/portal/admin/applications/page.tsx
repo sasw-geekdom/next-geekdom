@@ -1,3 +1,4 @@
+import { approvedInAirtable } from "@/lib/application-research";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth/session";
 import { can } from "@/lib/auth/roles";
@@ -245,7 +246,8 @@ const ago = (iso: string, now: number) => {
     Research      Not started · Earlier notes · Draft by Monica, 2 days ago ·
                   Ready — recommends Approve (written, not sent yet)
     Team review   Monica's recommendation — the meeting's agenda
-    Approved      Member (Enterprise, or imported from Airtable) · Paid ·
+    Approved      Member (Enterprise, complimentary, or already approved in
+                  Airtable) · Paid ·
                   Payment link sent · Waiting on payment
     Declined      At research · By the team
 */
@@ -268,7 +270,8 @@ function Progress({ app, now }: { app: Application; now: number }) {
       return r?.recommendation ? <span>{RECOMMENDATION_LABELS[r.recommendation]}</span> : muted("No recommendation");
     case "approved":
       // Enterprise is a member at approval; Airtable's approved applicants were imported AS members.
-      if (app.plan === "enterprise" || app.source === "airtable") return <span>Member</span>;
+      if (app.plan === "enterprise" || approvedInAirtable(app.decisions)) return <span>Member</span>;
+      if (app.comp) return <span>Member <span className="text-muted-foreground">· complimentary</span></span>;
       if (app.paidAt) return <span>Paid</span>;
       {
         // How long since the yes, and whether the automatic reminder (day 7) has gone out.

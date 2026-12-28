@@ -84,6 +84,7 @@ function toApplication(
     paymentRemindedAt: iso(doc.paymentRemindedAt),
     researcher: doc.researcher ? { name: doc.researcher.name, email: doc.researcher.email, at: iso(doc.researcher.at) ?? "" } : null,
     paidAt: iso(doc.paidAt),
+    comp: doc.comp ?? null,
     createdAt: iso(doc.createdAt) ?? new Date(0).toISOString(),
   };
 }

@@ -368,6 +368,8 @@ export interface ApplicationDoc {
    * — approving twice must not send two checkout links.
    */
   invitedAt?: Timestamp | null;
+  /** Approved as COMPLIMENTARY on a perk tag (lib/perks.ts): no payment link, a member right away. */
+  comp?: { tag: string; label: string } | null;
   /** Stamped by the Stripe webhook when they pay — the application became a member. */
   paidAt?: Timestamp | null;
   /** The automatic "still waiting on your payment" email (app/api/cron/payment-reminders), sent once. */

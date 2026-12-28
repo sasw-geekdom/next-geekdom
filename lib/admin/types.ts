@@ -60,6 +60,8 @@ export interface Application {
   decisions: { stage: string; outcome: string; by: string; at: string; note?: string }[];
   invitedAt: string | null;
   paidAt: string | null;
+  /** Approved as complimentary, on this perk tag. */
+  comp: { tag: string; label: string } | null;
   paymentRemindedAt: string | null;
   researcher: { name: string; email: string; at: string } | null;
   createdAt: string;

@@ -5,6 +5,10 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { moveApplication, sendPaymentLink, pickUpResearch, handBackResearch } from "@/lib/admin/actions";
 import type { Application } from "@/lib/admin/types";
+import { approvedInAirtable } from "@/lib/application-research";
+import { Combobox } from "@/components/ui/combobox";
+import { perkSummary, type PerkTag } from "@/lib/perks";
+import { planOf, planPrice } from "@/lib/membership";
 import { Button } from "@/components/ui/button";
 import { Field, Textarea } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
@@ -23,7 +27,9 @@ const APPLICATION_STEPS = ["Research", "Team decision", "Decided"];
                      team" (enabled once both are done; saves first), and
                      a quiet "Decline as an obvious no…" that opens a
                      REQUIRED reason before it can send
-    Team review      TEAM DECISION: Approve · Decline, with a meeting note
+    Team review      TEAM DECISION: what they'll pay (the plan's price, or
+                     a complimentary tag from Tags & perks), then Approve ·
+                     Decline, with a meeting note
 
   ONE JOB PER COLUMN (Vercel's deployment page): the centre holds the
   thing being worked on (the Write-up), this column holds what happens
@@ -50,7 +56,7 @@ interface Choice {
   emails?: boolean;
 }
 
-function choicesFor(a: Application): Choice[] {
+function choicesFor(a: Application, perk: PerkTag | undefined): Choice[] {
   switch (a.status) {
     case "team_review":
       return [
@@ -60,7 +66,9 @@ function choicesFor(a: Application): Choice[] {
           hint:
             a.plan === "enterprise"
               ? "Adds them as an Enterprise member and emails a congratulations with a sign-in link."
-              : "Emails a congratulations with their payment link. They become a member when they pay.",
+              : perk
+                ? `Makes them a member now, ${perkSummary(perk).toLowerCase()}, and emails a congratulations with a sign-in link. No payment link.`
+                : "Emails a congratulations with their payment link. They become a member when they pay.",
           primary: true,
           emails: true,
         },
@@ -82,6 +90,7 @@ export function ReviewPanel({
   afterHref,
   canDecide,
   me,
+  perks,
 }: {
   application: Application;
   /** The signed-in admin's email — "You're on it" vs "Picked up by Monica". */
@@ -90,6 +99,8 @@ export function ReviewPanel({
   afterHref: string;
   /** Management (lib/auth/roles.ts `applications.decide`): approve, decline at team review, reopen. Staff see who decides instead. */
   canDecide: boolean;
+  /** The complimentary tags (lib/perks.ts) an approval can carry. Empty for Staff. */
+  perks: PerkTag[];
 }) {
   const router = useRouter();
   const research = useResearch();
@@ -106,6 +117,9 @@ export function ReviewPanel({
       </p>
     ) : null;
   const [confirming, setConfirming] = React.useState<Move | null>(null);
+  // What they'll pay, picked with the decision: "" is the plan's price.
+  const [compTag, setCompTag] = React.useState("");
+  const perk = perks.find((t) => t.name === compTag);
 
   async function run(key: string, fn: () => Promise<{ ok: boolean; message: string }>) {
     setPending(key);
@@ -157,11 +171,11 @@ export function ReviewPanel({
       setConfirming(c.move);
       return;
     }
-    run(c.move, () => moveApplication(application.id, c.move, note));
+    run(c.move, () => moveApplication(application.id, c.move, note, c.move === "approve" ? compTag || undefined : undefined));
   }
 
-  const choices = canDecide ? choicesFor(application) : [];
-  const paymentPending = application.status === "approved" && application.plan !== "enterprise" && !application.paidAt;
+  const choices = canDecide ? choicesFor(application, perk) : [];
+  const paymentPending = application.status === "approved" && application.plan !== "enterprise" && !application.paidAt && !application.comp && !approvedInAirtable(application.decisions);
   const card = "border border-border bg-bone-light p-5";
   const inTeam = application.status === "team_review";
 
@@ -275,6 +289,21 @@ export function ReviewPanel({
               <Steps steps={APPLICATION_STEPS} current={1} />
               <p className="mt-3 text-sm leading-relaxed text-muted-foreground">Decided in the team meeting. Either answer emails the applicant.</p>
             </>
+          )}
+          {inTeam && perks.length > 0 && application.plan !== "enterprise" && (
+            <Field label="What they'll pay" htmlFor="decision-pay" className="mt-4">
+              <Combobox
+                id="decision-pay"
+                name="pay"
+                options={[{ value: "", label: planPrice(planOf(application.plan)) }, ...perks.map((t) => ({ value: t.name, label: `Nothing — ${t.label}` }))]}
+                value={compTag}
+                onChange={(x) => {
+                  setCompTag(x);
+                  setConfirming(null);
+                }}
+                searchable={false}
+              />
+            </Field>
           )}
           <div className="mt-4 flex flex-col gap-3">
             {choices.map((c) => (
