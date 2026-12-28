@@ -487,7 +487,7 @@ function MembershipStep({
         return "We couldn’t load your billing just now. Everything you’ve entered is saved. Try again in a moment.";
       case "complimentary":
         return `Your membership is complimentary${m.until ? ` until ${m.until}` : ""}, courtesy of ${m.label}. ${
-          m.until ? "We keep a card on file so it carries on without a gap. Nothing is charged before then, and we’ll email you before it ends." : "We keep a card on file for every member. Your membership isn’t charged to it."
+          m.until ? "Your monthly billing starts on this card that day, so it carries on without a gap. Nothing is charged before then, we’ll email you a month ahead, and you can cancel any time." : "We keep a card on file for every member. Your membership isn’t charged to it."
         }`;
       case "paying":
         return m.coworks

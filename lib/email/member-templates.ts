@@ -772,23 +772,28 @@ export function cardExpiringEmail(v: { name: string; card: string; exp: string }
 
 /**
  * A complimentary membership (a perk tag — lib/perks.ts) ends in about 30
- * days. Two versions: they PAY through Stripe and billing simply resumes on
- * the card on file; or there's nothing set up, and they add a card to
- * keep their membership.
+ * days. Three versions (lib/stripe/after-comp.ts decides): billing STARTS by
+ * itself that day on the card on file; there's no usable card, and they add
+ * one; or nothing automatic applies, and the Club team follows up.
  */
-type CompVars = { name: string; label: string; endDate: string; resumes: { amount: string; card: string } | null };
+type CompVars = {
+  name: string;
+  label: string;
+  endDate: string;
+  next: { kind: "billing"; amount: string; card: string } | { kind: "no_card" } | { kind: "team" };
+};
 const COMP = (v: CompVars) => ({ ...NAME(v), perk: v.label, "end date": v.endDate });
 
-const compResumesEmail = editable<CompVars>(
+const compBillingEmail = editable<CompVars>(
   "comp-ending",
   {
     fields: {
       subject: "Your complimentary membership ends {end date}",
-      preheader: "Your billing picks up again on {end date}.",
+      preheader: "Your monthly billing starts {end date}. Here's the amount and the card.",
       eyebrow: "Membership",
-      heading: "Your complimentary year is almost up.",
+      heading: "Your complimentary membership is almost up.",
       intro: "Hi {first name}. Your complimentary membership, courtesy of {perk}, ends on {end date}.",
-      body2: "Nothing to do if that card's still right. To change it, open billing in the member portal.",
+      body2: "Your membership carries on without a gap. There's nothing to do if that card's still right. To change it, or to cancel, open billing in the member portal.",
       button: "Review billing",
     },
     tokens: COMP,
@@ -798,9 +803,9 @@ const compResumesEmail = editable<CompVars>(
     h1(t.heading) +
     p(t.intro) +
     details([
-      ["Billing resumes", v.endDate],
-      ["Amount", `${v.resumes?.amount ?? ""}/month`],
-      ["Card", v.resumes?.card ?? ""],
+      ["Billing starts", v.endDate],
+      ["Amount", v.next.kind === "billing" ? `${v.next.amount}/month` : ""],
+      ["Card", v.next.kind === "billing" ? v.next.card : ""],
     ]) +
     p(t.body2) +
     button(BILLING, t.button),
@@ -815,7 +820,7 @@ const compAddCardEmail = editable<CompVars>(
       eyebrow: "Membership",
       heading: "Keep your membership going.",
       intro: "Hi {first name}. Your complimentary membership, courtesy of {perk}, ends on {end date}.",
-      body2: "To keep your membership after that, add a card in the member portal. You won't be charged before then.",
+      body2: "To keep your membership after that, we need a current card on file. Add one in the member portal. You won't be charged before {end date}.",
       button: "Add a card",
     },
     tokens: COMP,
@@ -823,9 +828,54 @@ const compAddCardEmail = editable<CompVars>(
   (t) => eyebrow(t.eyebrow) + h1(t.heading) + p(t.intro) + p(t.body2) + button(BILLING, t.button),
 );
 
+const compTeamEmail = editable<CompVars>(
+  "comp-ending-team",
+  {
+    fields: {
+      subject: "Your complimentary membership ends {end date}",
+      preheader: "The Club team will be in touch about what comes next.",
+      eyebrow: "Membership",
+      heading: "Your complimentary membership is almost up.",
+      intro: "Hi {first name}. Your complimentary membership, courtesy of {perk}, ends on {end date}.",
+      body2: "The Club team will be in touch about what comes next. Questions before then? Reply to this email.",
+      button: "Open the member portal",
+    },
+    tokens: COMP,
+  },
+  (t) => eyebrow(t.eyebrow) + h1(t.heading) + p(t.intro) + p(t.body2) + button(BILLING, t.button),
+);
+
 export function compEndingEmail(v: CompVars): Email {
-  return v.resumes ? compResumesEmail(v) : compAddCardEmail(v);
+  return v.next.kind === "billing" ? compBillingEmail(v) : v.next.kind === "no_card" ? compAddCardEmail(v) : compTeamEmail(v);
 }
+
+/** Management ended a free period EARLY and billing was already scheduled: the new date, a week's notice. */
+export const compEndedEarlyEmail = editable<{ name: string; label: string; date: string; amount: string; card: string }>(
+  "comp-ended-early",
+  {
+    fields: {
+      subject: "Your Geekdom billing starts {start date}",
+      preheader: "Your complimentary membership has ended. Here's the date, the amount and the card.",
+      eyebrow: "Membership",
+      heading: "Your billing date has changed.",
+      intro: "Hi {first name}. Your complimentary membership, courtesy of {perk}, has ended, so your monthly billing starts sooner than planned.",
+      body2: "Your membership carries on without a gap. To change your card, or to cancel, open billing in the member portal. If this doesn't look right, reply to this email.",
+      button: "Review billing",
+    },
+    tokens: (v) => ({ ...NAME(v), perk: v.label, "start date": v.date }),
+  },
+  (t, v) =>
+    eyebrow(t.eyebrow) +
+    h1(t.heading) +
+    p(t.intro) +
+    details([
+      ["Billing starts", v.date],
+      ...(v.amount ? [["Amount", `${v.amount}/month`] as [string, string]] : []),
+      ["Card", v.card],
+    ]) +
+    p(t.body2) +
+    button(BILLING, t.button),
+);
 
 export const cancellationConfirmedEmail = editable<{ name: string; endDate: string }>(
   "cancellation-confirmed",

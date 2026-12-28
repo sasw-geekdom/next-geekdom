@@ -11,6 +11,7 @@ import { COLLECTIONS } from "@/lib/firebase/collections";
 import { CANCELED_HERE, customerForMember, isCanceledHere, isCoworksClubSubscription, isPayableHere, KEPT_HERE } from "@/lib/stripe/link";
 import { getStripe, stripeViewOnly, VIEW_ONLY_MESSAGE } from "@/lib/stripe/server";
 import { stripeConfigured } from "@/lib/stripe/billing";
+import { tryScheduleAfterComp } from "@/lib/stripe/after-comp";
 
 /*
   A MEMBER'S BILLING ACTIONS — the drawer's writes (Geekdom decided members
@@ -110,7 +111,11 @@ export async function finishCardUpdate(setupIntentId: string): Promise<BillingRe
 
     const hadCard = Boolean((await stripe.customers.retrieve(m.stripeCustomerId!).then((c) => (c.deleted ? null : c.invoice_settings?.default_payment_method)).catch(() => null)));
     await stripe.customers.update(m.stripeCustomerId!, { invoice_settings: { default_payment_method: pm } });
-    if (m.stripeSubscriptionId) await stripe.subscriptions.update(m.stripeSubscriptionId, { default_payment_method: pm });
+    if (m.stripeSubscriptionId) {
+      // A returning member's old subscription has ended, and Stripe refuses to change one.
+      const sub = await stripe.subscriptions.retrieve(m.stripeSubscriptionId);
+      if (sub.status !== "canceled" && sub.status !== "incomplete_expired") await stripe.subscriptions.update(sub.id, { default_payment_method: pm });
+    }
 
     // Anything owed TO THE CLUB? Pay it with the new card straight away. Only
     // the Club's: the same customer may owe a Coworks invoice, and that's
@@ -127,12 +132,16 @@ export async function finishCardUpdate(setupIntentId: string): Promise<BillingRe
         return { ok: false, message: "Your new card is saved, but the payment didn't go through. Try another card, or contact your bank." };
       }
     }
+    // Complimentary: their billing now starts by itself the day the free period ends.
+    const starts = await tryScheduleAfterComp(m.id);
     refresh();
     return {
       ok: true,
       message: paid
         ? `Card updated, and your ${usd(paid)} payment went through — you're all set.`
-        : hadCard
+        : starts
+          ? `Card saved. Nothing is charged before ${starts}.`
+          : hadCard
           ? "Card updated. Future payments use the new card."
           : "Card saved.",
     };

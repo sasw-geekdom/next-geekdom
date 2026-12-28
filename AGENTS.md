@@ -985,8 +985,23 @@ members use personal Gmail, and the hint hid their accounts.
     [/api/cron/comp-reminders](app/api/cron/comp-reminders/route.ts) with
     `Authorization: Bearer $CRON_SECRET` (unset → it refuses: fails
     closed). Members whose period ends within 30 days get
-    `compEndingEmail` ONCE (`comp.remindedAt`): "billing resumes on <date>
-    on Visa •••• 4242" if Stripe billing was paused, else "add a card". The
+    `compEndingEmail` ONCE (`comp.remindedAt`): the start date, amount and
+    card; or "add a card" (none, or it will have expired by then); or "the
+    Club team will be in touch" (Enterprise, or a Coworks plan running).
+    Already canceled → nothing. Stripe unreadable → no email that day, never
+    "add a card".
+  - **BILLING STARTS BY ITSELF WHEN THE FREE PERIOD ENDS** (December 28,
+    2026; [after-comp.ts](lib/stripe/after-comp.ts)): saving a card, or
+    confirming the one on file at the end of the welcome flow, creates
+    their Solo/Team subscription with `trial_end` = the period's end;
+    $0 before it. The daily job catches what those missed (Stripe refuses a
+    start over two years out). Never for no end date, teammates, Enterprise,
+    anyone on a Club or Coworks plan, or one canceled during the period.
+    TAG REMOVED EARLY: billing moves to 7 days out (never the same day) and
+    `compEndedEarlyEmail` gives the new date. Swapping one perk tag for
+    another in a save starts the new period. The approval email says what it
+    costs afterwards; onboarding gives the date and no price. Tested with
+    Stripe's test clock: $0 the day before, $100 after. The
     Overview shows "N complimentary memberships end in the next 30 days"
     → Members filtered to **Complimentary** (`?view=comp`).
 
@@ -1431,7 +1446,7 @@ members use personal Gmail, and the hint hid their accounts.
   own answer ("Try again"), never "add a card". Members know their price
   before they're invited, and the one shown was wrong for 21 of 77; Profile
   and Manage billing show the CLUB's price only (`clubItemOf`), real amounts
-  are on the invoices. SAVING A CARD DOESN'T START BILLING: Management does. **MEMBERS NEVER READ
+  are on the invoices. SAVING A CARD DOESN'T START BILLING: Management does, except that a complimentary member's is scheduled for the day their free period ends (Tags & perks). **MEMBERS NEVER READ
   "COWORKS"** (Jesse, same day) — it's the admin's word for the old billing;
   say what happens to their membership instead. Admin screens keep it. **ONE QUESTION PER
   SCREEN** (Jesse, December 2026: the profile step asked for seven fields,

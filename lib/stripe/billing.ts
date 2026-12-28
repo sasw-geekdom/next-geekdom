@@ -160,7 +160,8 @@ async function readBilling(member: { stripeCustomerId: string; stripeSubscriptio
   ]);
 
   const invoices: BillingInvoice[] = list.data
-    .filter((i) => i.status !== "draft")
+    // Nor the $0 invoice Stripe makes when billing is set to start later: it read as "Last payment $0".
+    .filter((i) => i.status !== "draft" && !(i.total === 0 && i.billing_reason === "subscription_create"))
     .map((i) => ({
       id: i.id ?? "",
       number: i.number ?? "",

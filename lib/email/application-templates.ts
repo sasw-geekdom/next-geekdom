@@ -16,7 +16,7 @@
 
 import { LUMA_CALENDAR_URL } from "@/lib/site";
 import { escapeHtml } from "@/lib/email/templates";
-import { planOf, planPrice, type PlanId } from "@/lib/membership";
+import { formatPrice, planOf, planPrice, type PlanId } from "@/lib/membership";
 import { RECOMMENDATION_LABELS, type ResearchRecommendation } from "@/lib/application-research";
 import { button, details, editable, eyebrow, firstName, h1, link, muted, p, rule, url, type Email, type Token } from "@/lib/email/member-templates";
 
@@ -153,6 +153,8 @@ export const applicationApprovedCompEmail = editable<{ name: string; plan?: Plan
     details([
       ["Membership", planOf(v.plan).name],
       ["Complimentary", v.until ? `until ${v.until}` : "No end date"],
+      // What it costs afterwards, said at the yes: onboarding asks for the card and shows no price.
+      ...(v.until && planOf(v.plan).priceCents !== null ? [["After that", `${formatPrice(planOf(v.plan).priceCents!)}/month, on the card you add`] as [string, string]] : []),
     ]) +
     p(t.body3) +
     button(url("/sign-in"), t.button),
