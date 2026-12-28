@@ -32,7 +32,7 @@ const CLUB_EMAIL = "club@geekdom.com";
 
 const STATUS_LABEL = {
   active: "Active",
-  trialing: "Trialing",
+  trialing: "Active", // billing set to start later — members have a membership, not a trial
   past_due: "Past due — update your card",
   canceled: "Canceled",
   inactive: "Paused",
@@ -217,7 +217,7 @@ export default async function ProfilePage(props: PageProps<"/portal/profile">) {
                 {comp && (
                   <p className="mb-5 border-l-2 border-clay bg-bone px-4 py-3 text-sm leading-relaxed text-graphite">
                     Complimentary{comp.until ? ` until ${compDate(comp.until)}` : ""}, courtesy of {comp.label}
-                    {comp.paused ? " — your billing is paused until then." : "."}
+                    {comp.paused ? " — your billing is paused until then." : live?.upcoming ? ". Your billing starts then." : "."}
                   </p>
                 )}
                 <div className="flex items-center justify-between gap-4">

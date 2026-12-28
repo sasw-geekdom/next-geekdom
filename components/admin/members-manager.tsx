@@ -1377,7 +1377,8 @@ function PerkPreview({
   if (running && comp && !tags.includes(comp.tag)) {
     return (
       <p className="mt-2 border-l-2 border-clay bg-bone-light px-3 py-2 text-[13px] text-graphite">
-        Saving ends their complimentary membership today{comp.paused ? " and resumes their Stripe billing" : ""}.
+        Saving ends their complimentary membership today
+        {comp.paused ? " and resumes their Stripe billing" : paying && comp.until ? `. If their billing is set to start ${compDate(comp.until)}, it starts in 7 days instead, and we email them the date` : ""}.
       </p>
     );
   }

@@ -5,6 +5,9 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS, type MemberDoc } from "@/lib/firebase/collections";
 import { getStripe, stripeViewOnly, VIEW_ONLY_MESSAGE } from "@/lib/stripe/server";
 import { env } from "@/lib/env";
+import { bringForward } from "@/lib/stripe/after-comp";
+import { compEndedEarlyEmail } from "@/lib/email/member-templates";
+import { sendSafely } from "@/lib/email/resend";
 import { bestPerk, compActive, type CompPeriod, type PerkTag } from "@/lib/perks";
 
 /*
@@ -21,7 +24,10 @@ import { bestPerk, compActive, type CompPeriod, type PerkTag } from "@/lib/perks
       `pause_collection`, behavior "void": no invoices are charged, and it
       resumes on its own at `resumes_at`)
     · the running period's tag REMOVED → end the period now, and resume
-      billing if the site paused it
+      billing if the site paused it. Billing SCHEDULED for the old end date
+      (lib/stripe/after-comp.ts) is brought forward to a week from now, and
+      they're emailed the new date
+    · swapped for another perk tag in one save → the new period replaces it
   A period already running isn't extended by adding the same tag again —
   re-tagging can't quietly hand out a second free year.
 */
@@ -83,15 +89,22 @@ export async function applyPerks(
   if (touchesBilling && stripeViewOnly()) throw new Error(VIEW_ONLY_MESSAGE);
 
   // The running period's tag was taken off: end it, and resume billing we paused.
-  if (running && !tags.includes(current.tag)) {
+  // (Unless another perk tag was added in the same save: that's a swap, and falls through to start it.)
+  const added = tags.filter((t) => !(before?.tags ?? []).includes(t));
+  if (running && !tags.includes(current.tag) && !bestPerk(added, defs, now)) {
+    const moved = current.paused || !before ? null : await bringForward(before, current);
     if (current.paused && before?.stripeSubscriptionId) await resumeBilling(before.stripeSubscriptionId);
     await memberRef.set({ comp: { ...current, until: now.toISOString(), paused: false } }, { merge: true });
-    return `Complimentary period ended — ${current.paused ? "billing resumed" : "no billing to resume"}.`;
+    if (moved && before?.email) {
+      const sent = await sendSafely({ to: before.email, mail: compEndedEarlyEmail({ name: before.name, label: current.label, ...moved }) });
+      return `Complimentary period ended. Their billing starts ${moved.date}. ${sent ? "We've emailed them the date and card." : "The email to them didn't send, so let them know."}`;
+    }
+    return `Complimentary period ended — ${current.paused ? "billing resumed" : "no billing was waiting to start"}.`;
   }
-  if (running) return null;
+  if (running && tags.includes(current.tag)) return null;
 
   // A perk among the tags, and nothing running: start one.
-  const best = bestPerk(tags, defs, now);
+  const best = bestPerk(running ? added : tags, defs, now);
   if (!best) return null;
   // Only when the tag is NEW on this save — a tag that was already there and whose period ran out doesn't restart.
   if ((before?.tags ?? []).includes(best.tag.name)) return null;

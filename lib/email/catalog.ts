@@ -14,6 +14,7 @@ import { inquiryAcceptedEmail, inquiryDeclinedEmail, inquiryReceivedEmail, inqui
 import {
   adminAccessEmail,
   cancellationConfirmedEmail,
+  compEndedEarlyEmail,
   compEndingEmail,
   introRequestEmail,
   memberWelcomeEmail,
@@ -128,8 +129,10 @@ export const CATALOG: CatalogEntry[] = [
   { key: "invoice", group: "Payments", title: "An invoice to pay", to: "The member (or their team's owner)", when: "Management sends a one-off invoice to pay in the portal — a company event in the space.", build: () => invoiceEmail({ name: NAME, total: "$1,200", lines: [["Event space · December 12", "$1,000"], ["A/V and setup", "$200"]], due: day(7), number: "GKDM-0012" }) },
   { key: "receipt", group: "Payments", title: "Your receipt", to: "The member", when: "Each monthly payment goes through.", build: () => receiptEmail({ name: NAME, amount: AMOUNT, date: day(0), card: "Visa •••• 4242", invoiceNumber: "GKDM-0007" }) },
   { key: "payment-failed", group: "Payments", title: "Your payment didn't go through", to: "The member", when: "A monthly payment fails. They keep access while they fix it.", build: () => paymentFailedEmail({ name: NAME, amount: AMOUNT, card: "Visa •••• 4242" }) },
-  { key: "comp-ending", group: "Payments", title: "Your complimentary membership ends soon", to: "The member", when: "30 days before a complimentary period (e.g. DEVSA community) ends.", build: () => compEndingEmail({ name: NAME, label: "DEVSA community", endDate: day(30), resumes: { amount: AMOUNT, card: "Visa •••• 4242" } }) },
-  { key: "comp-ending-add-card", group: "Payments", title: "Your complimentary membership ends — add a card", to: "The member", when: "30 days before a complimentary period ends, for someone with no card on file.", build: () => compEndingEmail({ name: NAME, label: "DEVSA community", endDate: day(30), resumes: null }) },
+  { key: "comp-ending", group: "Payments", title: "Your complimentary membership ends soon", to: "The member", when: "30 days before a complimentary period (e.g. DEVSA community) ends.", build: () => compEndingEmail({ name: NAME, label: "DEVSA community", endDate: day(30), next: { kind: "billing", amount: AMOUNT, card: "Visa •••• 4242" } }) },
+  { key: "comp-ending-add-card", group: "Payments", title: "Your complimentary membership ends — add a card", to: "The member", when: "30 days before a complimentary period ends, for someone with no card on file, or one that will have expired.", build: () => compEndingEmail({ name: NAME, label: "DEVSA community", endDate: day(30), next: { kind: "no_card" } }) },
+  { key: "comp-ending-team", group: "Payments", title: "Your complimentary membership ends — the team will follow up", to: "The member", when: "30 days before a complimentary period ends, when billing can't start by itself (Enterprise, or another plan still running). The Club team needs to contact them.", build: () => compEndingEmail({ name: NAME, label: "DEVSA community", endDate: day(30), next: { kind: "team" } }) },
+  { key: "comp-ended-early", group: "Payments", title: "Your billing date has changed", to: "The member", when: "Management removes a complimentary tag early and their billing was already set to start. The first payment is 7 days later.", build: () => compEndedEarlyEmail({ name: NAME, label: "DEVSA community", date: day(7), amount: AMOUNT, card: "Visa •••• 4242" }) },
 
   // ── Canceling ──
   { key: "cancellation-confirmed", group: "Canceling", title: "Your membership is set to end", to: "The member", when: "A member cancels (or Management cancels for them) at the end of the paid month.", build: () => cancellationConfirmedEmail({ name: NAME, endDate: day(29) }) },

@@ -9,6 +9,7 @@ import { getMemberByEmail } from "@/lib/admin/queries";
 import { cookies } from "next/headers";
 import { membershipCase } from "@/lib/portal/membership-case";
 import { needsCard } from "@/lib/portal/card-rule";
+import { tryScheduleAfterComp } from "@/lib/stripe/after-comp";
 import { ONBOARDING_STEPS, WELCOME_SEEN_COOKIE, type OnboardingStep } from "@/lib/onboarding";
 
 /*
@@ -55,6 +56,8 @@ export async function finishWelcome(): Promise<{ ok: boolean; message: string }>
     const m = await membershipCase(me);
     if (m.kind === "unknown") return { ok: false, message: "We couldn't check your billing just now. Try again in a moment." };
     if (needsCard(m)) return { ok: false, message: "Add a card to finish setting up." };
+    // They confirmed the card Stripe already had: billing starts when the free period ends.
+    if (m.kind === "complimentary") await tryScheduleAfterComp(me.id);
   }
   const store = await cookies();
   // 30 days — outlives a browser restart; signing in again resets it (app/api/auth/session).
