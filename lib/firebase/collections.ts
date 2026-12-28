@@ -4,7 +4,8 @@ import type { Timestamp } from "firebase-admin/firestore";
 import type { Role } from "@/lib/auth/roles";
 import type { PlanId } from "@/lib/membership";
 import type { ResearchRecommendation } from "@/lib/application-research";
-import type { InquiryKind, InquiryStatus } from "@/lib/inquiries";
+import type { InquiryKind, RequestStatus } from "@/lib/inquiries";
+import type { Tier } from "@/lib/leads";
 
 // Central registry of Firestore collection names — one place to rename.
 export const COLLECTIONS = {
@@ -75,7 +76,7 @@ export interface TeamDoc {
  */
 export interface InquiryDoc {
   kind: InquiryKind;
-  status: InquiryStatus;
+  status: RequestStatus;
   company: string;
   name: string;
   email: string;
@@ -87,6 +88,28 @@ export interface InquiryDoc {
   interest?: string;
   /** Both: the free-text "anything else" / "what should we know". */
   details?: string;
+  /** team — Leslie's Team & Enterprise form (lib/leads.ts) */
+  jobTitle?: string;
+  phone?: string;
+  linkedin?: string;
+  website?: string;
+  companySize?: string;
+  industry?: string;
+  saPresence?: string;
+  interests?: string[];
+  seats?: number;
+  timeline?: string;
+  budget?: string;
+  heardAbout?: string;
+  /** Captured with it, not asked: the page it was sent from and the link's utm_* tags. */
+  pageUrl?: string;
+  utm?: Record<string, string>;
+  /** team, set by staff. `tier` only when it overrides the suggestion. */
+  tier?: Tier | null;
+  owner?: { email: string; name: string } | null;
+  estAnnualCents?: number | null;
+  /** YYYY-MM-DD */
+  nextStep?: string | null;
   notes?: string;
   /** Every step, oldest first — same shape as an application's. */
   decisions?: { outcome: string; by: string; at: Timestamp; note?: string }[];

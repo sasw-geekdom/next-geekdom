@@ -1,7 +1,8 @@
 import "server-only";
 
 import { APPLICATION_STATUSES, type ApplicationStatus } from "@/lib/firebase/collections";
-import { INQUIRY_KINDS, INQUIRY_STATUSES, type InquiryKind, type InquiryStatus } from "@/lib/inquiries";
+import { INQUIRY_KINDS, statusesOf, type InquiryKind, type RequestStatus } from "@/lib/inquiries";
+import { isOpenLead } from "@/lib/leads";
 import { planOf } from "@/lib/membership";
 import type { Application } from "@/lib/admin/types";
 import type { Inquiry } from "@/lib/admin/inquiries";
@@ -82,23 +83,32 @@ export const applicationPosition = (all: Application[], q: ApplicationQueue, id:
 
 export interface InquiryQueue {
   kind: InquiryKind;
-  status: InquiryStatus | "all";
+  /** "open" is a lead's opening view: everything still being worked. */
+  status: RequestStatus | "all" | "open";
 }
 
-export function parseInquiryQueue(p: Params, fallback?: { kind: InquiryKind; status: InquiryStatus }): InquiryQueue {
+export function parseInquiryQueue(p: Params, fallback?: { kind: InquiryKind; status: RequestStatus }): InquiryQueue {
   const k = one(p.kind);
   const s = one(p.status);
-  return {
-    kind: INQUIRY_KINDS.includes(k as InquiryKind) ? (k as InquiryKind) : (fallback?.kind ?? "event"),
-    status: s === "all" ? "all" : INQUIRY_STATUSES.includes(s as InquiryStatus) ? (s as InquiryStatus) : (fallback?.status ?? "new"),
-  };
+  const kind = INQUIRY_KINDS.includes(k as InquiryKind) ? (k as InquiryKind) : (fallback?.kind ?? "event");
+  const known = s === "all" || (s === "open" && kind === "team") || statusesOf(kind).includes(s as RequestStatus);
+  const otherwise = kind === "team" ? (fallback && !isOpenLead(fallback.status) ? fallback.status : "open") : fallback && fallback.kind === kind ? fallback.status : "new";
+  return { kind, status: known ? (s as InquiryQueue["status"]) : otherwise };
 }
 
 export const inquiryQuery = (q: InquiryQueue) => new URLSearchParams({ kind: q.kind, status: q.status }).toString();
 
-/** Newest first — listInquiries already reads them that way. */
-export const orderInquiries = (all: Inquiry[], q: InquiryQueue) =>
-  all.filter((i) => i.kind === q.kind && (q.status === "all" || i.status === q.status));
+/**
+ * Newest first — listInquiries already reads them that way. A lead's "open"
+ * view is a to-do list instead: nobody's answered yet first, then by next
+ * step (soonest first), then the ones with no date.
+ */
+export function orderInquiries(all: Inquiry[], q: InquiryQueue): Inquiry[] {
+  const shown = all.filter((i) => i.kind === q.kind && (q.status === "all" || (q.status === "open" ? isOpenLead(i.status) : i.status === q.status)));
+  if (q.status !== "open") return shown;
+  const rank = (i: Inquiry) => (i.status === "new" ? "0" : i.lead?.nextStep ? `1${i.lead.nextStep}` : "2");
+  return shown.sort((a, b) => rank(a).localeCompare(rank(b)) || b.createdAt.localeCompare(a.createdAt));
+}
 
 export const inquiryPosition = (all: Inquiry[], q: InquiryQueue, id: string) =>
   position(orderInquiries(all, q).map((i) => i.id), id);

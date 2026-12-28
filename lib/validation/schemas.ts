@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { PLAN_IDS } from "@/lib/membership";
 import { DESCRIBES, HEARD_ABOUT } from "@/lib/application-questions";
+import { BUDGETS, COMPANY_SIZES, INDUSTRIES, LEAD_INTERESTS, SA_PRESENCE, TIMELINES } from "@/lib/leads";
+import { UTM_KEYS } from "@/lib/utm";
 import { EVENT_TYPES, HEADCOUNTS, PARTNER_INTERESTS } from "@/lib/inquiries";
 import { APPLICATION_STATUSES } from "@/lib/firebase/collections";
 
@@ -54,7 +55,8 @@ const longText = (label: string, min = 10) =>
 /** Geekdom's own questions — lib/application-questions.ts. */
 export const applicationSchema = z
   .object({
-    plan: z.enum(PLAN_IDS, { message: "Pick a membership." }),
+    // A company doesn't apply here any more: Team and Enterprise are inquiries (lib/leads.ts).
+    plan: z.literal("solo", { message: "Team and Enterprise start with a conversation — pick “Team or Enterprise” and tell us about your company." }),
     firstName: z.string({ error: "Add your first name." }).trim().min(1, "Add your first name.").max(60),
     lastName: z.string({ error: "Add your last name." }).trim().min(1, "Add your last name.").max(60),
     email,
@@ -80,12 +82,6 @@ export const applicationSchema = z
     otherCommunities: optionalText(1000),
     anythingElse: optionalText(2000),
     formerMember: z.boolean().default(false),
-  })
-  .superRefine((v, ctx) => {
-    // A Team or Enterprise membership is a company's: say which.
-    if (v.plan !== "solo" && !v.company) {
-      ctx.addIssue({ code: "custom", path: ["company"], message: "Add your company — Team and Enterprise memberships are for a company." });
-    }
   })
   .transform((v) => ({ ...v, name: `${v.firstName} ${v.lastName}`.trim() }));
 
@@ -113,6 +109,30 @@ export const inquirySchema = z.discriminatedUnion("kind", [
     ...inquiryBase,
     interest: z.enum(PARTNER_INTERESTS, { message: "Pick how you'd like to work with Studio companies." }),
     details: optionalText(2000),
+  }),
+  // Leslie's spec, field for field (lib/leads.ts). Required ones say so.
+  z.object({
+    kind: z.literal("team"),
+    firstName: z.string({ error: "Add your first name." }).trim().min(1, "Add your first name.").max(60),
+    lastName: z.string({ error: "Add your last name." }).trim().min(1, "Add your last name.").max(60),
+    email,
+    jobTitle: z.string({ error: "Add your job title." }).trim().min(2, "Add your job title.").max(120),
+    phone: optionalText(40),
+    linkedin: optionalText(300),
+    company: inquiryBase.company,
+    website: z.string({ error: "Add your company's website." }).trim().min(4, "Add your company's website.").max(300),
+    companySize: z.enum(COMPANY_SIZES, { message: "Pick your company's size." }),
+    industry: z.enum(INDUSTRIES, { message: "Pick your industry." }),
+    industryOther: optionalText(120),
+    saPresence: z.enum(SA_PRESENCE, { message: "Pick one." }),
+    interests: z.array(z.enum(LEAD_INTERESTS), { error: "Pick at least one." }).min(1, "Pick at least one.").max(LEAD_INTERESTS.length),
+    seats: z.coerce.number({ error: "Enter a number." }).int("Enter a whole number.").min(1, "Enter 1 or more.").max(100_000, "That's a lot of people — tell us on the call.").optional(),
+    timeline: z.enum(TIMELINES, { message: "Pick a timeline." }),
+    budget: z.enum(BUDGETS).optional(),
+    heardAbout: z.enum(HEARD_ABOUT).optional(),
+    heardAboutOther: optionalText(200),
+    pageUrl: optionalText(500),
+    utm: z.partialRecord(z.enum(UTM_KEYS), z.string().trim().max(200)).optional(),
   }),
 ]);
 

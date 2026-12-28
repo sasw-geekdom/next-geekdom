@@ -69,6 +69,11 @@ const list = (raw: string | undefined) =>
 /** Who hears about a new event request, and a new Studio partner inquiry. Both fall back to the team list. */
 export const EVENTS_NOTIFY_TO = list(process.env.EVENTS_NOTIFY_EMAILS);
 export const PARTNER_NOTIFY_TO = list(process.env.PARTNER_NOTIFY_EMAILS);
+/** A new Team & Enterprise inquiry. Leslie's spec names club@, so that's the fallback, not the team list. */
+export const LEADS_NOTIFY_TO = envOr(process.env.LEADS_NOTIFY_EMAILS, "club@geekdom.com")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
 
 /** Where a send really goes: EMAIL_REDIRECT_TO on a review copy, else the real address. */
 export function deliveryFor(to: string | string[], subject: string): { to: string | string[]; subject: string; redirected: boolean } {

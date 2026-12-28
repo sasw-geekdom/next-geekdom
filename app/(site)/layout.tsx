@@ -1,5 +1,6 @@
 import { SiteNavbar } from "@/components/site/site-navbar";
 import { SiteFooter } from "@/components/site/site-footer";
+import { UtmCapture } from "@/components/site/utm-capture";
 import { SmoothScroll } from "@/components/site/smooth-scroll";
 
 export default function SiteLayout({ children }: LayoutProps<"/">) {
@@ -12,6 +13,7 @@ export default function SiteLayout({ children }: LayoutProps<"/">) {
         Skip to content
       </a>
       <SmoothScroll />
+      <UtmCapture />
       <SiteNavbar />
       <main id="main" className="flex-1">
         {children}

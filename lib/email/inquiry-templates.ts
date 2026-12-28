@@ -1,6 +1,7 @@
 /**
- * THE INQUIRY EMAILS — event requests (/club "Host an event") and Studio
- * partner inquiries, on the member emails' brand (./member-templates.ts),
+ * THE INQUIRY EMAILS — event requests (/club "Host an event"), Studio
+ * partner inquiries, and Team & Enterprise inquiries (/apply; a receipt only,
+ * since a lead is worked by people, not by yes/no emails — lib/leads.ts), on the member emails' brand (./member-templates.ts),
  * editable in Settings → Emails. Each kind is its own email there.
  *
  *   requester  received → accepted | declined
@@ -16,6 +17,9 @@
 import { escapeHtml } from "@/lib/email/templates";
 import { button, details, editable, eyebrow, firstName, h1, muted, p, url, type Email } from "@/lib/email/member-templates";
 import type { InquiryKind } from "@/lib/inquiries";
+
+/** The kinds with a yes or a no to send. */
+type Reviewed = Exclude<InquiryKind, "team">;
 
 interface Who {
   name: string;
@@ -56,8 +60,27 @@ const partnerReceived = editable<Who>(
   simple,
 );
 
+const teamReceived = editable<Who>(
+  "team-inquiry-received",
+  {
+    fields: {
+      subject: "We have your note about Geekdom",
+      preheader: "Someone from our team will reach out within 2 business days.",
+      eyebrow: "Geekdom Club · Team & Enterprise",
+      heading: "Thanks, {first name}.",
+      // The spec's own line.
+      intro: "Someone from our team will reach out within 2 business days.",
+      body2: "We'll talk through what {company} needs and which membership fits.",
+      note: "Anything to add in the meantime? Reply to this email.",
+    },
+    tokens: WHO,
+  },
+  simple,
+);
+
 /** The moment they send it. */
 export function inquiryReceivedEmail(kind: InquiryKind, v: Who): Email {
+  if (kind === "team") return teamReceived(v);
   return kind === "event" ? eventReceived(v) : partnerReceived(v);
 }
 
@@ -94,7 +117,7 @@ const partnerAccepted = editable<Who>(
 );
 
 /** Staff said yes. */
-export function inquiryAcceptedEmail(kind: InquiryKind, v: Who): Email {
+export function inquiryAcceptedEmail(kind: Reviewed, v: Who): Email {
   return kind === "event" ? eventAccepted(v) : partnerAccepted(v);
 }
 
@@ -131,11 +154,11 @@ const partnerDeclined = editable<Who>(
 );
 
 /** Staff said no. Kind, and honest about what usually decides it. */
-export function inquiryDeclinedEmail(kind: InquiryKind, v: Who): Email {
+export function inquiryDeclinedEmail(kind: Reviewed, v: Who): Email {
   return kind === "event" ? eventDeclined(v) : partnerDeclined(v);
 }
 
-type StaffVars = Who & { id: string; email: string; eventType?: string; headcount?: string; when?: string; interest?: string; details?: string };
+type StaffVars = Who & { id: string; email: string; eventType?: string; headcount?: string; when?: string; interest?: string; details?: string; jobTitle?: string; phone?: string; website?: string; companySize?: string; industry?: string; saPresence?: string; interests?: string[]; seats?: number; timeline?: string; budget?: string };
 
 const staffBody = (kind: InquiryKind) => (t: Record<string, string>, v: StaffVars) => {
   const rows: [string, string][] =
@@ -147,7 +170,19 @@ const staffBody = (kind: InquiryKind) => (t: Record<string, string>, v: StaffVar
           ["People", v.headcount ?? "—"],
           ["When", v.when ?? "—"],
         ]
-      : [
+      : kind === "team"
+        ? [
+            ["Company", `${v.company}${v.website ? ` · ${v.website}` : ""}`],
+            ["Contact", [v.name, v.jobTitle, v.email, v.phone].filter(Boolean).join(" · ")],
+            ["Size", `${v.companySize ?? "—"} people`],
+            ["Industry", v.industry ?? "—"],
+            ["San Antonio", v.saPresence ?? "—"],
+            ["Interested in", v.interests?.join(", ") ?? "—"],
+            ...(v.seats ? [["Need access", `${v.seats} people`] as [string, string]] : []),
+            ["Timeline", v.timeline ?? "—"],
+            ...(v.budget ? [["Annual budget", v.budget] as [string, string]] : []),
+          ]
+        : [
           ["Company", v.company],
           ["Contact", `${v.name} · ${v.email}`],
           ["Interest", v.interest ?? "—"],
@@ -192,7 +227,23 @@ const partnerStaff = editable<StaffVars>(
   staffBody("partner"),
 );
 
+const teamStaff = editable<StaffVars>(
+  "team-inquiry-staff",
+  {
+    fields: {
+      subject: "New Team & Enterprise inquiry: {company}",
+      preheader: "{contact} at {company} asked about memberships. We promised a reply within 2 business days.",
+      eyebrow: "Requests · Team & Enterprise",
+      heading: "{company} asked about memberships.",
+      button: "Open the lead",
+    },
+    tokens: STAFF,
+  },
+  staffBody("team"),
+);
+
 /** To staff: a new request, with everything they asked. */
 export function inquiryStaffEmail(kind: InquiryKind, id: string, v: Who & Omit<StaffVars, "id" | keyof Who>): Email {
+  if (kind === "team") return teamStaff({ ...v, id });
   return kind === "event" ? eventStaff({ ...v, id }) : partnerStaff({ ...v, id });
 }

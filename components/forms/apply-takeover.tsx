@@ -7,7 +7,10 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/field";
 import { Logo } from "@/components/site/logo";
 import { MONO } from "@/components/site/section";
-import { PLANS, planPrice, type PlanId } from "@/lib/membership";
+import { formatPrice, PLANS, planOf, planPrice, type PlanId } from "@/lib/membership";
+import { BLANK_COMPANY, COMPANY_STEPS, CompanyFields, type CompanyErrors, type CompanyField, type CompanyValues } from "@/components/forms/company-steps";
+import { LEAD_THANKS } from "@/lib/leads";
+import { readUtm } from "@/lib/utm";
 import { DESCRIBES, HEARD_ABOUT, Q } from "@/lib/application-questions";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +33,12 @@ import { cn } from "@/lib/utils";
   everything. Each screen checks its own answer against the same minimums
   so the server should never have to send anyone back — and if it does,
   the takeover jumps to the first question it flagged.
+
+  TWO WAYS THROUGH, from the first question (December 2026, Leslie's spec).
+  Solo is a person applying to the Club: the questions below. Team or
+  Enterprise is a company asking about memberships: three short screens
+  (company-steps.tsx) that start a conversation with staff. ONE choice for
+  both, because most companies can't tell which they are.
 */
 
 type Values = {
@@ -86,6 +95,20 @@ const blank = (plan: PlanId): Values => ({
   company_url: "",
 });
 
+/*
+  The first question's two answers. Team and Enterprise are one choice: the
+  figure is Team's, from PLANS, so it can't drift from /club.
+*/
+const WAYS: { company: boolean; name: string; price: string; blurb: string }[] = [
+  { company: false, name: "Solo", price: planPrice(planOf("solo")), blurb: planOf("solo").blurb },
+  {
+    company: true,
+    name: "Team or Enterprise",
+    price: `from ${formatPrice(PLANS.find((p) => p.id === "team")!.priceCents!)} per month`,
+    blurb: "For a company. Tell us about yours and we'll work out which fits.",
+  },
+];
+
 const LETTERS = "ABCDEFGHIJ";
 const len = (s: string, n: number) => s.trim().length >= n;
 
@@ -113,10 +136,10 @@ const STEPS: Step[] = [
   {
     id: "company",
     fields: ["company"],
-    question: (v) => (v.plan === "solo" ? "Company, if you have one?" : "What's the company?"),
-    hint: (v) => (v.plan === "solo" ? "Optional — press Enter to skip." : "Team and Enterprise memberships are for a company."),
+    question: () => "Company, if you have one?",
+    hint: () => "Optional — press Enter to skip.",
     optional: true,
-    check: (v) => (v.plan !== "solo" && !len(v.company, 1) ? { company: "Add your company — Team and Enterprise memberships are for a company." } : {}),
+    check: () => ({}),
   },
   { id: "website", fields: ["website"], question: () => Q.site, check: (v) => (len(v.website, 4) ? {} : { website: "Add your LinkedIn or personal site." }) },
   {
@@ -137,6 +160,9 @@ const STEPS: Step[] = [
   { id: "otherCommunities", fields: ["otherCommunities"], question: () => Q.otherCommunities, hint: () => "Optional.", optional: true, check: () => ({}) },
   { id: "anythingElse", fields: ["anythingElse"], question: () => Q.anythingElse, hint: () => "Optional — this is the last one.", optional: true, check: () => ({}) },
 ];
+
+/** A company's screens, in the same shape: the answers and checks live in company-steps.tsx. */
+const COMPANY_WAY: Step[] = [STEPS[0], ...COMPANY_STEPS.map((s) => ({ id: s.id, fields: [], question: () => s.title, check: () => ({}) }))];
 
 const LONG: Field[] = ["building", "shipped", "links", "whyGeekdom", "giveBack", "excited", "anythingElse"];
 
@@ -185,8 +211,20 @@ export function ApplyTakeover({ initialPlan = "solo", autoOpen = false }: { init
   const [errors, setErrors] = React.useState<Errors>({});
   const [formError, setFormError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
-  const step = STEPS[i];
-  const last = i === STEPS.length - 1;
+  // A company's way through: the first question, then its three screens. Its
+  // answers are kept apart, so changing your mind either way loses nothing.
+  const company = v.plan !== "solo";
+  const [cv, setCv] = React.useState<CompanyValues>(BLANK_COMPANY);
+  const [cErrors, setCErrors] = React.useState<CompanyErrors>({});
+  const [sent, setSent] = React.useState(false);
+  const steps: Step[] = company ? COMPANY_WAY : STEPS;
+  const step = steps[i];
+  const cStep = company && i > 0 ? COMPANY_STEPS[i - 1] : null;
+  const last = i === steps.length - 1;
+  const setC = <K extends CompanyField>(k: K, val: CompanyValues[K]) => {
+    setCv((x) => ({ ...x, [k]: val }));
+    setCErrors((e) => ({ ...e, [k]: undefined }));
+  };
   const set = <K extends Field>(k: K, val: Values[K]) => {
     setV((x) => ({ ...x, [k]: val }));
     setErrors((e) => ({ ...e, [k]: undefined }));
@@ -217,10 +255,25 @@ export function ApplyTakeover({ initialPlan = "solo", autoOpen = false }: { init
 
   function go(to: number) {
     setFormError(null);
-    setI(Math.max(0, Math.min(STEPS.length - 1, to)));
+    setI(Math.max(0, Math.min(steps.length - 1, to)));
+    ref.current?.scrollTo({ top: 0 });
+  }
+
+  /** Shows a screen's messages and puts the cursor on the first one. */
+  function flag(errs: CompanyErrors) {
+    setCErrors(errs);
+    const first = Object.keys(errs)[0];
+    window.setTimeout(() => (document.getElementById(`co-${first}`) ?? ref.current?.querySelector<HTMLElement>("[data-step-focus]"))?.focus(), 80);
   }
 
   function next() {
+    if (cStep) {
+      const errs = cStep.check(cv);
+      if (Object.keys(errs).length) return flag(errs);
+      if (last) submitCompany();
+      else go(i + 1);
+      return;
+    }
     const errs = step.check(v);
     if (Object.keys(errs).length) {
       setErrors(errs);
@@ -228,6 +281,44 @@ export function ApplyTakeover({ initialPlan = "solo", autoOpen = false }: { init
     }
     if (last) submit();
     else go(i + 1);
+  }
+
+  /** Team and Enterprise: an inquiry for staff to follow up, not an application (lib/leads.ts). */
+  async function submitCompany() {
+    for (let s = 0; s < COMPANY_STEPS.length; s++) {
+      const errs = COMPANY_STEPS[s].check(cv);
+      if (Object.keys(errs).length) {
+        go(s + 1);
+        return flag(errs);
+      }
+    }
+    setPending(true);
+    setFormError(null);
+    try {
+      // Blank answers are left out, so "not asked" and "skipped" read the same.
+      const answers = Object.fromEntries(Object.entries(cv).filter(([, x]) => (typeof x === "string" ? x.trim() : x.length)));
+      const res = await fetch("/api/inquiries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...answers, kind: "team", company_url: v.company_url, pageUrl: window.location.href.slice(0, 500), utm: readUtm() }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const fields = (body.fields ?? {}) as CompanyErrors;
+        const at = COMPANY_STEPS.findIndex((s) => s.fields.some((f) => fields[f]));
+        if (at >= 0) {
+          go(at + 1);
+          flag(fields);
+        }
+        setFormError(body.error ?? "Something went wrong. Try again.");
+        return;
+      }
+      setSent(true);
+    } catch {
+      setFormError("Couldn't reach the server. Check your connection and try again.");
+    } finally {
+      setPending(false);
+    }
   }
 
   async function submit() {
@@ -279,6 +370,8 @@ export function ApplyTakeover({ initialPlan = "solo", autoOpen = false }: { init
     function onLetter(e: KeyboardEvent) {
       const t = e.target as HTMLElement;
       if (e.key === "Enter") {
+        // A dropdown has already used this Enter to pick something.
+        if (e.defaultPrevented || sent) return;
         if (e.shiftKey || pending || e.isComposing || t.tagName === "BUTTON" || t.tagName === "A") return;
         e.preventDefault();
         next();
@@ -287,7 +380,7 @@ export function ApplyTakeover({ initialPlan = "solo", autoOpen = false }: { init
       if (/^(INPUT|TEXTAREA)$/.test(t.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
       const n = LETTERS.indexOf(e.key.toUpperCase());
       if (n < 0) return;
-      if (step.id === "plan" && PLANS[n]) choosePlan(PLANS[n].id);
+      if (step.id === "plan" && WAYS[n]) chooseWay(WAYS[n].company);
       if (step.id === "heardAbout" && HEARD_ABOUT[n]) chooseHeard(HEARD_ABOUT[n]);
       if (step.id === "formerMember" && n < 2) chooseMember(n === 0);
       if (step.id === "describes" && DESCRIBES[n]) toggleDescribes(DESCRIBES[n]);
@@ -297,9 +390,9 @@ export function ApplyTakeover({ initialPlan = "solo", autoOpen = false }: { init
   });
 
   // A single choice moves on by itself, after a beat to see it ticked.
-  const advance = () => window.setTimeout(() => setI((x) => Math.min(STEPS.length - 1, x + 1)), 280);
-  function choosePlan(id: PlanId) {
-    set("plan", id);
+  const advance = () => window.setTimeout(() => setI((x) => x + 1), 280);
+  function chooseWay(forCompany: boolean) {
+    set("plan", forCompany ? "team" : "solo");
     advance();
   }
   function chooseHeard(h: string) {
@@ -348,15 +441,16 @@ export function ApplyTakeover({ initialPlan = "solo", autoOpen = false }: { init
   );
 
   function body() {
+    if (cStep) return <CompanyFields step={cStep.id} v={cv} errors={cErrors} set={setC} />;
     switch (step.id) {
       case "plan":
         return (
           <div role="radiogroup" aria-labelledby="ap-question" className="grid gap-2.5 focus:outline-none">
-            {PLANS.map((p, n) => (
-              <Choice key={p.id} n={n} on={v.plan === p.id} focus={v.plan === p.id} onClick={() => choosePlan(p.id)}>
-                <span className="font-medium">{p.name}</span>
-                <span className="ml-2 tabular-nums opacity-75">{planPrice(p)}</span>
-                <span className="block text-sm opacity-75">{p.blurb}</span>
+            {WAYS.map((w, n) => (
+              <Choice key={w.name} n={n} on={company === w.company} focus={company === w.company} onClick={() => chooseWay(w.company)}>
+                <span className="font-medium">{w.name}</span>
+                <span className="ml-2 tabular-nums opacity-75">{w.price}</span>
+                <span className="block text-sm opacity-75">{w.blurb}</span>
               </Choice>
             ))}
           </div>
@@ -445,13 +539,25 @@ export function ApplyTakeover({ initialPlan = "solo", autoOpen = false }: { init
     }
   }
 
-  const progress = Math.round((i / STEPS.length) * 100);
+  const progress = sent ? 100 : Math.round((i / steps.length) * 100);
   const isLong = LONG.includes(step.id as Field);
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={buttonClass("primary", "lg")}>
-        {i > 0 ? "Continue your application" : "Start application"}
+      <button
+        type="button"
+        onClick={() => {
+          // Sent already: opening it again starts a fresh one.
+          if (sent) {
+            setSent(false);
+            setCv(BLANK_COMPANY);
+            setI(0);
+          }
+          setOpen(true);
+        }}
+        className={buttonClass("primary", "lg")}
+      >
+        {i > 0 && !sent ? "Continue your application" : "Start application"}
       </button>
 
       <dialog
@@ -489,10 +595,20 @@ export function ApplyTakeover({ initialPlan = "solo", autoOpen = false }: { init
           </header>
 
           <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-6 py-12 sm:py-16">
+            {sent ? (
+              <div role="status" className="apply-step">
+                <p className={cn(MONO.label, "text-muted-foreground")}>Sent</p>
+                <h2 className="mt-3 text-2xl leading-snug font-medium tracking-tight sm:text-3xl">{LEAD_THANKS}</h2>
+                <p className="mt-4 text-muted-foreground">We&rsquo;ve emailed you a confirmation.</p>
+                <Button type="button" variant="ink" className="mt-8" onClick={() => setOpen(false)}>
+                  Close
+                </Button>
+              </div>
+            ) : (
             <div key={step.id} className="apply-step">
               <p className={cn(MONO.label, "flex items-center gap-2 text-muted-foreground")}>
                 <span className="tabular-nums">
-                  {i + 1} of {STEPS.length}
+                  {i + 1} of {steps.length}
                 </span>
                 {step.optional && <span>· optional</span>}
               </p>
@@ -511,7 +627,7 @@ export function ApplyTakeover({ initialPlan = "solo", autoOpen = false }: { init
               <div className="mt-8 flex flex-wrap items-center gap-4">
                 {last ? (
                   <Button type="button" size="lg" onClick={next} disabled={pending}>
-                    {pending ? "Sending…" : "Send application"}
+                    {pending ? "Sending…" : company ? "Send" : "Send application"}
                   </Button>
                 ) : (
                   <Button type="button" variant="ink" onClick={next}>
@@ -525,16 +641,21 @@ export function ApplyTakeover({ initialPlan = "solo", autoOpen = false }: { init
                   {isLong && <span>· Shift + Enter for a new line</span>}
                 </span>
               </div>
-              {last && (
+              {last && company && (
+                <p className="mt-4 max-w-md text-sm leading-relaxed text-muted-foreground">Someone from our team will reach out within 2 business days. Nothing is charged now.</p>
+              )}
+              {last && !company && (
                 <p className="mt-4 max-w-md text-sm leading-relaxed text-muted-foreground">
                   A person on the Geekdom team reads every application. Nothing is charged now — if it&rsquo;s a fit, we&rsquo;ll email you to start your membership.
                 </p>
               )}
             </div>
+            )}
           </main>
 
           {/* Back and forth, bottom right — Typeform's place for them. */}
-          <nav aria-label="Questions" className="sticky bottom-0 flex justify-end gap-px px-6 pb-6">
+          {/* Not floating over a company's screens: they're taller than a phone, and the arrows would cover a field. */}
+          <nav aria-label="Questions" hidden={sent} className={cn("bottom-0 flex justify-end gap-px px-6 pb-6", !cStep && "sticky")}>
             <button type="button" onClick={() => go(i - 1)} disabled={i === 0} aria-label="Previous question" className="inline-flex h-10 w-10 items-center justify-center bg-graphite text-bone disabled:opacity-30">
               <ArrowUp className="h-4 w-4" strokeWidth={1.8} />
             </button>
