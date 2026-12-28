@@ -6,8 +6,8 @@ import { MONO } from "@/components/site/section";
 import { cn } from "@/lib/utils";
 
 /*
-  THE BRANDED CONFIRM — in place of the browser's window.confirm on
-  member-facing actions (cancelling a booking, taking someone off a team).
+  THE BRANDED CONFIRM — in place of the browser's window.confirm, everywhere
+  (cancelling a booking, deleting an event, sending a wave of invitations).
 
   A native <dialog> (top layer, focus held inside, Escape closes), centered,
   square, on Bone: a title, what it's about as a small receipt, what will
@@ -101,4 +101,46 @@ export function ConfirmDialog({
       </div>
     </dialog>
   );
+}
+
+interface Question {
+  title: string;
+  body?: React.ReactNode;
+  confirmLabel: string;
+  keepLabel?: string;
+}
+
+/**
+ * The same dialog for a yes-or-no in the middle of a function, where
+ * window.confirm used to be:
+ *
+ *   const [ask, question] = useConfirm();
+ *   if (!(await ask({ title: "Delete it?", confirmLabel: "Delete" }))) return;
+ *   …and render {question} once.
+ *
+ * It closes on the answer; the page then says what happened.
+ */
+export function useConfirm(): [(q: Question) => Promise<boolean>, React.ReactNode] {
+  const [q, setQ] = React.useState<Question | null>(null);
+  const [open, setOpen] = React.useState(false);
+  const answer = React.useRef<((yes: boolean) => void) | null>(null);
+  const ask = React.useCallback((next: Question) => {
+    answer.current?.(false);
+    setQ(next);
+    setOpen(true);
+    return new Promise<boolean>((resolve) => {
+      answer.current = resolve;
+    });
+  }, []);
+  const reply = (yes: boolean) => {
+    setOpen(false);
+    answer.current?.(yes);
+    answer.current = null;
+  };
+  return [
+    ask,
+    <ConfirmDialog key="confirm" open={open} title={q?.title ?? ""} confirmLabel={q?.confirmLabel ?? ""} keepLabel={q?.keepLabel} onConfirm={() => reply(true)} onClose={() => reply(false)}>
+      {q?.body}
+    </ConfirmDialog>,
+  ];
 }

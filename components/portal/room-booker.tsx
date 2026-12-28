@@ -371,6 +371,7 @@ export function RoomBooker({
       <Drawer
         open={open}
         onClose={() => setOpen(false)}
+        draft={draft}
         title={room ? `Book ${room.name}` : "Book a room"}
         description={`${dayLabel(day, "long")} · change the day on the page`}
         footer={

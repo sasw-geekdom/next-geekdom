@@ -5,6 +5,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Combobox } from "@/components/ui/combobox";
 import { Switch } from "@/components/ui/switch";
@@ -123,6 +124,7 @@ export function PortfolioManager({
   startAdding?: boolean;
 }) {
   const router = useRouter();
+  const [ask, question] = useConfirm();
   const [pending, startTransition] = React.useTransition();
   const [draft, setDraft] = React.useState<Draft | null>(() => (startAdding ? blank() : null));
   /*
@@ -227,13 +229,8 @@ export function PortfolioManager({
     });
   }
 
-  function onDelete(c: AdminCompanyRow) {
-    if (
-      !window.confirm(
-        `Delete ${c.name}? To take it off the site but keep the record, edit it and turn on “Hidden” instead.`,
-      )
-    )
-      return;
+  async function onDelete(c: AdminCompanyRow) {
+    if (!(await ask({ title: `Delete ${c.name}?`, body: "To take it off the site but keep the record, edit it and turn on “Hidden” instead.", confirmLabel: "Delete" }))) return;
     startTransition(async () => report(await deleteCompany(c.id), "Deleted."));
   }
 
@@ -249,6 +246,7 @@ export function PortfolioManager({
 
   return (
     <div className="flex flex-col gap-8">
+      {question}
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="ink" onClick={() => open(blank())} disabled={pending}>
           <Plus className="h-4 w-4" strokeWidth={1.8} />
@@ -272,6 +270,7 @@ export function PortfolioManager({
       <Drawer
         open={drawerOpen}
         onClose={close}
+        draft={draft}
         eyebrow={draft?.id ? "Edit company" : "New company"}
         title={draft?.id ? draft.name || "Company" : "Add a company"}
         footer={

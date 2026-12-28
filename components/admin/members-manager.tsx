@@ -53,7 +53,7 @@ export type MemberRow = Member & { login: LoginState };
 
 const STATUS_LABEL: Record<MemberStatus, string> = {
   active: "Active",
-  trialing: "Trialing",
+  trialing: "Active", // billing set to start later; the Billing box says when
   past_due: "Past due",
   canceled: "Canceled",
   inactive: "Paused",
@@ -379,6 +379,11 @@ export function MembersManager({
     return () => window.removeEventListener("keydown", onKey);
   }, [drawerOpen, recordEdit, editingId]);
 
+  function startEdit() {
+    setSavedNote(null);
+    setRecordEdit(true);
+  }
+
   function cancelEdit() {
     if (!editing) return close();
     setDraft(fromRow(editing));
@@ -396,7 +401,7 @@ export function MembersManager({
         id: draft.id,
         name: draft.name,
         email: draft.email,
-        status: draft.status as "active" | "inactive" | "canceled",
+        status: draft.status as MemberStatus,
         year: draft.year,
         month: draft.month,
         day: draft.day,
@@ -617,6 +622,7 @@ export function MembersManager({
       <Drawer
         open={drawerOpen}
         onClose={close}
+        unsaved={editing ? recordEdit && dirty : Boolean(draft && !draft.id && JSON.stringify(draft) !== JSON.stringify({ ...blank(), ...startWith }) && JSON.stringify(draft) !== JSON.stringify(blank()))}
         title={draft?.id ? editing?.name ?? "Member" : "Add a member"}
         description={
           editing ? (
@@ -667,6 +673,17 @@ export function MembersManager({
               )}
               <Button type="button" variant="ghost" onClick={close}>
                 Close
+              </Button>
+              <Button
+                type="button"
+                variant="ink"
+                onClick={() => {
+                  startEdit();
+                  // The fields sit below Billing and Portal: bring them up.
+                  window.setTimeout(() => document.getElementById("member-form")?.scrollIntoView({ block: "start" }), 0);
+                }}
+              >
+                Edit
               </Button>
             </>
           ) : (
@@ -896,9 +913,9 @@ export function MembersManager({
           </div>
         )}
 
-            <form id="member-form" onSubmit={onSave} noValidate className="flex flex-col gap-8">
+            <form id="member-form" onSubmit={onSave} noValidate className="scroll-mt-6 flex flex-col gap-8">
             {editing && !recordEdit ? (
-              <MemberRecord member={editing} teams={teams} perks={perks} savedNote={savedNote} onEdit={() => { setSavedNote(null); setRecordEdit(true); }} />
+              <MemberRecord member={editing} teams={teams} perks={perks} savedNote={savedNote} onEdit={startEdit} />
             ) : (
             <>
             {/* Adding someone: who they are comes first. */}
@@ -1617,7 +1634,7 @@ function BillingSection({
   */
   const box = (inner: React.ReactNode, actions?: React.ReactNode) => (
     <div className="border border-border bg-bone-light text-sm">
-      <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-4 gap-y-2 px-4 py-3">{inner}</dl>
+      <dl className="grid grid-cols-[6.75rem_minmax(0,1fr)] gap-x-4 gap-y-2 px-4 py-3">{inner}</dl>
       {actions && <div className="flex flex-col items-stretch gap-2.5 border-t border-border px-4 py-3">{actions}</div>}
     </div>
   );

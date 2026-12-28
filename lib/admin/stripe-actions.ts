@@ -13,7 +13,7 @@ import { COLLECTIONS, type MemberDoc } from "@/lib/firebase/collections";
 import { logActivity } from "@/lib/admin/activity";
 import { getStripe, periodEnd, stripeViewOnly, toMemberStatus, VIEW_ONLY_MESSAGE } from "@/lib/stripe/server";
 import { cardOf, getBilling, type BillingView } from "@/lib/stripe/billing";
-import { CANCELED_HERE, findBestCustomer, isSiteSubscription, KEPT_HERE, linkMember, summarize } from "@/lib/stripe/link";
+import { CANCELED_HERE, clubItemOf, findBestCustomer, isSiteSubscription, KEPT_HERE, linkMember, summarize } from "@/lib/stripe/link";
 import { compActive } from "@/lib/perks";
 import { env } from "@/lib/env";
 import { planOf } from "@/lib/membership";
@@ -105,7 +105,7 @@ export async function stripeSnapshot(memberId: string): Promise<StripeSnapshot> 
   const s = await summarize(customer);
   let card = cardOf(customer.invoice_settings?.default_payment_method as never);
   if (!card) card = cardOf((await stripe.paymentMethods.list({ customer: customer.id, type: "card", limit: 1 })).data[0]);
-  const item = s.club?.items.data[0];
+  const item = s.club ? await clubItemOf(s.club) : undefined;
   // The plans that AREN'T the Club, priced — what a Coworks member actually pays, and when next.
   const subs = await stripe.subscriptions.list({ customer: customer.id, status: "all", limit: 20 });
   const names = new Map<string, string>();
@@ -228,7 +228,7 @@ export async function stripeSuggestion(memberId: string): Promise<StripeSuggesti
   const scored = await Promise.all(candidates.map(async ({ c, how }) => ({ c, how, s: await summarize(c) })));
   const score = (x: (typeof scored)[number]) => (x.s.club ? 8 : 0) + (x.s.activeOther.length ? 4 : 0) + (x.s.validCard ? 2 : 0) + (x.how === "email" ? 1 : 0);
   const best = scored.sort((a, b) => score(b) - score(a) || b.c.created - a.c.created)[0];
-  const item = best.s.club?.items.data[0];
+  const item = best.s.club ? await clubItemOf(best.s.club) : undefined;
   const plan = best.s.club
     ? `Club Membership${item?.price.unit_amount != null ? ` · ${usd(item.price.unit_amount)}/${item.price.recurring?.interval ?? "month"}` : ""}`
     : best.s.activeOther.length

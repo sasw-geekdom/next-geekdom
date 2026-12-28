@@ -42,6 +42,8 @@ import { membershipActiveAgainEmail, membershipEndedEmail, membershipPausedEmail
 
 /** The statuses staff can set. `past_due` and `trialing` only come from Stripe. */
 const ADMIN_STATUSES = ["active", "inactive", "canceled"] as const;
+/** What a save may CARRY: a Stripe-set status comes back unchanged with an edit to anything else. */
+const ANY_STATUS = [...ADMIN_STATUSES, "past_due", "trialing"] as const;
 
 const memberSchema = z.object({
   id: z.string().optional(),
@@ -54,7 +56,7 @@ const memberSchema = z.object({
     .email({ error: "Add a valid email — it's the one they'll sign in with." })
     .trim()
     .toLowerCase(),
-  status: z.enum(ADMIN_STATUSES, { error: "Pick a status." }),
+  status: z.enum(ANY_STATUS, { error: "Pick a status." }),
   year: z.string({ error: "Add the date they joined." }).regex(/^\d{4}$/, "Add the date they joined."),
   month: z.string({ error: "Add the date they joined." }).regex(/^\d{2}$/, "Add the date they joined."),
   day: z.string({ error: "Add the date they joined." }).regex(/^\d{2}$/, "Add the date they joined."),
@@ -100,6 +102,11 @@ export async function saveMember(input: MemberInput): Promise<ActionResult> {
   const ref = id ? col.doc(id) : col.doc();
   const before = id ? ((await ref.get()).data() as MemberDoc | undefined) : undefined;
   if (id && !before) return { ok: false, error: "That member no longer exists. Refresh the page." };
+  // Past due and trialing are Stripe's to set. Refusing them outright (until
+  // December 28, 2026) meant no edit to such a member could be saved at all.
+  if (!(ADMIN_STATUSES as readonly string[]).includes(data.status) && before?.status !== data.status) {
+    return { ok: false, error: "Their status changed while this was open. Refresh the page and try again." };
+  }
 
   // One person, one membership: no two records may share an email.
   if (!before || before.email !== data.email) {

@@ -368,6 +368,7 @@ export function RoomsManager({
       <Drawer
         open={open}
         onClose={close}
+        draft={pane}
         title={pane?.kind === "rooms" ? "Rooms and rules" : pane?.kind === "block" ? "Block time" : pane?.kind === "cancel" ? (pane.booking.kind === "block" ? "Remove this block" : "Cancel this booking") : pane?.id ? `Edit ${pane.name || "room"}` : "Add a room"}
         description={
           pane?.kind === "cancel"

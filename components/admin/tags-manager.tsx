@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Drawer } from "@/components/ui/drawer";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { Combobox } from "@/components/ui/combobox";
@@ -49,6 +50,7 @@ export function TagsManager({
   canManage: boolean;
 }) {
   const router = useRouter();
+  const [ask, question] = useConfirm();
   const [draft, setDraft] = React.useState<Draft | null>(startNew && canManage ? blank : null);
   const [open, setOpen] = React.useState(startNew && canManage);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
@@ -81,9 +83,9 @@ export function TagsManager({
     });
   }
 
-  function remove() {
+  async function remove() {
     if (!draft?.original) return;
-    if (!window.confirm(`Delete "${draft.label}"? Members who have it keep the tag as a label, and any complimentary time already given.`)) return;
+    if (!(await ask({ title: `Delete “${draft.label}”?`, body: "Members who have it keep the tag as a label, and any complimentary time already given.", confirmLabel: "Delete tag" }))) return;
     startTransition(async () => {
       const res = await deletePerkTag(draft.original);
       if (res.ok) {
@@ -96,6 +98,7 @@ export function TagsManager({
 
   return (
     <div className="flex flex-col gap-6">
+      {question}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
           Apply tags in a member&rsquo;s slide-out on Members. A <span className="text-graphite">perk</span> tag starts their complimentary period
@@ -172,6 +175,7 @@ export function TagsManager({
       <Drawer
         open={open}
         onClose={() => setOpen(false)}
+        draft={draft}
         title={draft?.original ? `Edit ${draft.label}` : "New tag"}
         description="Members tagged after a change get the new terms; everyone already tagged keeps theirs."
         footer={

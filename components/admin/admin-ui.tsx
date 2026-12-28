@@ -34,7 +34,7 @@ export const ADMIN_CHIP = "inline-flex items-center border border-border px-1.5 
     todo      Clay — waiting on us. Normal work, not an error.
     progress  amber — partway through.
     done      green — finished, good.
-    info      blue — a passing state (trialing).
+    info      blue — a passing state, or a note ("Built in").
     danger    Geekdom Red — something is actually wrong (past due). Red's
               reserved jobs include errors; this is one.
     closed    hollow — over, nothing to do (declined, paused, canceled).
@@ -74,7 +74,8 @@ export const ApplicationStatusLabel = ({ status }: { status: ApplicationStatus }
 
 const MEMBER: Record<MemberStatus, [StatusKind, string]> = {
   active: ["done", "Active"],
-  trialing: ["info", "Trialing"],
+  // Stripe's word for "billing starts later". They're a member now; the Billing box gives the date.
+  trialing: ["done", "Active"],
   past_due: ["danger", "Past due"],
   canceled: ["closed", "Canceled"],
   inactive: ["closed", "Paused"],

@@ -229,6 +229,7 @@ export function TeamAccessManager({ people, canManage, me }: { people: AdminPers
       <Drawer
         open={adding}
         onClose={() => setAdding(false)}
+        draft={draft}
         title="Add someone"
         description="We email them how to sign in."
         footer={
@@ -277,6 +278,7 @@ export function TeamAccessManager({ people, canManage, me }: { people: AdminPers
       <Drawer
         open={Boolean(naming)}
         onClose={() => setNaming(null)}
+        draft={nameDraft}
         title={naming?.name ? "Edit name" : "Add a name"}
         description="How they appear in the admin — this list, application history and the activity log. Leave it blank to use the name on their login."
         footer={

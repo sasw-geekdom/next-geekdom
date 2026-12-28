@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Monitor, Pencil, RotateCcw, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { ADMIN_CHIP, ADMIN_LABEL } from "@/components/admin/admin-ui";
 import { cn } from "@/lib/utils";
@@ -192,6 +193,7 @@ function EmailEditor({
   onDone: (r: Result | null) => void;
 }) {
   const router = useRouter();
+  const [ask, question] = useConfirm();
   const start = React.useMemo(() => ({ ...edit.defaults, ...edit.saved }), [edit]);
   const [values, setValues] = React.useState<Record<string, string>>(start);
   const [preview, setPreview] = React.useState<{ subject: string; preheader: string; html: string } | null>(null);
@@ -239,8 +241,8 @@ function EmailEditor({
     });
   }
 
-  function reset() {
-    if (!window.confirm("Put this email back to its original wording? Your changes to it are removed.")) return;
+  async function reset() {
+    if (!(await ask({ title: "Go back to the original wording?", body: "The changes made to this email are removed.", confirmLabel: "Use the original", keepLabel: "Keep the changes" }))) return;
     startTransition(async () => {
       const r = await resetEmailEdit(emailKey);
       if (r.ok) {
@@ -252,6 +254,7 @@ function EmailEditor({
 
   return (
     <div className="grid gap-0 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+      {question}
       <div className="flex flex-col gap-4 border-b border-border p-5 xl:border-b-0 xl:border-r">
         {edit.tokens.length > 0 && (
           <div>
