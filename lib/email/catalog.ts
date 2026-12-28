@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  applicationApprovedCompEmail,
   applicationApprovedEmail,
   applicationDeclinedEmail,
   applicationReceivedEmail,
@@ -94,6 +95,7 @@ export const CATALOG: CatalogEntry[] = [
   { key: "application-approved", group: "Applications", title: "Approved — with the payment link", to: "The applicant", when: "The team approves a Solo or Team application. They become a member once they pay.", build: () => applicationApprovedEmail({ name: NAME, plan: "solo", checkoutUrl: CHECKOUT }) },
   { key: "application-approved-link-later", group: "Applications", title: "Approved — payment link to follow", to: "The applicant", when: "The team approves a Solo or Team application while Stripe can't make a payment link. Staff send it with “Send payment link”.", build: () => applicationApprovedEmail({ name: NAME, plan: "solo", checkoutUrl: null }) },
   { key: "application-approved-enterprise", group: "Applications", title: "Approved — Enterprise", to: "The applicant", when: "The team approves an Enterprise application. They're a member right away and can sign in.", build: () => applicationApprovedEmail({ name: NAME, plan: "enterprise", checkoutUrl: null }) },
+  { key: "application-approved-complimentary", group: "Applications", title: "Approved — complimentary", to: "The applicant", when: "The team approves an application with a complimentary tag, like DEVSA community. They're a member right away, with nothing to pay.", build: () => applicationApprovedCompEmail({ name: NAME, plan: "solo", perk: "DEVSA community", until: "December 28, 2027" }) },
   { key: "payment-link", group: "Applications", title: "Your payment link", to: "The applicant", when: "Staff send (or resend) the payment link to someone approved who hasn't paid yet.", build: () => paymentLinkEmail({ name: NAME, plan: "solo", checkoutUrl: CHECKOUT }) },
   { key: "payment-reminder", group: "Applications", title: "Your membership is waiting", to: "The applicant", when: "Automatically, once, a week after an approved applicant was sent their payment link and hasn't paid. With a fresh link.", build: () => paymentReminderEmail({ name: NAME, plan: "solo", checkoutUrl: CHECKOUT }) },
   { key: "application-declined", group: "Applications", title: "Not this time", to: "The applicant", when: "An application is declined — at research or by the team.", build: () => applicationDeclinedEmail({ name: NAME }) },

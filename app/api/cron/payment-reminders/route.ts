@@ -1,3 +1,4 @@
+import { approvedInAirtable } from "@/lib/application-research";
 import { NextResponse } from "next/server";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -14,12 +15,12 @@ import { logActivity } from "@/lib/admin/activity";
   Central; Jesse, December 2026: approved applicants who never paid got no
   nudge, and staff couldn't see how long they'd waited).
 
-  Who: an application APPROVED through /apply, on Solo or Team (Enterprise
-  is a member at approval), that hasn't paid, whose payment link went out
+  Who: an application APPROVED IN THIS ADMIN, on Solo or Team (Enterprise and
+  complimentary are members at approval), that hasn't paid, whose payment link went out
   at least 7 days ago, and that hasn't been reminded. ONCE (`paymentRemindedAt`),
   with a FRESH checkout link — the first has likely expired. Skipped: anyone
-  already a current member under that email, and Airtable imports (decided
-  and told there). The step goes in the application's history and the
+  already a current member under that email, and anyone approved back in
+  Airtable (approvedInAirtable — decided and told there). The step goes in the application's history and the
   activity log, with "Geekdom (automatic)" as who.
 
   Vercel calls it with `Authorization: Bearer $CRON_SECRET`; unset, it
@@ -50,8 +51,8 @@ export async function GET(request: Request) {
   for (const doc of snap.docs) {
     const a = doc.data() as ApplicationDoc;
     const plan = planOf(a.plan);
-    if (normalizeApplicationStatus(a.status) !== "approved" || (a.source ?? "apply") !== "apply") { skip("not an /apply approval"); continue; }
-    if (plan.id === "enterprise" || a.paidAt) { skip("paid or Enterprise"); continue; }
+    if (normalizeApplicationStatus(a.status) !== "approved" || approvedInAirtable(a.decisions)) { skip("approved in Airtable"); continue; }
+    if (plan.id === "enterprise" || a.paidAt || a.comp) { skip("paid, complimentary or Enterprise"); continue; }
     if (a.paymentRemindedAt) { skip("already reminded"); continue; }
     if (!a.invitedAt || a.invitedAt.toMillis() > cutoff) { skip("link sent under a week ago, or never"); continue; }
     if (current.has(a.email.toLowerCase())) { skip("already a member"); continue; }

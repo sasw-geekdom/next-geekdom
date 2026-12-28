@@ -1,3 +1,4 @@
+import { approvedInAirtable } from "@/lib/application-research";
 import { after } from "next/server";
 import { refreshIfStale } from "@/lib/stripe/refresh";
 import { exitReasonLabel } from "@/lib/membership-exit";
@@ -142,7 +143,7 @@ export default async function AdminOverview() {
   // /apply's two-week promise — only to people who applied through /apply (Airtable imports never got it).
   const overdue = open.filter((a) => a.source === "apply" && daysSince(a.createdAt) > PROMISE_DAYS).length;
   const oldest = (list: typeof applications) => Math.max(0, ...list.map((a) => daysSince(a.createdAt)));
-  const unpaidList = applications.filter((a) => a.status === "approved" && a.plan !== "enterprise" && !a.paidAt && a.source === "apply");
+  const unpaidList = applications.filter((a) => a.status === "approved" && a.plan !== "enterprise" && !a.paidAt && !a.comp && !approvedInAirtable(a.decisions));
   const unpaid = unpaidList.length;
   const unpaidOldest = Math.max(0, ...unpaidList.map((a) => daysSince(a.reviewedAt ?? a.invitedAt ?? a.createdAt)));
   const unpaidReminded = unpaidList.filter((a) => a.paymentRemindedAt).length;

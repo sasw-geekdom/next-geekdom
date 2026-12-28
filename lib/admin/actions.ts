@@ -18,6 +18,7 @@ import { cleanDoc } from "@/lib/field-notes/schemas";
 import { canCheckout, createCheckoutSession } from "@/lib/stripe/server";
 import { sendSafely, TEAM_NOTIFY_TO } from "@/lib/email/resend";
 import {
+  applicationApprovedCompEmail,
   applicationApprovedEmail,
   applicationDeclinedEmail,
   paymentLinkEmail,
@@ -27,6 +28,8 @@ import { planOf } from "@/lib/membership";
 import { logActivity } from "@/lib/admin/activity";
 import { ensureLogin } from "@/lib/admin/member-logins";
 import { ensureTeamFor } from "@/lib/teams";
+import { applyPerks, readPerkTags } from "@/lib/perks-server";
+import { compActive, compDate, isPerk, type CompPeriod, type PerkTag } from "@/lib/perks";
 
 export interface ActionResult {
   ok: boolean;
@@ -53,6 +56,11 @@ export interface ActionResult {
   can never send two emails. Side effects — email, Stripe, creating a
   member — run AFTER the status is committed, and never undo it: a mail
   outage leaves the decision made and says so.
+
+  APPROVE CAN BE COMPLIMENTARY (December 2026): a perk tag from Tags & perks
+  (DEVSA community, 12 months) picked with the decision. No payment link —
+  they're a member right away, with the tag's free period running. Without
+  it, someone Geekdom had promised a free membership was emailed a bill.
 
   `requireAdmin()` on every action: server actions are reachable by direct
   POST and never run a layout.
@@ -92,7 +100,7 @@ function refresh(id: string) {
   revalidatePath("/portal/admin");
 }
 
-export async function moveApplication(id: string, move: Move, note?: string): Promise<ActionResult> {
+export async function moveApplication(id: string, move: Move, note?: string, compTag?: string): Promise<ActionResult> {
   const admin = await requireAdmin();
   const rule = MOVES[move];
   if (typeof id !== "string" || !id || !rule) return { ok: false, message: "That didn't come through. Refresh and try again." };
@@ -100,6 +108,21 @@ export async function moveApplication(id: string, move: Move, note?: string): Pr
   const cleanNote = typeof note === "string" && note.trim() ? note.trim().slice(0, 2000) : undefined;
 
   const ref = getAdminDb().collection(COLLECTIONS.applications).doc(id);
+
+  // The free membership, if they picked one: checked before anything is decided or sent.
+  let perk: PerkTag | null = null;
+  if (move === "approve" && compTag) {
+    const tag = (await readPerkTags()).find((t) => t.name === compTag);
+    if (!isPerk(tag)) return { ok: false, message: "That complimentary membership isn't set up any more. Refresh, and pick again." };
+    const a = (await ref.get()).data() as ApplicationDoc | undefined;
+    if (a && planOf(a.plan).id === "enterprise") return { ok: false, message: "Enterprise terms are agreed directly — approve it without a complimentary tag." };
+    const m = a ? (await memberByEmail(a.email))?.data() as MemberDoc | undefined : undefined;
+    if (m?.tags?.includes(tag.name) && !compActive((m.comp ?? null) as CompPeriod | null)) {
+      return { ok: false, message: `They've already had a complimentary membership from ${tag.label}, and it ended. Approve them on the paid plan, or pick another.` };
+    }
+    perk = tag;
+  }
+
   let application: ApplicationDoc;
   try {
     application = await getAdminDb().runTransaction(async (tx) => {
@@ -122,6 +145,7 @@ export async function moveApplication(id: string, move: Move, note?: string): Pr
       if (move === "decline" && current === "initial_review" && (cleanNote?.length ?? 0) < MIN_DECLINE_REASON) {
         throw new Error("Write the reason for declining in the note — it's kept for the team.");
       }
+      if (perk) outcome = `approved — complimentary (${perk.label})`;
       const decision: ApplicationDecision = {
         stage: stageOf(current),
         outcome: move === "decline" && current === "initial_review" ? "declined at research" : outcome,
@@ -134,6 +158,7 @@ export async function moveApplication(id: string, move: Move, note?: string): Pr
         reviewedBy: admin.email,
         reviewedAt: FieldValue.serverTimestamp(),
         decisions: FieldValue.arrayUnion(decision),
+        ...(move === "approve" ? { comp: perk ? { tag: perk.name, label: perk.label } : null } : {}),
       });
       return a;
     });
@@ -141,14 +166,14 @@ export async function moveApplication(id: string, move: Move, note?: string): Pr
     return { ok: false, message: e instanceof Error ? e.message : "Couldn't update the application." };
   }
 
-  await logActivity(admin, { area: "applications", action: move === "advance" ? "sent to the team" : rule.label, label: application.name, href: `/portal/admin/applications/${id}` });
-  const message = await afterMove(id, move, application, by);
+  await logActivity(admin, { area: "applications", action: move === "advance" ? "sent to the team" : perk ? `approved as complimentary (${perk.label})` : rule.label, label: application.name, href: `/portal/admin/applications/${id}` });
+  const message = await afterMove(id, move, application, by, perk);
   refresh(id);
   return { ok: true, message };
 }
 
 /** The email (and, on approval, the payment link or the new member) a move implies. */
-async function afterMove(id: string, move: Move, a: ApplicationDoc, by: string): Promise<string> {
+async function afterMove(id: string, move: Move, a: ApplicationDoc, by: string, perk: PerkTag | null): Promise<string> {
   const plan = planOf(a.plan);
 
   if (move === "advance") {
@@ -179,6 +204,14 @@ async function afterMove(id: string, move: Move, a: ApplicationDoc, by: string):
   if (move === "reopen") return "Reopened for research. No email was sent.";
 
   // approve
+  if (perk) {
+    const comp = await addCompMember(id, a, perk, by);
+    // No email unless it's true: it tells them they're a member with nothing to pay.
+    if (!comp) return `Approved, but the complimentary membership couldn't be set up, so no email was sent. Add them on Members with the ${perk.label} tag.`;
+    const sent = await sendSafely({ to: a.email, mail: applicationApprovedCompEmail({ name: a.name, plan: plan.id, perk: comp.label, until: comp.until ? compDate(comp.until) : null }) });
+    if (sent) await (await memberByEmail(a.email))?.ref.update({ portalInvitedAt: Timestamp.now() }).catch(() => {});
+    return `Approved. They're a member, complimentary ${comp.until ? `until ${compDate(comp.until)}` : "with no end date"}. ${sent ? "The congratulations email went out — no payment link." : "The congratulations email didn't send — invite them from Members."}`;
+  }
   if (plan.id === "enterprise") {
     const member = await addEnterpriseMember(id, a);
     const mail = applicationApprovedEmail({ name: a.name, plan: plan.id, checkoutUrl: null });
@@ -197,6 +230,59 @@ async function afterMove(id: string, move: Move, a: ApplicationDoc, by: string):
   return checkoutUrl
     ? "Approved. The congratulations email went out with their payment link."
     : "Approved. The congratulations email went out; their payment link follows once Stripe is connected — use “Send payment link”.";
+}
+
+const memberByEmail = async (email: string) =>
+  (await getAdminDb().collection(COLLECTIONS.members).where("email", "==", email.trim().toLowerCase()).limit(1).get()).docs[0];
+
+/**
+ * COMPLIMENTARY IS A MEMBER AT APPROVAL — nothing to pay, so nothing to wait
+ * for. Their record (or the one they already have) gets the perk tag, and
+ * applyPerks starts its free period, pausing billing if they have any. Null
+ * if it didn't fully work.
+ */
+async function addCompMember(applicationId: string, a: ApplicationDoc, perk: PerkTag, by: string): Promise<CompPeriod | null> {
+  try {
+    const col = getAdminDb().collection(COLLECTIONS.members);
+    const email = a.email.trim().toLowerCase();
+    const plan = planOf(a.plan).id;
+    const now = Timestamp.now();
+    const existing = await memberByEmail(email);
+    const before = existing?.data() as MemberDoc | undefined;
+    const tags = [...new Set([...(before?.tags ?? []), perk.name])];
+    const company = a.company ? { company: a.company } : {};
+    let ref = existing?.ref;
+    if (ref) {
+      const current = ["active", "trialing", "past_due"].includes(before!.status);
+      await ref.set({ applicationId, tags, updatedAt: now, ...(current ? {} : { status: "active", plan, ...company }) }, { merge: true });
+    } else {
+      const doc: Partial<MemberDoc> = {
+        name: a.name,
+        email,
+        applicationId,
+        stripeCustomerId: null,
+        stripeSubscriptionId: null,
+        status: "active",
+        currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
+        joinedAt: now,
+        updatedAt: now,
+        source: "application",
+        plan,
+        tags,
+        ...company,
+      };
+      ref = await col.add(doc);
+    }
+    if (plan === "team") await ensureTeamFor(ref.id, "Approved application");
+    await applyPerks(ref, before, tags, by);
+    const login = await ensureLogin(email, a.name);
+    const comp = ((await ref.get()).data() as MemberDoc | undefined)?.comp as CompPeriod | null | undefined;
+    return login.ok && compActive(comp ?? null) ? (comp as CompPeriod) : null;
+  } catch (error) {
+    console.error("[applications] complimentary member failed", error);
+    return null;
+  }
 }
 
 /** A checkout link for a paid plan, or null while Stripe isn't connected (or fails). */
@@ -374,6 +460,10 @@ export async function sendPaymentLink(id: string): Promise<ActionResult> {
   if (normalizeApplicationStatus(a.status) !== "approved") return { ok: false, message: "Approve the application first." };
   if (plan.id === "enterprise") return { ok: false, message: "Enterprise has no payment link — terms are agreed directly." };
   if (a.paidAt) return { ok: false, message: "They've already paid — they're a member." };
+  if (a.comp) return { ok: false, message: `Their membership is complimentary (${a.comp.label}) — there's nothing to pay.` };
+  // Imported approvals (Airtable) are members billed elsewhere: a payment link would bill them twice.
+  const member = (await memberByEmail(a.email))?.data() as MemberDoc | undefined;
+  if (member && ["active", "trialing", "past_due"].includes(member.status)) return { ok: false, message: "They're already a member. Start or change their billing from their record on Members." };
   if (!canCheckout(plan.id)) return { ok: false, message: `Stripe isn't connected for the ${plan.name} plan yet.` };
 
   const checkoutUrl = await checkoutFor(id, a);

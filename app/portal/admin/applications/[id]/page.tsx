@@ -1,3 +1,5 @@
+import { readPerkTags } from "@/lib/perks-server";
+import { isPerk } from "@/lib/perks";
 import { requireAdmin } from "@/lib/auth/session";
 import { can } from "@/lib/auth/roles";
 import { notFound } from "next/navigation";
@@ -48,6 +50,7 @@ export default async function ApplicationDetailPage(props: PageProps<"/portal/ad
   const canDecide = can(me.role, "applications.decide");
   const [application, all] = await Promise.all([getApplication(id), listApplications({ limit: 2000 }).catch(() => [])]);
   if (!application) notFound();
+  const perks = canDecide && application.status === "team_review" ? (await readPerkTags().catch(() => [])).filter(isPerk) : [];
 
   // The queue it was opened from; from an email link, its own stage.
   const queue = parseApplicationQueue(params, application.status);
@@ -113,7 +116,7 @@ export default async function ApplicationDetailPage(props: PageProps<"/portal/ad
     .filter(([, rows]) => rows.length > 0);
 
   const details: [string, React.ReactNode][] = [
-    ["Membership", `${plan.name} · ${planPrice(plan)}`],
+    ["Membership", a.comp ? `${plan.name} · complimentary (${a.comp.label})` : `${plan.name} · ${planPrice(plan)}`],
     ["Email", <MailLink key="e" email={a.email} />],
     ...(a.phone ? ([["Phone", <a key="p" href={`tel:${a.phone}`} className="text-graphite">{a.phone}</a>]] as [string, React.ReactNode][]) : []),
     ...(a.city ? ([["City", a.city]] as [string, React.ReactNode][]) : []),
@@ -156,7 +159,7 @@ export default async function ApplicationDetailPage(props: PageProps<"/portal/ad
         }
         side={
           <>
-            <ReviewPanel key={a.id} application={a} afterHref={afterHref} canDecide={canDecide} me={me.email} />
+            <ReviewPanel key={a.id} application={a} afterHref={afterHref} canDecide={canDecide} me={me.email} perks={perks} />
             <ResearchCard application={a} />
             <SideCard title="Details">
               <Properties rows={details} />

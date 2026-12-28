@@ -417,6 +417,20 @@ same bug.
     off the site) and the email links straight to sign-in. While Stripe isn't
     connected, the email says the payment link follows and staff use "Send
     payment link" once it is. Either decline sends the applicant a kind no.
+  - **APPROVE SAYS WHAT THEY'LL PAY** (December 2026 — Jesse: a promised
+    free membership "should be part of the application workflow", not a
+    warning in an email). The Team decision card has "What they'll pay":
+    the plan's price, or a complimentary tag from Tags & perks (DEVSA
+    community). Picked, there's NO payment link: `addCompMember` makes them
+    a member at approval with the tag's free period running (applyPerks),
+    and `applicationApprovedCompEmail` says until when. Someone whose free
+    period on that tag already ended is refused. `comp` on the application
+    keeps it out of the unpaid list and the reminder. Management only.
+  - **An Airtable application approved HERE is an ordinary approval**
+    (`approvedInAirtable` in lib/application-research.ts): only the ones
+    approved back in Airtable read as "Member" with nothing owed. The rest
+    get a link, are waited on and reminded. "Send payment link" refuses
+    anyone who is already a current member.
   - **Who's researching** (December 2026): "Pick it up" / "Take it over" /
     "Hand it back" in the Next step card (`pickUpResearch`,
     `handBackResearch`; `researcher` on the application) — every admin,
@@ -426,8 +440,8 @@ same bug.
     ([payment-reminders](app/api/cron/payment-reminders/route.ts),
     vercel.json, 9:30 AM Central, CRON_SECRET-gated) emails an /apply
     Solo/Team approval ONCE, 7+ days after its payment link, with a FRESH
-    link (`paymentReminderEmail` — checkout links expire); skips Airtable
-    imports, Enterprise, anyone already a member, and any copy that can't
+    link (`paymentReminderEmail` — checkout links expire); skips approvals
+    made in Airtable, complimentary, Enterprise, anyone already a member, and any copy that can't
     take payment (view-only). The Approved tab reads "Waiting 9 days ·
     reminded"; the Overview's unpaid row gives the oldest wait.
   - **Every move is checked in a transaction** against the table of

@@ -65,3 +65,14 @@ export function notesToDoc(notes: string): RichDoc {
     }));
   return { type: "doc", content: paragraphs.length ? paragraphs : [{ type: "paragraph" }] };
 }
+
+/**
+ * APPROVED BACK IN AIRTABLE, and imported as a member (scripts/import-airtable.mjs
+ * writes this outcome) — they were never sent a payment link and owe nothing
+ * here. An Airtable application still OPEN when it was imported and approved
+ * in this admin is an ordinary approval: it gets a link, is waited on and is
+ * reminded like any other. (It used to read as "Member" the moment it was
+ * approved, because only its source was checked.)
+ */
+export const approvedInAirtable = (decisions: { outcome: string }[] | undefined): boolean =>
+  Boolean(decisions?.some((d) => d.outcome === "approved (response sent)"));

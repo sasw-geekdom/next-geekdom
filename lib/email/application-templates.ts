@@ -67,11 +67,13 @@ export const applicationDeclinedEmail = editable<{ name: string }>(
 );
 
 /*
-  The team said yes — three versions:
+  The team said yes — four versions:
     · Solo / Team with a checkout link: pay, then sign in and fill in the profile.
     · Solo / Team without one (Stripe not connected yet): the link follows.
     · Enterprise: they're a member already (terms are agreed off the site),
       so straight to the portal.
+    · Complimentary, on a perk tag (lib/perks.ts): a member already, with
+      nothing to pay — so no payment link, and it says until when.
 */
 type Approved = { name: string; plan?: PlanId; checkoutUrl: string | null };
 const APPROVED = (v: Approved) => ({ ...NAME(v), plan: planOf(v.plan).name, "sign-in address": { html: link(url("/sign-in"), url("/sign-in").replace(/^https?:\/\//, "")), text: url("/sign-in") } });
@@ -127,6 +129,33 @@ const approvedEnterpriseEmail = editable<Approved>(
     tokens: APPROVED,
   },
   (t) => eyebrow(t.eyebrow) + h1(t.heading) + p(t.intro) + p(t.body2) + p(t.body3) + button(url("/sign-in"), t.button),
+);
+
+/** Approved with nothing to pay — "DEVSA community" and the like. `until` is a written date, or null for no end. */
+export const applicationApprovedCompEmail = editable<{ name: string; plan?: PlanId; perk: string; until: string | null }>(
+  "application-approved-complimentary",
+  {
+    fields: {
+      subject: "You're in: welcome to Geekdom",
+      preheader: "Your application was approved, and your membership is complimentary. Sign in to get started.",
+      ...yes,
+      body2: "Your {plan} membership is complimentary, courtesy of {perk}. There's nothing to pay.",
+      body3: "Start by signing in to the member portal with this email address — no password — and filling in your profile, so members know who you are and what to ask you about.",
+      button: "Sign in to the member portal",
+    },
+    tokens: (v) => ({ ...NAME(v), plan: planOf(v.plan).name, perk: v.perk }),
+  },
+  (t, v) =>
+    eyebrow(t.eyebrow) +
+    h1(t.heading) +
+    p(t.intro) +
+    p(t.body2) +
+    details([
+      ["Membership", planOf(v.plan).name],
+      ["Complimentary", v.until ? `until ${v.until}` : "No end date"],
+    ]) +
+    p(t.body3) +
+    button(url("/sign-in"), t.button),
 );
 
 export function applicationApprovedEmail(v: Approved): Email {
