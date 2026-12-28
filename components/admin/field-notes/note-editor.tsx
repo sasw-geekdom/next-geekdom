@@ -912,8 +912,7 @@ export function NoteEditor({ note }: { note: AdminNote }) {
               {note.status === "published" && (
                 <FoldingGroup title="Live" summary={note.publishedSlug ? fieldNotePath(note.publishedSlug) : ""}>
                   <p className="text-sm leading-relaxed text-muted-foreground">
-                    The public Field Notes page isn&rsquo;t built yet, so this note isn&rsquo;t reachable on the site. Publishing
-                    now means it will be the moment that page ships.
+                    This note is on the site. Unpublish takes it down and keeps it here as a draft.
                   </p>
                   <Button type="button" variant="outline" size="sm" className="self-start" onClick={onUnpublish} disabled={busy}>
                     Unpublish
