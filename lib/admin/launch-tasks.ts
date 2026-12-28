@@ -14,13 +14,13 @@ import { env } from "@/lib/env";
   do a better job of flagging the things that are temporary"). The jobs that
   END — invite everyone, get them set up, settle the odd cases, move billing
   off Coworks — in one place with progress, instead of links that look as
-  permanent as Members. The sidebar link, its count and the Overview panel
+  permanent as Members. The sidebar link, its count and the Overview row
   all go away by themselves when nothing is left.
 
   TEMPORARY. When it's all done, delete together: this file,
   app/portal/admin/launch, components/admin/launch-tasks.tsx,
   lib/admin/launch-actions.ts, the `launch` bits of portal-shell.tsx, the
-  Overview panel, and Move from Coworks (its own note says what).
+  Overview row (LaunchRow), and Move from Coworks (its own note says what).
 
   WHO COUNTS: members who were here AT LAUNCH. Someone who joins in March
   gets the ordinary welcome; they mustn't reopen a finished task.

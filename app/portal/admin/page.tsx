@@ -13,16 +13,11 @@ import { bookingsForDay } from "@/lib/rooms/rooms";
 import { centralDay } from "@/lib/rooms/rules";
 import { isOpenLead } from "@/lib/leads";
 import { launchSummary } from "@/lib/admin/launch-tasks";
-import { LaunchPanel } from "@/components/admin/launch-tasks";
 import { listApplications, listMembers } from "@/lib/admin/queries";
-import { loginStates } from "@/lib/admin/member-logins";
 import { listEvents } from "@/lib/content/events";
 import { listNotes } from "@/lib/field-notes/notes";
-import { listActivity } from "@/lib/admin/activity";
 import { listInquiries } from "@/lib/admin/inquiries";
-import { ActivityList } from "@/components/admin/activity-list";
 import { NewNoteButton } from "@/components/admin/field-notes/new-note-button";
-import { eventTimeLabel } from "@/lib/content/dates";
 import { PageHeader, AdminSection } from "@/components/admin/page-header";
 import { Tile } from "@/components/portal/tile";
 import { ARROW, FIGURE, LINK_ARROW } from "@/components/site/section";
@@ -76,12 +71,10 @@ export default async function AdminOverview() {
   // On a view-only copy, keep members' billing copies current (at most daily, in the background).
   after(refreshIfStale);
   const user = await requireAdmin();
-  const [members, logins, events, notes, activity, applications, inquiries] = await Promise.all([
+  const [members, events, notes, applications, inquiries] = await Promise.all([
     listMembers(),
-    loginStates().catch(() => new Map()),
     listEvents().catch(() => []),
     listNotes().catch(() => []),
-    listActivity(4).catch(() => []),
     listApplications({ limit: 2000 }).catch(() => []),
     listInquiries().catch(() => []),
   ]);
@@ -105,7 +98,6 @@ export default async function AdminOverview() {
   // Complimentary periods (perk tags, lib/perks.ts) ending in the next 30 days — the member's been reminded; staff may want to follow up.
   const compEnding = current.filter((m) => m.comp?.until && compRunning(m.comp, now) && Date.parse(m.comp.until) - now < 30 * 86_400_000).length;
   const joined30 = current.filter((m) => within(m.joinedAt, 30)).length;
-  const recent = current.slice(0, 5); // listMembers is newest-joined first
   // WHY MEMBERS LEAVE (lib/membership-exit.ts) — the exit survey and staff's
   // reasons, last 90 days: the answers were saved on each member, and
   // nowhere added them up (Jesse, November 2026).
@@ -275,17 +267,23 @@ export default async function AdminOverview() {
 
       <AdminSection>
         {/*
-          ONE SCREEN, MOSTLY (Jesse, December 2026: "too busy and really long").
-          One inbox; one row of numbers; Launch tasks (temporary); then four short lists, four
-          items each, every one with its "All" link. Field Notes left the page
-          (unpublished changes are a Needs attention row), and "Why members
-          leave" appears only once someone has.
+          TWO QUESTIONS: what needs me today, and how is the Club doing
+          (Jesse, December 28, 2026: "too busy"). One inbox, one row of
+          numbers, today's rooms. What came off has its own page: next on the
+          homepage (Needs attention says when nothing is), recent activity,
+          recently joined, and the Launch tasks panel (now one row). "Why
+          members leave" appears only once someone has. Before adding a
+          section here, ask which of the two questions it answers.
         */}
         <section aria-labelledby="attention" className="border border-border bg-bone-light">
           <h2 id="attention" className={cn(ADMIN_LABEL, "border-b border-border px-5 py-3 text-muted-foreground")}>
             Needs attention
           </h2>
           <ul>
+            {/* The one-time jobs left from the launch (temporary, lib/admin/launch-tasks.ts) — streamed in; nothing once they're done. */}
+            <Suspense fallback={null}>
+              <LaunchRow />
+            </Suspense>
             {attention.map((r) => (
               <AttentionRow key={r.text} {...r} />
             ))}
@@ -293,7 +291,7 @@ export default async function AdminOverview() {
           {attention.length === 0 && (
             <p className="flex items-center gap-2 border-t border-border px-5 py-3 text-sm text-graphite first:border-t-0">
               <Check aria-hidden="true" className="h-4 w-4 text-muted-foreground" strokeWidth={1.8} />
-              Nothing waiting on you.
+              Nothing else waiting on you.
             </p>
           )}
         </section>
@@ -319,54 +317,19 @@ export default async function AdminOverview() {
           )}
         </div>
 
-        {/* ── Launch tasks: the one-time jobs left (temporary, lib/admin/launch-tasks.ts) ── */}
-        <Suspense fallback={null}>
-          <Launch />
-        </Suspense>
-
-        {/* ── Four short lists ── */}
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          <Tile plainLabel label="Next on the homepage" action={<AllLink href="/portal/admin/events">Events</AllLink>}>
-            {upcoming.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nothing upcoming.</p>
-            ) : (
-              <ShortList
-                rows={upcoming.slice(0, 4).map((ev) => ({ key: ev.id, when: `${ev.dateLabel} · ${eventTimeLabel(ev.startsAt)}`, what: ev.title, muted: false }))}
-              />
-            )}
-          </Tile>
-
+        {/* ── Rooms today — it changes daily, and it's for whoever's at the front desk ── */}
+        <div className="mt-4">
           <Tile plainLabel label={`Rooms today${roomsToday.length ? ` · ${roomsToday.length}` : ""}`} action={<AllLink href="/portal/admin/rooms">Rooms</AllLink>}>
             {roomsToday.length === 0 ? (
               <p className="text-sm text-muted-foreground">Nothing booked today.</p>
             ) : (
               <ShortList
-                rows={roomsToday.slice(0, 4).map((b) => {
+                rows={roomsToday.map((b) => {
                   const t = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
                   const live = Date.parse(b.start) <= now && Date.parse(b.end) > now;
                   const who = b.kind === "block" ? (b.heldFor?.name ?? "Held by staff") : (b.memberName ?? "A member");
-                  return { key: b.id, when: `${t(b.start)} – ${t(b.end)}`, what: `${b.roomName} · ${who}${live ? " · in use" : ""}`, muted: Date.parse(b.end) <= now };
+                  return { key: b.id, when: `${t(b.start)} – ${t(b.end)}`, what: `${b.roomName}${live ? " · in use" : ""} · ${who}`, muted: Date.parse(b.end) <= now };
                 })}
-              />
-            )}
-          </Tile>
-
-          {/* Who changed what — four, one line each; the full history is a click away. */}
-          <Tile plainLabel label="Recent activity" action={<AllLink href="/portal/admin/activity">All activity</AllLink>}>
-            <ActivityList entries={activity.slice(0, 4)} compact />
-          </Tile>
-
-          <Tile plainLabel label="Recently joined" action={<AllLink href="/portal/admin/members">All members</AllLink>}>
-            {recent.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No members yet.</p>
-            ) : (
-              <ShortList
-                rows={recent.slice(0, 4).map((m) => ({
-                  key: m.id,
-                  when: tableDate(m.joinedAt),
-                  what: `${m.name}${logins.get(m.email.toLowerCase())?.state === "active" ? " · signed in" : ""}`,
-                  muted: false,
-                }))}
               />
             )}
           </Tile>
@@ -514,10 +477,20 @@ function ShortList({ rows }: { rows: { key: string; when: string; what: string; 
   );
 }
 
-/** The one-time jobs left from the launch — nothing once they're done, or if Stripe can't be read. */
-async function Launch() {
-  const tasks = await launchSummary();
-  return tasks ? <LaunchPanel tasks={tasks} /> : null;
+/** "Launch tasks: 4 left", with the next one — gone once they're done, or if Stripe can't be read. */
+async function LaunchRow() {
+  const tasks = (await launchSummary())?.filter((t) => !t.done) ?? [];
+  if (!tasks.length) return null;
+  const next = tasks[0];
+  return (
+    <AttentionRow
+      kind="todo"
+      text={`Launch tasks: ${tasks.length} left`}
+      detail={`next, ${next.title.charAt(0).toLowerCase()}${next.title.slice(1)}${next.of ? ` · ${next.of.done} of ${next.of.total}` : ""}`}
+      href="/portal/admin/launch"
+      cta="Open"
+    />
+  );
 }
 
 function MoneyNote({ text }: { text: string }) {

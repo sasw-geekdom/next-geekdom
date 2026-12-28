@@ -3,7 +3,6 @@
 import * as React from "react";
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
-import { ADMIN_LABEL } from "@/components/admin/admin-ui";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { setLaunchTaskClosed } from "@/lib/admin/launch-actions";
 import type { LaunchTask } from "@/lib/admin/launch-tasks";
@@ -96,36 +95,5 @@ export function LaunchTaskRow({ n, task: t, canClose }: { n: number; task: Launc
       </ConfirmDialog>
       )}
     </li>
-  );
-}
-
-/** The Overview's panel: the same four, a glance each. Nothing once they're done. */
-export function LaunchPanel({ tasks }: { tasks: LaunchTask[] }) {
-  const left = tasks.filter((t) => !t.done).length;
-  if (!left) return null;
-  return (
-    <section aria-labelledby="launch" className="mt-4 border border-border bg-bone-light">
-      <h2 id="launch" className={cn(ADMIN_LABEL, "flex items-baseline justify-between gap-4 border-b border-border px-5 py-3 text-muted-foreground")}>
-        <span>Launch tasks · {left} left</span>
-        <Link href="/portal/admin/launch" className="inline-flex items-center gap-1.5 text-graphite underline decoration-clay decoration-1 underline-offset-2">
-          See them
-          <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.8} />
-        </Link>
-      </h2>
-      <ul className="grid sm:grid-cols-2 lg:grid-cols-4">
-        {tasks.map((t, i) => (
-          <li key={t.id} className={cn("border-border", i > 0 && "border-t sm:border-t-0", i % 2 === 1 && "sm:border-l", i >= 2 && "sm:border-t lg:border-t-0", i > 0 && "lg:border-l")}>
-            <Link href={t.done ? "/portal/admin/launch" : t.href} className="block h-full px-5 py-3 hover:bg-bone">
-              <span className="block text-[13px] text-muted-foreground">{t.title}</span>
-              <span className="mt-0.5 block text-xl tabular-nums text-graphite">
-                {t.done ? "Done" : t.of ? t.of.done : t.left}
-                {!t.done && <span className="ml-1.5 text-[13px] text-muted-foreground">{t.of ? `of ${t.of.total}` : "left"}</span>}
-              </span>
-              {t.of && !t.done && <Bar of={t.of} />}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
