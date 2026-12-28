@@ -98,7 +98,7 @@ export function CoworksMoveManager({ data, management, viewOnly }: { data: Cowor
           </p>
         )}
         {remaining === 0 && data.moved.length > 0 && (
-          <p className="text-sm text-graphite">Everyone in the Club is moved. This page and its sidebar link can come out.</p>
+          <p className="text-sm text-graphite">Everyone in the Club is moved. You&rsquo;re done with Coworks billing.</p>
         )}
       </div>
 
@@ -232,7 +232,8 @@ export function CoworksMoveManager({ data, management, viewOnly }: { data: Cowor
         </Section>
       )}
 
-      {/* NEEDS A CONVERSATION — each says why. */}
+      {/* NEEDS A CONVERSATION — each says why. Launch tasks links here. */}
+      <div id="need-an-answer" className="-mb-10 scroll-mt-6" />
       <Section title="Need a conversation first" count={data.conversation.length} note="A Club plan on Coworks, but something to sort out before moving. Open the member to see their billing.">
         <List
           rows={data.conversation}

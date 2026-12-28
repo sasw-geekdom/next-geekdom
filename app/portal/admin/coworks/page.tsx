@@ -13,7 +13,7 @@ export const maxDuration = 120;
 /*
   MOVE FROM COWORKS — TEMPORARY (December 2026). Delete this folder, its
   component (components/admin/coworks-move.tsx), lib/admin/coworks-move.ts
-  and the sidebar line in lib/portal/nav.ts together once nobody is left
+  and its place in Launch tasks (lib/admin/launch-tasks.ts) together once nobody is left
   on Coworks billing. Every admin can read it; Management moves people.
 
   OPENS AT ONCE, then fills in: the lists are read live from Stripe, which

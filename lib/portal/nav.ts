@@ -17,7 +17,6 @@ import {
   Type,
   UserRound,
   Users,
-  ArrowRightLeft,
   Search,
   Mail,
   type LucideIcon,
@@ -38,6 +37,12 @@ export interface NavItem {
 export interface NavGroup {
   /** Omitted for a single ungrouped list. */
   label?: string;
+  /**
+   * Folded to one line until clicked, and open while you're on one of its
+   * pages (Jesse, December 2026: 18 links of equal weight "seems really
+   * busy"). For what isn't daily work — Search finds these pages too.
+   */
+  fold?: boolean;
   items: NavItem[];
 }
 
@@ -75,6 +80,14 @@ export const MEMBER_NAV: NavGroup[] = [
   before the workflow existed, so it's a button on the Members page (and
   lives under /members, which keeps Members highlighted while it's open).
 */
+/*
+  THE TEMPORARY WORK, above everything while it lasts (lib/admin/launch-tasks.ts).
+  The shell adds this link with its count, and leaves it out once every task
+  is done. Move from Coworks is one of the tasks, so its page lights this up.
+*/
+export const LAUNCH_HREF = "/portal/admin/launch";
+export const LAUNCH_PAGES = [LAUNCH_HREF, "/portal/admin/coworks"];
+
 export const ADMIN_NAV: NavGroup[] = [
   {
     items: [
@@ -95,9 +108,6 @@ export const ADMIN_NAV: NavGroup[] = [
     label: "Members",
     items: [
       { href: "/portal/admin/members", label: "Members", icon: Users },
-      // TEMPORARY (December 2026): the move from Coworks billing. Delete this
-      // line together with app/portal/admin/coworks once nobody is left on it.
-      { href: "/portal/admin/coworks", label: "Move from Coworks", icon: ArrowRightLeft },
       // Conference-room bookings and the rooms themselves.
       { href: "/portal/admin/rooms", label: "Rooms", icon: DoorOpen },
       // What members read on FAQ & resources, and the dashboard's Slack tile.
@@ -106,6 +116,7 @@ export const ADMIN_NAV: NavGroup[] = [
   },
   {
     label: "Site content",
+    fold: true,
     items: [
       // BY HOW OFTEN THEY'RE USED: events expire and need weekly attention,
       // Field Notes are regular work; the wall and the photo archive are
@@ -125,6 +136,7 @@ export const ADMIN_NAV: NavGroup[] = [
     // About the admin itself, not the Club — last, like Linear's and
     // Vercel's settings: who can sign in, and the record of what they did.
     label: "Settings",
+    fold: true,
     items: [
       // Who can sign in to this admin, and their role — Management manages
       // it; Staff can read it (so they know who to ask).

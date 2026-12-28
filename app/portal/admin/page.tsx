@@ -9,12 +9,11 @@ import { requireAdmin } from "@/lib/auth/session";
 import { can } from "@/lib/auth/roles";
 import { dollars, getClubMoney } from "@/lib/stripe/money";
 import { ArrowRight, Check, Plus } from "lucide-react";
-import { termsCurrent } from "@/lib/terms";
-import { currentTermsVersion } from "@/lib/terms-server";
 import { bookingsForDay } from "@/lib/rooms/rooms";
 import { centralDay } from "@/lib/rooms/rules";
 import { isOpenLead } from "@/lib/leads";
-import { coworksDeadlineLabel, daysToCoworksDeadline } from "@/lib/transition";
+import { launchSummary } from "@/lib/admin/launch-tasks";
+import { LaunchPanel } from "@/components/admin/launch-tasks";
 import { listApplications, listMembers } from "@/lib/admin/queries";
 import { loginStates } from "@/lib/admin/member-logins";
 import { listEvents } from "@/lib/content/events";
@@ -88,7 +87,6 @@ export default async function AdminOverview() {
   ]);
   // Rooms today, for whoever's at the front desk (lib/rooms). Not fatal if it fails.
   const roomsToday = await bookingsForDay(centralDay(new Date())).catch(() => []);
-  const termsVersion = await currentTermsVersion();
 
   // Server time, once.
   const now = new Date().getTime();
@@ -107,19 +105,7 @@ export default async function AdminOverview() {
   // Complimentary periods (perk tags, lib/perks.ts) ending in the next 30 days — the member's been reminded; staff may want to follow up.
   const compEnding = current.filter((m) => m.comp?.until && compRunning(m.comp, now) && Date.parse(m.comp.until) - now < 30 * 86_400_000).length;
   const joined30 = current.filter((m) => within(m.joinedAt, 30)).length;
-  const signedIn = current.filter((m) => logins.get(m.email.toLowerCase())?.state === "active").length;
-  const invited = current.filter((m) => m.portalInvitedAt).length;
   const recent = current.slice(0, 5); // listMembers is newest-joined first
-  // PORTAL LAUNCH — are we ready, and how is it going? Five steps, each "n of current".
-  const launch = [
-    { label: "Invited", n: invited, href: "/portal/admin/members/invitations" },
-    { label: "Signed in", n: signedIn, href: "/portal/admin/members?view=never" },
-    { label: "Agreed to the terms", n: current.filter((m) => termsCurrent(m.terms, termsVersion)).length, href: "/portal/admin/members" },
-    { label: "Finished the welcome", n: current.filter((m) => m.onboarding.welcomedAt).length, href: "/portal/admin/members" },
-    // Billing in hand: linked to Stripe, complimentary, or on someone's team (the owner pays).
-    { label: "Billing in hand", n: current.filter((m) => m.stripeCustomerId || compRunning(m.comp, now) || m.teamOwnerId).length, href: "/portal/admin/members" },
-  ];
-
   // WHY MEMBERS LEAVE (lib/membership-exit.ts) — the exit survey and staff's
   // reasons, last 90 days: the answers were saved on each member, and
   // nowhere added them up (Jesse, November 2026).
@@ -290,8 +276,7 @@ export default async function AdminOverview() {
       <AdminSection>
         {/*
           ONE SCREEN, MOSTLY (Jesse, December 2026: "too busy and really long").
-          One inbox — the Coworks move joins Needs attention instead of its own
-          panel; one row of numbers; Portal launch; then four short lists, four
+          One inbox; one row of numbers; Launch tasks (temporary); then four short lists, four
           items each, every one with its "All" link. Field Notes left the page
           (unpublished changes are a Needs attention row), and "Why members
           leave" appears only once someone has.
@@ -304,15 +289,11 @@ export default async function AdminOverview() {
             {attention.map((r) => (
               <AttentionRow key={r.text} {...r} />
             ))}
-            {/* The move from Coworks — Stripe's figures, streamed in as two more rows. */}
-            <Suspense fallback={null}>
-              <CoworksRows linked={current.filter((m) => m.stripeCustomerId).map((m) => m.stripeCustomerId as string)} money={can(user.role, "members.money")} />
-            </Suspense>
           </ul>
           {attention.length === 0 && (
             <p className="flex items-center gap-2 border-t border-border px-5 py-3 text-sm text-graphite first:border-t-0">
               <Check aria-hidden="true" className="h-4 w-4 text-muted-foreground" strokeWidth={1.8} />
-              Nothing else waiting on you.
+              Nothing waiting on you.
             </p>
           )}
         </section>
@@ -338,29 +319,10 @@ export default async function AdminOverview() {
           )}
         </div>
 
-        {/* ── Portal launch: the steps every member takes, counted ── */}
-        <section aria-labelledby="launch" className="mt-4 border border-border bg-bone-light">
-          <h2 id="launch" className={cn(ADMIN_LABEL, "flex items-baseline justify-between gap-4 border-b border-border px-5 py-3 text-muted-foreground")}>
-            <span>Portal launch</span>
-            <span className="text-[13px] font-normal">of {current.length} current members</span>
-          </h2>
-          <ul className="grid grid-cols-2 sm:grid-cols-5">
-            {launch.map((step, i) => {
-              const pct = current.length ? Math.round((step.n / current.length) * 100) : 0;
-              return (
-                <li key={step.label} className={cn("border-border", i > 0 && "sm:border-l", i % 2 === 1 && "border-l sm:border-l", i >= 2 && "border-t sm:border-t-0")}>
-                  <Link href={step.href} className="block px-5 py-3 hover:bg-bone">
-                    <span className="block text-[13px] text-muted-foreground">{step.label}</span>
-                    <span className="mt-0.5 block text-xl tabular-nums text-graphite">{step.n}</span>
-                    <span aria-hidden="true" className="mt-2 block h-1 bg-border">
-                      <span className="block h-1 bg-graphite" style={{ width: `${pct}%` }} />
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+        {/* ── Launch tasks: the one-time jobs left (temporary, lib/admin/launch-tasks.ts) ── */}
+        <Suspense fallback={null}>
+          <Launch />
+        </Suspense>
 
         {/* ── Four short lists ── */}
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
@@ -552,38 +514,10 @@ function ShortList({ rows }: { rows: { key: string; when: string; what: string; 
   );
 }
 
-/*
-  THE MOVE FROM COWORKS (Jesse, December 2026 — "the biggest job between now
-  and February" was invisible here). From the same cached Stripe read as the
-  money row: Club members still paying a Coworks plan (linked, so staff can
-  move them — Members → "On a Coworks plan"), people paying Coworks who
-  aren't in the Club yet, and the days to the deadline (lib/transition.ts).
-  Counts for every admin; the dollars are Management's (members.money).
-  Nothing on the sandbox, where there's no Coworks billing to see.
-*/
-async function CoworksRows({ linked, money }: { linked: string[]; money: boolean }) {
-  const m = await getClubMoney().catch(() => null);
-  if (!m || m.sandbox || m.coworksCustomerIds.length === 0) return null;
-  const coworks = new Set(m.coworksCustomerIds);
-  const linkedSet = new Set(linked);
-  const membersOnCoworks = linked.filter((id) => coworks.has(id)).length;
-  const notInClub = m.coworksCustomerIds.filter((id) => !linkedSet.has(id)).length;
-  const days = daysToCoworksDeadline();
-  const deadline = days > 0 ? `move by ${coworksDeadlineLabel()} · ${days} ${days === 1 ? "day" : "days"} left` : `${coworksDeadlineLabel()} has passed`;
-  return (
-    <>
-      {membersOnCoworks > 0 && (
-        <AttentionRow kind="todo" text={`${membersOnCoworks} ${membersOnCoworks === 1 ? "member is" : "members are"} still on a Coworks plan`} detail={deadline} href="/portal/admin/coworks" cta="Move them" />
-      )}
-      {notInClub > 0 && (
-        <AttentionRow
-          kind="closed"
-          text={`${notInClub} ${notInClub === 1 ? "person pays" : "people pay"} Coworks and ${notInClub === 1 ? "isn't" : "aren't"} in the Club`}
-          detail={money ? `${dollars(m.coworksCents)}/month still billed through Coworks` : "they apply to move over"}
-        />
-      )}
-    </>
-  );
+/** The one-time jobs left from the launch — nothing once they're done, or if Stripe can't be read. */
+async function Launch() {
+  const tasks = await launchSummary();
+  return tasks ? <LaunchPanel tasks={tasks} /> : null;
 }
 
 function MoneyNote({ text }: { text: string }) {

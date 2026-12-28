@@ -1,6 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { LAUNCH_TAG } from "@/lib/admin/launch-tasks";
 import { randomUUID } from "node:crypto";
 import type Stripe from "stripe";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
@@ -515,6 +516,7 @@ export async function moveToClubBilling(memberId: string): Promise<{ ok: boolean
     );
     const when = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric" }).format(renews);
     await logActivity(admin, { area: "members", action: `moved to Club billing (from ${when}) —`, label: m.name, href: `/portal/admin/members?m=${memberId}` });
+    updateTag(LAUNCH_TAG);
     revalidatePath("/portal/admin/members");
     revalidatePath("/portal/admin");
     return {
@@ -602,6 +604,7 @@ export async function undoMoveToClub(memberId: string): Promise<{ ok: boolean; m
       { merge: true },
     );
     await logActivity(admin, { area: "members", action: "undid the move to Club billing —", label: m.name, href: `/portal/admin/members?m=${memberId}` });
+    updateTag(LAUNCH_TAG);
     revalidatePath("/portal/admin/coworks");
     revalidatePath("/portal/admin/members");
     return { ok: true, message: `Undone. ${m.name.split(" ")[0]} stays on their Coworks plan, which renews as before.` };

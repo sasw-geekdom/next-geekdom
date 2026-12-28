@@ -1,6 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { LAUNCH_TAG } from "@/lib/admin/launch-tasks";
 import { Timestamp } from "firebase-admin/firestore";
 import { adminAllowed } from "@/lib/auth/session";
 import { MANAGEMENT_ONLY_MESSAGE } from "@/lib/auth/roles";
@@ -56,6 +57,7 @@ export async function sendInvitations(memberIds: string[]): Promise<InviteResult
     await new Promise((r) => setTimeout(r, 600));
   }
   await logActivity(admin, { area: "members", action: "sent an invitation wave to", label: `${sent} members`, href: "/portal/admin/members/invitations" });
+  updateTag(LAUNCH_TAG);
   revalidatePath("/portal/admin/members/invitations");
   revalidatePath("/portal/admin/members");
   const more = memberIds.length > WAVE_LIMIT ? ` Send again for the next ${Math.min(WAVE_LIMIT, memberIds.length - WAVE_LIMIT)}.` : "";

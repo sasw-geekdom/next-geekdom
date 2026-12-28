@@ -684,6 +684,26 @@ members use personal Gmail, and the hint hid their accounts.
   Invitations has no sidebar entry: it's the launch tool for members who
   joined before the workflow, opened from a button on Members and living
   at /portal/admin/members/invitations so Members stays highlighted.
+- **THE SIDEBAR IS DAILY WORK; THE REST IS FOLDED, AND TEMPORARY WORK SAYS SO**
+  (Jesse, December 28, 2026: "seems really busy… do a better job of
+  flagging the things that are temporary"). It was 18 links of equal
+  weight. Now Overview, Search, Reviews and Members show; **Site content
+  and Settings are one line each** until clicked, and open on their own
+  pages (`fold` on the group in nav.ts). A new page goes in a folded group
+  unless staff need it most days.
+- **LAUNCH TASKS — TEMPORARY** (`/portal/admin/launch`,
+  [launch-tasks.ts](lib/admin/launch-tasks.ts)): the jobs that END, in one
+  place with progress — invite members, members finish setting up, decide
+  the special cases, move billing from Coworks. One link above the sidebar
+  with "4 left", and a panel on the Overview (it replaced Portal launch and
+  the Coworks rows). BOTH VANISH when nothing is left. It counts members
+  who were here AT LAUNCH, so a later member can't reopen a finished task.
+  Management can close the two people tasks by hand (some members may
+  never finish) and reopen them; the billing two end only when they're
+  true. The count is cached 5 minutes and cleared by a move, an undo, an
+  invitation or a close; it streams, so it never holds a page up. The next
+  one-time job is a task here, not a sidebar link. The file's header lists
+  what to delete when it's over.
 - **After the admin review** (Jesse, November 2026):
   - **Search across the admin** — "Search" under Overview in the
     sidebar, and "/" from anywhere in the admin (not while typing or with
@@ -694,6 +714,11 @@ members use personal Gmail, and the hint hid their accounts.
     reads the three lists once, slimmed; the browser filters, and `?q=`
     follows the box with replaceState so it can be linked and reloaded). A member
     result opens their slide-out (`/portal/admin/members?m=<id>`).
+    Since December 28 it also finds teams, events, Field Notes, phone
+    numbers (by digits) and THE ADMIN'S OWN PAGES by the words staff would
+    type ("wifi", "terms"; [admin-pages.ts](lib/portal/admin-pages.ts),
+    built from the sidebar and filtered by role). Every word must match,
+    in any field: "ruiz acme" works. A new page needs keywords there.
   - **"Why members leave · last 90 days"** on the Overview: left vs
     leaving, the reasons counted (exit survey and staff's), and the
     latest notes "in their words".
@@ -1563,7 +1588,7 @@ members use personal Gmail, and the hint hid their accounts.
     run together does (`each`, 12 at a time, ~2.7s), behind a Suspense
     "Reading everyone's billing…" line. Same answers as before, compared
     on live billing.
-  - **MOVE FROM COWORKS — TEMPORARY** (December 2026; Members → **Move from
+  - **MOVE FROM COWORKS — TEMPORARY** (December 2026; Launch tasks → **Move from
     Coworks**, `/portal/admin/coworks`, [coworks-move.ts](lib/admin/coworks-move.ts),
     [coworks-move.tsx](components/admin/coworks-move.tsx)). The admin team
     wanted the least-friction way over, and the answer is that **nobody
