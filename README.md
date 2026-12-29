@@ -57,8 +57,10 @@ For Geekdom staff — the same sign-in, by email link or Google. Three roles:
 people, move money, or speak for Geekdom; the **Developer** keeps the keys.
 
 - **Overview** — what needs attention, the numbers, the move from Coworks.
-- **Reviews** — Applications (research, then the team's decision) and
-  Requests (event and Studio partner inquiries).
+- **Reviews** — what Apply brings in: Club applications (research, then the
+  team's decision) and Team & Enterprise (companies, worked as leads).
+- **Requests** — Event requests and Studio partners, from the Club and Studio
+  pages.
 - **Members** — the roster with each member's billing, portal and history;
   Teams; Invitations; Rooms; Member resources.
 - **Site content** — Site copy, Terms, Events, Field Notes, Portfolio, Photo

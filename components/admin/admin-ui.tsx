@@ -247,38 +247,6 @@ export function Tabs({
   );
 }
 
-/** A quieter second row of filters under Tabs (Requests' statuses). */
-export function Segments({
-  label,
-  items,
-  className,
-}: {
-  label: string;
-  items: { href: string; label: string; count?: number; active: boolean }[];
-  className?: string;
-}) {
-  return (
-    <nav aria-label={label} className={cn("inline-flex border border-border bg-bone-light", className)}>
-      {items.map((t, i) => (
-        <Link
-          key={t.href}
-          href={t.href}
-          scroll={false}
-          aria-current={t.active ? "true" : undefined}
-          className={cn(
-            "inline-flex h-8 items-center gap-1.5 px-3 text-[13px] font-medium whitespace-nowrap transition-colors",
-            i > 0 && "border-l border-border",
-            t.active ? "bg-graphite text-bone" : "text-muted-foreground hover:text-graphite",
-          )}
-        >
-          {t.label}
-          {t.count !== undefined && <span className="tabular-nums opacity-70">{t.count}</span>}
-        </Link>
-      ))}
-    </nav>
-  );
-}
-
 // ─── Dates in a column ───────────────────────────────────────────────────────
 
 /** "Nov 3" this year, "Oct 22, 2025" otherwise — short enough for a column, never ambiguous. */

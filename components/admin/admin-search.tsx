@@ -25,7 +25,7 @@ export interface SearchRow {
   /** Digits only, so "210-555" finds "(210) 555-0123". */
   phone?: string;
   href: string;
-  /** The third column: joined, applied, or the request kind. */
+  /** The third column: joined, applied, received. */
   meta: string;
   status: { kind: "member"; value: MemberStatus } | { kind: "application"; value: ApplicationStatus } | { kind: "request"; value: RequestStatus } | null;
 }

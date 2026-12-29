@@ -71,7 +71,7 @@ export interface TeamDoc {
 
 /**
  * An event request (/club) or a Studio partner inquiry (/studio), reviewed
- * in one step at /portal/admin/requests. Kind-specific answers sit beside
+ * in one step on its own admin page (REQUEST_PATHS). Kind-specific answers sit beside
  * the shared contact fields; the ones a kind doesn't ask are absent.
  */
 export interface InquiryDoc {
@@ -80,6 +80,8 @@ export interface InquiryDoc {
   company: string;
   name: string;
   email: string;
+  /** event, set by staff: an accepted event that needs no room held, so the Overview stops asking. */
+  roomNotNeeded?: boolean;
   /** event */
   eventType?: string;
   headcount?: string;
@@ -145,7 +147,7 @@ export interface ActivityDoc {
   at: Timestamp;
   /** Who did it, as they were signed in at the time. */
   actor: { email: string; name: string | null };
-  area: "events" | "field-notes" | "portfolio" | "members" | "applications" | "photo-wall" | "member-resources" | "inquiries" | "rooms" | "site-copy" | "terms" | "team" | "perks" | "emails";
+  area: "events" | "field-notes" | "portfolio" | "members" | "applications" | "photo-wall" | "member-resources" | "event-requests" | "studio-partners" | "team-enterprise" | /** all three, before December 29, 2026 */ "inquiries" | "rooms" | "site-copy" | "terms" | "team" | "perks" | "emails";
   /** Past tense, lower case: "published", "added", "deleted"… */
   action: string;
   /** What it was done to, in words: the note's title, the member's name. */

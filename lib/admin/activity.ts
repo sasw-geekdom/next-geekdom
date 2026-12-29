@@ -3,6 +3,7 @@ import "server-only";
 import { Timestamp } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS, type ActivityDoc } from "@/lib/firebase/collections";
+import { INQUIRY_COPY, INQUIRY_KINDS, type InquiryKind } from "@/lib/inquiries";
 import type { SessionUser } from "@/lib/auth/roles";
 
 /*
@@ -22,17 +23,27 @@ import type { SessionUser } from "@/lib/auth/roles";
   (a preview's) works without setup. Filtering by area happens after the read.
 */
 
-export type ActivityArea = ActivityDoc["area"];
+/** What an entry is filed under. "inquiries" is only ever READ, from before the kinds had their own pages. */
+export type ActivityArea = Exclude<ActivityDoc["area"], "inquiries">;
+
+/** The area each kind of request is filed under. */
+export const REQUEST_AREAS = { event: "event-requests", partner: "studio-partners", team: "team-enterprise" } as const satisfies Record<InquiryKind, ActivityArea>;
+
+/** An old "inquiries" entry says its kind at the end of its label: "Acme (event request)". */
+const areaOf = (a: Pick<ActivityDoc, "area" | "label">): ActivityArea =>
+  a.area !== "inquiries" ? a.area : REQUEST_AREAS[INQUIRY_KINDS.find((k) => a.label.endsWith(`(${INQUIRY_COPY[k].noun})`)) ?? "event"];
 
 export const AREA_LABELS: Record<ActivityArea, string> = {
   events: "Events",
   "field-notes": "Field Notes",
   portfolio: "Portfolio",
   members: "Members",
-  applications: "Applications",
+  applications: "Club applications",
   "photo-wall": "Photo archive",
   "member-resources": "Member resources",
-  inquiries: "Requests",
+  "event-requests": INQUIRY_COPY.event.label,
+  "studio-partners": INQUIRY_COPY.partner.label,
+  "team-enterprise": INQUIRY_COPY.team.label,
   rooms: "Rooms",
   "site-copy": "Site copy",
   terms: "Terms",
@@ -79,7 +90,7 @@ export async function listActivity(limit = 100): Promise<ActivityEntry[]> {
       id: d.id,
       at: a.at.toDate().toISOString(),
       actor: a.actor.name || a.actor.email,
-      area: a.area,
+      area: areaOf(a),
       action: a.action,
       label: a.label,
       href: a.href ?? null,

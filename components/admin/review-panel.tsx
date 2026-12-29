@@ -12,6 +12,7 @@ import { planOf, planPrice } from "@/lib/membership";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Field, Textarea } from "@/components/ui/field";
+import { DecisionButtons } from "@/components/admin/decision-buttons";
 import { cn } from "@/lib/utils";
 import { hasWriting, MIN_DECLINE_REASON } from "@/lib/application-research";
 import { useResearch } from "@/components/admin/research-note";
@@ -49,8 +50,6 @@ interface Choice {
   label: string;
   hint: string;
   primary?: boolean;
-  /** Emails the applicant: confirm first. */
-  emails?: boolean;
 }
 
 function choicesFor(a: Application, perk: PerkTag | undefined): Choice[] {
@@ -67,9 +66,8 @@ function choicesFor(a: Application, perk: PerkTag | undefined): Choice[] {
                 ? `Makes them a member now, ${perkSummary(perk).toLowerCase()}, and emails a congratulations with a sign-in link. No payment link.`
                 : "Emails a congratulations with their payment link. They become a member when they pay.",
           primary: true,
-          emails: true,
         },
-        { move: "decline", label: "No — decline", hint: "Emails the applicant a kind no.", emails: true },
+        { move: "decline", label: "No — decline", hint: "Emails the applicant a kind no." },
       ];
     case "declined":
     case "banned":
@@ -113,7 +111,6 @@ export function ReviewPanel({
         {result.message}
       </p>
     ) : null;
-  const [confirming, setConfirming] = React.useState<Move | null>(null);
   // What they'll pay, picked with the decision: "" is the plan's price.
   const [compTag, setCompTag] = React.useState("");
   const perk = perks.find((t) => t.name === compTag);
@@ -130,7 +127,6 @@ export function ReviewPanel({
     }
     setResult(res, key);
     setPending(null);
-    setConfirming(null);
     if (res.ok) setNote("");
     router.refresh();
   }
@@ -162,20 +158,12 @@ export function ReviewPanel({
     run("decline", () => moveApplication(application.id, "decline", note));
   }
 
-  function choose(c: Choice) {
-    if (c.emails && confirming !== c.move) {
-      setResult(null);
-      setConfirming(c.move);
-      return;
-    }
-    run(c.move, () => moveApplication(application.id, c.move, note, c.move === "approve" ? compTag || undefined : undefined));
-  }
+  const decide = (move: Move) => run(move, () => moveApplication(application.id, move, note, move === "approve" ? compTag || undefined : undefined));
 
   const choices = canDecide ? choicesFor(application, perk) : [];
   const paymentPending = application.status === "approved" && application.plan !== "enterprise" && !application.paidAt && !application.comp && !approvedInAirtable(application.decisions);
   const card = "border border-border bg-bone-light p-5";
   const inTeam = application.status === "team_review";
-  const confirmingChoice = choices.find((c) => c.move === confirming);
   const researcher = application.researcher;
   const onIt = researcher?.email === me;
   const since = researcher ? new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric" }).format(new Date(researcher.at)) : "";
@@ -276,10 +264,7 @@ export function ReviewPanel({
                 name="pay"
                 options={[{ value: "", label: planPrice(planOf(application.plan)) }, ...perks.map((t) => ({ value: t.name, label: `Nothing — ${t.label}` }))]}
                 value={compTag}
-                onChange={(x) => {
-                  setCompTag(x);
-                  setConfirming(null);
-                }}
+                onChange={setCompTag}
                 searchable={false}
               />
             </Field>
@@ -293,32 +278,14 @@ export function ReviewPanel({
             rows={1}
             className="mt-3 min-h-11"
           />
-          {/* Two answers side by side; picking one says exactly what it does before anything is sent. */}
-          {confirmingChoice ? (
-            <>
-              <p role="status" className="mt-3 text-sm leading-relaxed text-graphite">{confirmingChoice.hint}</p>
-              <div className="mt-3 flex items-center gap-4">
-                <Button variant="ink" size="sm" disabled={pending !== null} onClick={() => choose(confirmingChoice)}>
-                  {pending ? "Working…" : confirmingChoice.move === "approve" ? "Approve and email them" : "Decline and email them"}
-                </Button>
-                {/* The cursor lands on the safe choice, so a second Enter can't send the email. */}
-                <button type="button" autoFocus disabled={pending !== null} onClick={() => setConfirming(null)} className="text-sm text-muted-foreground underline underline-offset-2">
-                  Cancel
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="mt-3 grid grid-cols-2 gap-3">
-                {choices.map((c) => (
-                  <Button key={c.move} variant={c.primary ? "ink" : "outline"} size="sm" disabled={pending !== null} onClick={() => choose(c)} className="justify-center">
-                    {c.label}
-                  </Button>
-                ))}
-              </div>
-              <p className="mt-1.5 text-xs text-muted-foreground">Either answer emails the applicant. You&rsquo;ll confirm first.</p>
-            </>
-          )}
+          {/* A different price means a different email: start the answer over. */}
+          <DecisionButtons
+            key={compTag}
+            choices={choices.map((c) => ({ key: c.move, label: c.label, hint: c.hint, confirm: c.move === "approve" ? "Approve and email them" : "Decline and email them", primary: c.primary }))}
+            busy={pending !== null}
+            onDecide={decide}
+            note="Either answer emails the applicant. You’ll confirm first."
+          />
           {messageFor("approve", "decline")}
         </section>
       )}
@@ -328,7 +295,7 @@ export function ReviewPanel({
           <h2 id="next-step" className={cn(ADMIN_LABEL, "text-graphite")}>Next step</h2>
           {choices.map((c) => (
             <div key={c.move} className="mt-3">
-              <Button variant="outline" size="sm" disabled={pending !== null} onClick={() => choose(c)} className="w-full justify-center">
+              <Button variant="outline" size="sm" disabled={pending !== null} onClick={() => decide(c.move)} className="w-full justify-center">
                 {pending === c.move ? "Working…" : c.label}
               </Button>
               <p className="mt-1.5 text-xs text-muted-foreground">{c.hint}</p>

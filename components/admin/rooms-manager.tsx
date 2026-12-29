@@ -1,5 +1,6 @@
 "use client";
 
+import { requestHref } from "@/lib/inquiries";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -301,7 +302,7 @@ export function RoomsManager({
                         <Td className={cn(ended && "text-muted-foreground")}>
                           {b.kind === "block" ? (
                             b.heldFor?.inquiryId ? (
-                              <Link href={`/portal/admin/requests/${b.heldFor.inquiryId}`} className="text-graphite underline decoration-clay decoration-1 underline-offset-2">
+                              <Link href={requestHref({ kind: "event", id: b.heldFor.inquiryId })} className="text-graphite underline decoration-clay decoration-1 underline-offset-2">
                                 {heldLabel(b)}
                               </Link>
                             ) : (

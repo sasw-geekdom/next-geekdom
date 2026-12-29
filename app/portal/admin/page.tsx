@@ -9,7 +9,7 @@ import { requireAdmin } from "@/lib/auth/session";
 import { can } from "@/lib/auth/roles";
 import { dollars, getClubMoney } from "@/lib/stripe/money";
 import { ArrowRight, Check, Plus } from "lucide-react";
-import { bookingsForDay } from "@/lib/rooms/rooms";
+import { bookingsForDay, eventHolds } from "@/lib/rooms/rooms";
 import { centralDay } from "@/lib/rooms/rules";
 import { isOpenLead } from "@/lib/leads";
 import { launchSummary } from "@/lib/admin/launch-tasks";
@@ -71,12 +71,13 @@ export default async function AdminOverview() {
   // On a view-only copy, keep members' billing copies current (at most daily, in the background).
   after(refreshIfStale);
   const user = await requireAdmin();
-  const [members, events, notes, applications, inquiries] = await Promise.all([
+  const [members, events, notes, applications, inquiries, holds] = await Promise.all([
     listMembers(),
     listEvents().catch(() => []),
     listNotes().catch(() => []),
     listApplications({ limit: 2000 }).catch(() => []),
     listInquiries().catch(() => []),
+    eventHolds().catch(() => null),
   ]);
   // Rooms today, for whoever's at the front desk (lib/rooms). Not fatal if it fails.
   const roomsToday = await bookingsForDay(centralDay(new Date())).catch(() => []);
@@ -132,6 +133,9 @@ export default async function AdminOverview() {
     partner: inquiries.filter((i) => i.kind === "partner" && i.status === "new").length,
     team: inquiries.filter((i) => i.kind === "team" && i.status === "new").length,
   };
+
+  // ACCEPTED EVENTS still without a room. Not counted if the holds can't be read, or every one would look forgotten.
+  const eventsNoRoom = holds ? inquiries.filter((i) => i.kind === "event" && i.status === "accepted" && !i.roomNotNeeded && !holds.has(i.id)).length : 0;
 
   // LEADS (lib/leads.ts): a next step due today or earlier, on anything still open.
   const today = centralDay(new Date(now));
@@ -193,25 +197,32 @@ export default async function AdminOverview() {
       kind: "todo" as const,
       text: plural(newRequests.team, "new Team & Enterprise inquiry", "new Team & Enterprise inquiries"),
       detail: "they were told 2 business days",
-      href: "/portal/admin/requests?kind=team&status=new",
+      href: "/portal/admin/team-enterprise?status=new",
       cta: "Open",
     },
     leadsDue > 0 && {
       kind: "todo" as const,
       text: `${plural(leadsDue, "Team & Enterprise lead")} ${leadsDue === 1 ? "has" : "have"} a next step due`,
-      href: "/portal/admin/requests?kind=team&status=open",
+      href: "/portal/admin/team-enterprise?status=open",
       cta: "See them",
     },
     newRequests.event > 0 && {
       kind: "todo" as const,
       text: plural(newRequests.event, "new event request"),
-      href: "/portal/admin/requests?kind=event&status=new",
+      href: "/portal/admin/event-requests?status=new",
       cta: "Review",
+    },
+    eventsNoRoom > 0 && {
+      kind: "todo" as const,
+      text: `${plural(eventsNoRoom, "accepted event")} with no room held`,
+      detail: "hold one, or say it doesn't need one",
+      href: "/portal/admin/event-requests?status=accepted",
+      cta: "See them",
     },
     newRequests.partner > 0 && {
       kind: "todo" as const,
       text: plural(newRequests.partner, "new Studio partner request"),
-      href: "/portal/admin/requests?kind=partner&status=new",
+      href: "/portal/admin/studio-partners?status=new",
       cta: "Review",
     },
     pastDue > 0 && {
@@ -305,7 +316,7 @@ export default async function AdminOverview() {
             note={[joined30 > 0 ? `+${joined30} in 30 days` : "None joined in 30 days", former > 0 && `${former} former`].filter(Boolean).join(" · ")}
           />
           <Stat
-            label="Applications, 30 days"
+            label="Club applications, 30 days"
             value={apps30}
             href="/portal/admin/applications?status=all"
             note={appsPrev30 || apps30 ? `${trend === 0 ? "Same as" : `${trend > 0 ? "+" : "−"}${Math.abs(trend)} on`} the 30 before` : "Through /apply"}

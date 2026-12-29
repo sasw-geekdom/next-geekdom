@@ -24,7 +24,7 @@ import { RECOMMENDATION_LABELS } from "@/lib/application-research";
 import { PageHeader, AdminSection } from "@/components/admin/page-header";
 import { buttonClass } from "@/components/ui/button";
 
-export const metadata = { title: "Applications" };
+export const metadata = { title: "Club applications" };
 
 /*
   THE APPLICATIONS WORKFLOW — tabs per stage, opening on Research
@@ -89,7 +89,7 @@ export default async function ApplicationsPage(
   return (
     <>
       <PageHeader
-        title="Applications"
+        title="Club applications"
         description={`${total("initial_review")} in research · ${total("team_review")} ready for the team`}
         actions={
           can(me.role, "data.export") ? (

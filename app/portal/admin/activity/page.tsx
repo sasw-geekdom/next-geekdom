@@ -6,8 +6,8 @@ export const metadata = { title: "Activity log" };
 
 const LIMIT = 300;
 // EVERY AREA, always, in the sidebar's order — not only those with entries
-// (Applications, Requests and Rooms were missing until someone acted there).
-const AREAS: ActivityArea[] = ["applications", "inquiries", "members", "rooms", "member-resources", "site-copy", "events", "field-notes", "portfolio", "photo-wall", "terms", "emails", "team", "perks"];
+// (Club applications and Rooms were missing until someone acted there).
+const AREAS: ActivityArea[] = ["applications", "team-enterprise", "event-requests", "studio-partners", "members", "rooms", "member-resources", "site-copy", "events", "field-notes", "portfolio", "photo-wall", "terms", "emails", "team", "perks"];
 
 /**
  * WHO CHANGED WHAT — the admin's edit history, newest first. The last 300

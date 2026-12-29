@@ -134,7 +134,7 @@ export default async function ApplicationDetailPage(props: PageProps<"/portal/ad
     <>
       <ReviewHeader
         crumbs={[
-          { href: "/portal/admin/applications", label: "Applications" },
+          { href: "/portal/admin/applications", label: "Club applications" },
           { href: listHref, label: queue.status === "all" ? "All" : APPLICATION_LABELS[queue.status] },
         ]}
         title={a.name}

@@ -125,24 +125,28 @@ export async function upcomingFor(memberId: string, now: number): Promise<Bookin
     .sort((a, b) => a.start.localeCompare(b.start));
 }
 
-/** Every upcoming room hold for an event request, keyed by the request — the Requests list's Progress column. One equality query. */
-export async function upcomingEventHolds(now: number): Promise<Map<string, Booking[]>> {
+/**
+ * Every room held for an event request, past ones too, keyed by the request:
+ * the Event requests list and the Overview's "no room held" reminder (an event
+ * that's been and gone did have one). One equality query.
+ */
+export async function eventHolds(): Promise<Map<string, Booking[]>> {
   const snap = await getAdminDb().collection(COLLECTIONS.bookings).where("heldFor.kind", "==", "event").get();
   const out = new Map<string, Booking[]>();
   for (const d of snap.docs) {
     const b = toBooking(d.id, d.data() as BookingDoc);
-    if (b.status !== "booked" || Date.parse(b.end) <= now || !b.heldFor?.inquiryId) continue;
+    if (b.status !== "booked" || !b.heldFor?.inquiryId) continue;
     out.set(b.heldFor.inquiryId, [...(out.get(b.heldFor.inquiryId) ?? []), b].sort((x, y) => x.start.localeCompare(y.start)));
   }
   return out;
 }
 
-/** Rooms held for one event request that haven't ended — the request page shows them. One equality query. */
-export async function holdsForInquiry(inquiryId: string, now: number): Promise<Booking[]> {
+/** Rooms held for one event request, past ones too — the request page shows them. One equality query. */
+export async function holdsForInquiry(inquiryId: string): Promise<Booking[]> {
   const snap = await getAdminDb().collection(COLLECTIONS.bookings).where("heldFor.inquiryId", "==", inquiryId).get();
   return snap.docs
     .map((d) => toBooking(d.id, d.data() as BookingDoc))
-    .filter((b) => b.status === "booked" && Date.parse(b.end) > now)
+    .filter((b) => b.status === "booked")
     .sort((a, b) => a.start.localeCompare(b.start));
 }
 
