@@ -14,7 +14,7 @@ import type { Inquiry } from "@/lib/admin/inquiries";
 
   The list's tab and sort ride along in the row links (?status=&sort=&dir=
   for applications, ?kind=&status= for requests). A detail page opened
-  without them (an email link) queues within its own stage, newest first.
+  without them (an email link) queues within its own stage, in its default order.
 */
 
 type Params = Record<string, string | string[] | undefined>;
@@ -47,20 +47,33 @@ export interface ApplicationQueue {
   dir: SortDir;
 }
 
-export const naturalDir = (s: ApplicationSort): SortDir => (s === "submitted" ? "desc" : "asc");
+/**
+ * Where each column starts. By date, a stage still WAITING on someone opens
+ * longest-waiting first (/apply promises a reply in two weeks, and newest
+ * first left the overdue ones at the bottom); a decided one opens newest first.
+ */
+export const naturalDir = (s: ApplicationSort, status: ApplicationQueue["status"]): SortDir =>
+  s !== "submitted" || status === "initial_review" || status === "team_review" ? "asc" : "desc";
+
+/** The same sort on another tab: a default order becomes THAT tab's default; a chosen one stays. */
+export const onStage = (q: ApplicationQueue, status: ApplicationQueue["status"]): ApplicationQueue => ({
+  ...q,
+  status,
+  dir: q.dir === naturalDir(q.sort, q.status) ? naturalDir(q.sort, status) : q.dir,
+});
 
 export function parseApplicationQueue(p: Params, fallback: ApplicationStatus | "all" = "initial_review"): ApplicationQueue {
   const raw = one(p.status);
   const status = raw === "all" ? "all" : APPLICATION_STATUSES.includes(raw as ApplicationStatus) ? (raw as ApplicationStatus) : fallback;
   const sort = APPLICATION_SORTS.includes(one(p.sort) as ApplicationSort) ? (one(p.sort) as ApplicationSort) : "submitted";
   const d = one(p.dir);
-  return { status, sort, dir: d === "asc" || d === "desc" ? d : naturalDir(sort) };
+  return { status, sort, dir: d === "asc" || d === "desc" ? d : naturalDir(sort, status) };
 }
 
 /** "status=team_review" — sort and dir only when they aren't the default. */
 export function applicationQuery(q: ApplicationQueue): string {
   const sp = new URLSearchParams({ status: q.status });
-  if (q.sort !== "submitted" || q.dir !== naturalDir(q.sort)) {
+  if (q.sort !== "submitted" || q.dir !== naturalDir(q.sort, q.status)) {
     sp.set("sort", q.sort);
     sp.set("dir", q.dir);
   }

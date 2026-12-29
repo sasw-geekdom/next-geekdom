@@ -15,30 +15,26 @@ import { Field, Textarea } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 import { hasWriting, MIN_DECLINE_REASON } from "@/lib/application-research";
 import { useResearch } from "@/components/admin/research-note";
-import { Steps } from "@/components/admin/review-layout";
-
-const APPLICATION_STEPS = ["Research", "Team decision", "Decided"];
 
 /*
   THE DECISION PANEL — only the moves that make sense for where the
   application is (lib/admin/actions.ts holds the same table and enforces it):
 
-    Research         NEXT STEP: a three-step progress line, a readiness
-                     checklist (write-up, recommendation), "Send to the
-                     team" (enabled once both are done; saves first), and
-                     a quiet "Decline as an obvious no…" that opens a
-                     REQUIRED reason before it can send
+    Research         NEXT STEP: who has it, "Send to the team" (enabled
+                     once there's a write-up and a recommendation, and it
+                     says which is missing; saves first), and a quiet
+                     "Decline as an obvious no…" that opens a REQUIRED
+                     reason before it can send
     Team review      TEAM DECISION: what they'll pay (the plan's price, or
                      a complimentary tag from Tags & perks), then Approve ·
                      Decline, with a meeting note
-
-  ONE JOB PER COLUMN (Vercel's deployment page): the centre holds the
-  thing being worked on (the Write-up), this column holds what happens
-  next, and the stage itself is the header's status marker — so no two
-  places on the page carry the same label.
     Approved         Send payment link (Solo/Team, until they pay)
     Declined/Banned  Reopen for review
     any but Banned   Ban (no email)
+
+  While it's open this card sits UNDER the write-up (read or write, then
+  act) and stays pinned in view. The stage itself is the header's status
+  marker, so it isn't repeated here.
 
   Anything that EMAILS THE APPLICANT takes one confirming click, and says
   what it sends. The decision note rides with the decision into the history.
@@ -139,7 +135,7 @@ export function ReviewPanel({
     router.refresh();
   }
 
-  // Research: what "Send to the team" needs, shown as a checklist rather than an error after the click.
+  // Research: what "Send to the team" needs, said under the button rather than as an error after the click.
   const ready = {
     writeUp: Boolean(research && hasWriting(research.doc)),
     recommendation: Boolean(research?.recommendation),
@@ -179,62 +175,51 @@ export function ReviewPanel({
   const paymentPending = application.status === "approved" && application.plan !== "enterprise" && !application.paidAt && !application.comp && !approvedInAirtable(application.decisions);
   const card = "border border-border bg-bone-light p-5";
   const inTeam = application.status === "team_review";
+  const confirmingChoice = choices.find((c) => c.move === confirming);
+  const researcher = application.researcher;
+  const onIt = researcher?.email === me;
+  const since = researcher ? new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric" }).format(new Date(researcher.at)) : "";
 
   return (
     <>
       {inResearch && (
         <section className={card} aria-labelledby="next-step">
-          <h2 id="next-step" className={cn(ADMIN_LABEL, "text-graphite")}>Next step</h2>
-          <Steps steps={APPLICATION_STEPS} current={0} />
-          {/* WHO HAS IT — so two staff don't research the same person, or each assume the other is. */}
-          {(() => {
-            const r = application.researcher;
-            const mine = r?.email === me;
-            const when = r ? new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric" }).format(new Date(r.at)) : "";
-            return (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border border-border bg-bone px-3 py-2 text-sm">
-                {r ? (
-                  mine ? (
-                    <span className="text-graphite">You&rsquo;re on it <span className="text-muted-foreground">· since {when}</span></span>
-                  ) : (
-                    <span className="text-graphite">
-                      {r.name} has it <span className="text-muted-foreground">· since {when}</span>
-                    </span>
-                  )
-                ) : (
-                  <span className="text-muted-foreground">Nobody has picked this up</span>
-                )}
-                <button
-                  type="button"
-                  disabled={pending !== null}
-                  onClick={() => run("pickup", () => (mine ? handBackResearch(application.id) : pickUpResearch(application.id)))}
-                  className="text-[13px] text-graphite underline decoration-clay decoration-1 underline-offset-2"
-                >
-                  {pending === "pickup" ? "…" : mine ? "Hand it back" : r ? "Take it over" : "Pick it up"}
-                </button>
-              </div>
-            );
-          })()}
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <h2 id="next-step" className={cn(ADMIN_LABEL, "text-graphite")}>Next step</h2>
+            {/* WHO HAS IT — so two staff don't research the same person, or each assume the other is. */}
+            <p className="text-[13px] text-muted-foreground">
+              {!researcher ? "Nobody has this yet" : onIt ? <span className="text-graphite">You&rsquo;re on it</span> : <span className="text-graphite">{researcher.name} has it</span>}
+              {researcher && ` · since ${since}`}{" "}
+              <button
+                type="button"
+                disabled={pending !== null}
+                onClick={() => run("pickup", () => (onIt ? handBackResearch(application.id) : pickUpResearch(application.id)))}
+                className="ml-1 text-graphite underline decoration-clay decoration-1 underline-offset-2"
+              >
+                {pending === "pickup" ? "…" : onIt ? "Hand it back" : researcher ? "Take it over" : "Pick it up"}
+              </button>
+            </p>
+          </div>
           {messageFor("pickup")}
-          <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-            Finish the write-up, then send it on. The team makes the decision.
-          </p>
-          <ul className="mt-3 flex flex-col gap-1.5 text-sm">
-            <Check done={ready.writeUp}>Write-up</Check>
-            <Check done={ready.recommendation}>Recommendation</Check>
-          </ul>
           <Button
             variant="ink"
             size="sm"
             disabled={pending !== null || !ready.writeUp || !ready.recommendation}
             onClick={sendToTeam}
-            className="mt-4 w-full justify-center"
+            aria-describedby="send-needs"
+            className="mt-3 w-full justify-center"
           >
             {pending === "advance" ? "Sending…" : "Send to the team"}
           </Button>
-          <p className="mt-1.5 text-xs text-muted-foreground">Saves the write-up first. The team gets a link; the applicant hears nothing.</p>
+          {/* What's missing, or what sending does: one line, never both. */}
+          <p id="send-needs" aria-live="polite" className="mt-1.5 text-xs text-muted-foreground">
+            {ready.writeUp && ready.recommendation
+              ? "Saves the write-up and sends the team a link. The applicant hears nothing."
+              : `Add ${[!ready.recommendation && "a recommendation", !ready.writeUp && "a write-up"].filter(Boolean).join(" and ")} to send this.`}
+          </p>
+          {messageFor("advance")}
 
-          <div className="mt-4 border-t border-border pt-3">
+          <div className="mt-3">
             {!declining ? (
               <button
                 type="button"
@@ -278,21 +263,14 @@ export function ReviewPanel({
             )}
             {messageFor("decline")}
           </div>
-          {messageFor("advance")}
         </section>
       )}
 
-      {!inResearch && choices.length > 0 && (
+      {inTeam && canDecide && (
         <section className={card} aria-labelledby="next-step">
-          <h2 id="next-step" className={cn(ADMIN_LABEL, "text-graphite")}>{inTeam ? "Team decision" : "Next step"}</h2>
-          {inTeam && (
-            <>
-              <Steps steps={APPLICATION_STEPS} current={1} />
-              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">Decided in the team meeting. Either answer emails the applicant.</p>
-            </>
-          )}
-          {inTeam && perks.length > 0 && application.plan !== "enterprise" && (
-            <Field label="What they'll pay" htmlFor="decision-pay" className="mt-4">
+          <h2 id="next-step" className={cn(ADMIN_LABEL, "text-graphite")}>Team decision</h2>
+          {perks.length > 0 && application.plan !== "enterprise" && (
+            <Field label="What they'll pay" htmlFor="decision-pay" className="mt-3">
               <Combobox
                 id="decision-pay"
                 name="pay"
@@ -306,45 +284,67 @@ export function ReviewPanel({
               />
             </Field>
           )}
-          <div className="mt-4 flex flex-col gap-3">
-            {choices.map((c) => (
-              <div key={c.move}>
-                <Button
-                  variant={c.primary ? "ink" : "outline"}
-                  size="sm"
-                  disabled={pending !== null}
-                  onClick={() => choose(c)}
-                  className="w-full justify-start"
-                >
-                  {pending === c.move ? "Working…" : confirming === c.move ? "Confirm — this sends an email" : c.label}
+          <Textarea
+            id="decision-note"
+            aria-label="Meeting note (optional)"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Meeting note (optional)"
+            rows={1}
+            className="mt-3 min-h-11"
+          />
+          {/* Two answers side by side; picking one says exactly what it does before anything is sent. */}
+          {confirmingChoice ? (
+            <>
+              <p role="status" className="mt-3 text-sm leading-relaxed text-graphite">{confirmingChoice.hint}</p>
+              <div className="mt-3 flex items-center gap-4">
+                <Button variant="ink" size="sm" disabled={pending !== null} onClick={() => choose(confirmingChoice)}>
+                  {pending ? "Working…" : confirmingChoice.move === "approve" ? "Approve and email them" : "Decline and email them"}
                 </Button>
-                <p className="mt-1 px-1 text-xs text-muted-foreground">{c.hint}</p>
+                {/* The cursor lands on the safe choice, so a second Enter can't send the email. */}
+                <button type="button" autoFocus disabled={pending !== null} onClick={() => setConfirming(null)} className="text-sm text-muted-foreground underline underline-offset-2">
+                  Cancel
+                </button>
               </div>
-            ))}
-          </div>
-          {confirming && (
-            <button type="button" onClick={() => setConfirming(null)} className="mt-2 text-xs text-muted-foreground underline">
-              Cancel
-            </button>
+            </>
+          ) : (
+            <>
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                {choices.map((c) => (
+                  <Button key={c.move} variant={c.primary ? "ink" : "outline"} size="sm" disabled={pending !== null} onClick={() => choose(c)} className="justify-center">
+                    {c.label}
+                  </Button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-xs text-muted-foreground">Either answer emails the applicant. You&rsquo;ll confirm first.</p>
+            </>
           )}
-          {messageFor("approve", "decline", "reopen")}
-          <Field label={inTeam ? "Meeting note (optional)" : "Note (optional)"} htmlFor="decision-note" className="mt-4">
-            <Textarea
-              id="decision-note"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder={inTeam ? "What the team decided and why." : "Why — for whoever reads the history."}
-              className="min-h-16"
-            />
+          {messageFor("approve", "decline")}
+        </section>
+      )}
+
+      {!inResearch && !inTeam && choices.length > 0 && (
+        <section className={card} aria-labelledby="next-step">
+          <h2 id="next-step" className={cn(ADMIN_LABEL, "text-graphite")}>Next step</h2>
+          {choices.map((c) => (
+            <div key={c.move} className="mt-3">
+              <Button variant="outline" size="sm" disabled={pending !== null} onClick={() => choose(c)} className="w-full justify-center">
+                {pending === c.move ? "Working…" : c.label}
+              </Button>
+              <p className="mt-1.5 text-xs text-muted-foreground">{c.hint}</p>
+            </div>
+          ))}
+          {messageFor("reopen")}
+          <Field label="Note (optional)" htmlFor="decision-note" className="mt-4">
+            <Textarea id="decision-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why — for whoever reads the history." className="min-h-16" />
           </Field>
         </section>
       )}
 
-      {!inResearch && !canDecide && application.status === "team_review" && (
+      {inTeam && !canDecide && (
         <section className={card} aria-labelledby="next-step">
           <h2 id="next-step" className={cn(ADMIN_LABEL, "text-graphite")}>Team decision</h2>
-          <Steps steps={APPLICATION_STEPS} current={1} />
-          <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
             Decided in the team meeting, and recorded here by Geekdom management.
           </p>
         </section>
@@ -422,20 +422,5 @@ export function BanLink({ application, afterHref }: { application: Application; 
         </p>
       )}
     </div>
-  );
-}
-
-function Check({ done, children }: { done: boolean; children: React.ReactNode }) {
-  return (
-    <li className={cn("flex items-center gap-2", done ? "text-graphite" : "text-muted-foreground")}>
-      <span
-        aria-hidden="true"
-        className={cn("flex h-4 w-4 items-center justify-center border text-[10px] leading-none", done ? "border-graphite bg-graphite text-bone" : "border-border")}
-      >
-        {done ? "✓" : ""}
-      </span>
-      {children}
-      <span className="sr-only">{done ? " (done)" : " (not yet)"}</span>
-    </li>
   );
 }

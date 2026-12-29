@@ -4,6 +4,7 @@ import { ChevronRight, ExternalLink } from "lucide-react";
 import { ADMIN_LABEL } from "@/components/admin/admin-ui";
 import { QueuePager } from "@/components/admin/queue-pager";
 import { Flash } from "@/components/admin/flash";
+import { SideColumn } from "@/components/admin/side-column";
 import { formatDateTime } from "@/lib/format";
 import { collectLinks, prettyLink, splitLinks } from "@/lib/linkify";
 import { cn } from "@/lib/utils";
@@ -16,8 +17,8 @@ import { cn } from "@/lib/utils";
     │ Ryan Taylor                                      ■ Initial review │
     │ Solo · San Antonio · Applied Nov 3 · Imported from Airtable       │
     ├───────────────────────────────────────┬───────────────────────────┤
-    │ WHAT THEY WROTE (grouped, the reading) │ Next step (sticky column) │
-    │                                        │ Write-up (applications)   │
+    │ WHAT THEY WROTE (grouped, the reading) │ Write-up (applications)   │
+    │                                        │ Next step (stays in view) │
     │                                        │ Details · History         │
     └────────────────────────────────────────┴───────────────────────────┘
 
@@ -80,17 +81,26 @@ export function ReviewHeader({
 }
 
 /** The two columns. The side column scrolls on its own, so the decision never leaves view. */
-export function ReviewBody({ main, side, wide = false }: { main: React.ReactNode; side: React.ReactNode; wide?: boolean }) {
+export function ReviewBody({
+  main,
+  side,
+  first,
+  pinned,
+  wide = false,
+}: {
+  main: React.ReactNode;
+  side: React.ReactNode;
+  /** With `pinned`: what the pinned card acts on, at the top of the column (the write-up). */
+  first?: React.ReactNode;
+  /** A card that stays in view under the scrolling side column. */
+  pinned?: React.ReactNode;
+  wide?: boolean;
+}) {
   return (
     <div className="px-6 py-8 lg:px-10">
       <div className={cn("grid max-w-7xl gap-8", wide ? "lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_460px]" : "lg:grid-cols-[minmax(0,1fr)_360px]")}>
         <div className="flex min-w-0 flex-col gap-10">{main}</div>
-        <aside
-          data-lenis-prevent
-          className="flex flex-col gap-6 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain"
-        >
-          {side}
-        </aside>
+        <SideColumn first={first} pinned={pinned}>{side}</SideColumn>
       </div>
     </div>
   );

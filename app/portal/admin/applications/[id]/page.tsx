@@ -35,10 +35,10 @@ export async function generateMetadata(props: PageProps<"/portal/admin/applicati
   ONE APPLICATION — READ LEFT, WRITE RIGHT (components/admin/review-layout.tsx):
   what they wrote fills the centre, grouped by what decides it, in
   Geekdom's own wording (lib/application-questions.ts), "Who they are"
-  first. The side column, which stays in view: the next step, then the
-  WRITE-UP beside the answers it's about (the editor in research; the
-  write-up, its recommendation and every link once it's with the team),
-  then details and history.
+  first. The side column, which stays in view: the WRITE-UP beside the
+  answers it's about (the editor in research; the write-up, its
+  recommendation and every link once it's with the team), then the next
+  step it leads to, pinned to the column's foot, then details and history.
   ResearchProvider wraps both columns so "Send to the team" can save the
   write-up first. Blank answers and empty
   details are left out rather than shown as dashes.
@@ -124,6 +124,12 @@ export default async function ApplicationDetailPage(props: PageProps<"/portal/ad
     ["Current member", a.formerMember ? "Yes" : "No"],
   ];
 
+  // Still open: the WRITE-UP first, then the step it leads to (pinned in
+  // view). Decided: what's left to do (a payment link, reopening) first.
+  const open = a.status === "initial_review" || a.status === "team_review";
+  const writeUp = <ResearchCard key={`write-up-${a.status}`} application={a} />;
+  const panel = <ReviewPanel key="panel" application={a} afterHref={afterHref} canDecide={canDecide} me={me.email} perks={perks} />;
+
   return (
     <>
       <ReviewHeader
@@ -157,10 +163,12 @@ export default async function ApplicationDetailPage(props: PageProps<"/portal/ad
             )}
           </>
         }
+        first={open && writeUp}
+        pinned={open && panel}
         side={
           <>
-            <ReviewPanel key={a.id} application={a} afterHref={afterHref} canDecide={canDecide} me={me.email} perks={perks} />
-            <ResearchCard application={a} />
+            {!open && panel}
+            {!open && writeUp}
             <SideCard title="Details">
               <Properties rows={details} />
             </SideCard>

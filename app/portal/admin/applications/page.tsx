@@ -8,6 +8,7 @@ import { APPLICATION_STATUSES, type ApplicationStatus } from "@/lib/firebase/col
 import {
   applicationQuery,
   naturalDir,
+  onStage,
   orderApplications,
   parseApplicationQueue,
   type ApplicationQueue,
@@ -32,7 +33,7 @@ export const metadata = { title: "Applications" };
   index, and the list is hundreds, not thousands.
 
   A TABLE, sorted in the URL (?sort=name|plan|city|submitted&dir=asc|desc;
-  newest first by default) so a sorted view can be shared — Vercel's list
+  the open stages start longest-waiting first, the rest newest first) so a sorted view can be shared — Vercel's list
   conventions: ONE "Applicant" cell (name and any flags — Current member,
   From Airtable — then their one-sentence pitch beneath; email is in
   search and on the page), a PROGRESS cell whose question changes with
@@ -76,7 +77,7 @@ export default async function ApplicationsPage(
   // Clicking the sorted column flips it; another column starts at its natural order.
   const sortBy = (s: ApplicationSort) => ({
     dir: sort === s ? dir : null,
-    href: href({ sort: s, dir: sort === s ? (dir === "asc" ? "desc" : "asc") : naturalDir(s) }),
+    href: href({ sort: s, dir: sort === s ? (dir === "asc" ? "desc" : "asc") : naturalDir(s, status) }),
   });
   // "Waiting" counts the other way from the date it sorts by: newest first is LEAST waiting first.
   const flip = (d: SortDir | null): SortDir | null => (d === "asc" ? "desc" : d === "desc" ? "asc" : null);
@@ -109,8 +110,8 @@ export default async function ApplicationsPage(
             label="Filter by stage"
             className="min-w-0 flex-1"
             items={[
-              ...APPLICATION_STATUSES.map((s) => ({ href: href({ status: s }), label: APPLICATION_LABELS[s], count: count(s), active: status === s })),
-              { href: href({ status: "all" }), label: "All", count: all.length, active: status === "all" },
+              ...APPLICATION_STATUSES.map((s) => ({ href: href(onStage(queue, s)), label: APPLICATION_LABELS[s], count: count(s), active: status === s })),
+              { href: href(onStage(queue, "all")), label: "All", count: all.length, active: status === "all" },
             ]}
           />
           <TableSearch placeholder="Search name, email, company…" className="w-full md:mb-2 md:w-72" />
