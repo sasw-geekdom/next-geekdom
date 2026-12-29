@@ -725,8 +725,12 @@ members use personal Gmail, and the hint hid their accounts.
   - **The sidebar fits a 900px-tall window** (Search included): tighter
     rows and group gaps — Tags & perks and the activity log sat below
     the fold with no sign it scrolled.
-  - **The activity log offers every area**, in the sidebar's order, with
-    "Nothing in Rooms yet" for an empty one.
+  - **The activity log filters like Members** (December 2026): search, a
+    Section dropdown (every area, in the sidebar's order, with "Nothing in
+    Rooms yet" for an empty one) and a Person dropdown over one table. It
+    was fifteen filter buttons in stacked rows. A list's filters are a
+    search box and dropdowns, or `Tabs` for a few stages; never a wall of
+    buttons.
   - **Phone Overview**: header buttons wrap instead of squeezing; the
     attention rows' links hide on phones as intended — `cn(LINK_ARROW,
     "hidden …")`, LINK_ARROW FIRST: after it, its `inline-flex` beat
