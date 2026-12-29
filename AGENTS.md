@@ -340,11 +340,11 @@ same bug.
   line; Solo's is two weeks), club@ gets it (`LEADS_NOTIFY_EMAILS`), and
   Slack #club-ops once `SLACK_CLUB_OPS_WEBHOOK_URL` is set
   ([lib/slack.ts](lib/slack.ts); only the live site posts).
-  - **It's worked as a LEAD, not decided**: Requests → Team & Enterprise.
+  - **It's worked as a LEAD, not decided**: Reviews → Team & Enterprise.
     Status (New · Contacted · Call booked · Proposal sent · Won · Lost ·
     Not a fit), owner (anyone with admin access), tier, next-step date,
     value, notes, in one card with one Save (`saveLead`, only changed
-    fields). NOTHING THERE EMAILS THE COMPANY. The tab opens on "Open", a
+    fields). NOTHING THERE EMAILS THE COMPANY. The page opens on "Open", a
     to-do order: new first, then by next step.
   - **The tier is suggested** (`suggestTier`): Enterprise at 201+ people,
     $25K+, or Studio dealflow; stored only when staff override it.
@@ -507,18 +507,28 @@ same bug.
     memberships. new → accepted ("let's plan it" / "let's talk") or
     declined, each emailing the sender (lib/email/inquiry-templates.ts);
     reopen moves it back to New quietly. Same transaction-checked moves and
-    activity logging as applications. Reviewed at /portal/admin/requests
-    (kind tabs — Event requests, Studio partners — and status chips), under
-    Reviews → Requests; the Overview has a row of what's new.
+    activity logging as applications.
+  - **EACH KIND HAS ITS OWN PAGE** (Jesse, December 29, 2026: the three
+    shared one "Requests" page, and an event has nothing in common with a
+    partner). The sidebar says where they come from: **Reviews** is what the
+    APPLY button brings in — Club applications (people) and Team &
+    Enterprise (companies); **Requests** is what the Club and Studio pages
+    bring in — Event requests and Studio partners. The same four names
+    everywhere: Overview, Search, activity log. One list and one page
+    underneath ([request-list.tsx](components/admin/request-list.tsx),
+    [request-page.tsx](components/admin/request-page.tsx)); addresses in
+    `REQUEST_PATHS`. **/portal/admin/requests/[id] stays**, sending you to
+    the right page: staff emails and Slack link there. In the activity log,
+    old "inquiries" entries are filed by the kind at the end of their label.
+  - **An event's list shows what decides it**: When (their own words, so it
+    can't be sorted), People, Room. New opens longest wait first.
   - **Requests follow the applications' patterns** (keep them in step):
-    the list is a "Requester" cell (company, then contact · what they
-    asked for), a Progress cell (Not answered yet / Accepted · no room
-    held yet / Room held · Weston · Nov 23 / Accepted — talking /
-    Declined), Waiting while New, and search; a request page's right
-    column is **Next step** (a New → Decided line, the shared `Steps` in
-    review-layout.tsx), then **Rooms** for an event (a room is what
-    follows a yes), Notes, Contact, History; answers are short-label rows.
-    Every side card's heading is Graphite.
+    contact, notes and history, with the yes or no PINNED in view
+    (`DecisionButtons`, shared with applications). **Accepting an event
+    STAYS on it**, because holding a room is what follows a yes; everything
+    else moves on to the next. Answering saves notes typed but not saved.
+  - **The Overview counts accepted events with no room held.** "It doesn't
+    need a room" (`roomNotNeeded`) takes one off that list; past holds count.
   - **Typeform is gone from the site** — the popup component, the review
     mockups, their questions and its CSS were deleted. The inquiry forms
     ask the questions that were proposed to Geekdom in those mockups.
@@ -678,9 +688,10 @@ members use personal Gmail, and the hint hid their accounts.
   `requireAdmin()`, which sends a signed-in member to `/portal`. Tested: a
   member replaying a staff save action is redirected and nothing is written.
 - **The admin sidebar is grouped by the kind of work** (`ADMIN_NAV` in
-  lib/portal/nav.ts): Overview on top; **Reviews** — Applications and
-  Requests (event and Studio partner requests; the code still calls them
-  inquiries, lib/inquiries.ts), the things waiting on a yes or no;
+  lib/portal/nav.ts): Overview on top; **Reviews** — Club applications
+  and Team & Enterprise (what Apply brings in); **Requests** — Event
+  requests and Studio partners (what the Club and Studio pages bring in;
+  the code calls all but applications inquiries, lib/inquiries.ts);
   **Members** — the roster, Rooms and Member resources; **Site content**;
   admin links are named for WHAT STAFF MANAGE, not the public section that
   shows it (Events, not "This month"; Portfolio, not "Built at Geekdom";
@@ -852,7 +863,7 @@ members use personal Gmail, and the hint hid their accounts.
     its mono legend because the member portal's drawers share it.
   - **No eyebrow on PageHeader** — the sidebar already names the group.
     Compact 24px title, on purpose. Views are underlined `Tabs` (with
-    counts); a second filter row is `Segments`.
+    counts).
   - **A review is a PAGE, not a drawer** (an application, a request —
     [review-layout.tsx](components/admin/review-layout.tsx)): drawers are
     for editing a record; reviewing is reading long answers beside a

@@ -5,6 +5,7 @@ import { listNotes } from "@/lib/field-notes/notes";
 import { adminPages } from "@/lib/portal/admin-pages";
 import { listApplications, listMembers } from "@/lib/admin/queries";
 import { listInquiries } from "@/lib/admin/inquiries";
+import { INQUIRY_COPY, requestHref, type InquiryKind } from "@/lib/inquiries";
 import { normalizeApplicationStatus } from "@/lib/firebase/collections";
 import { PageHeader, AdminSection } from "@/components/admin/page-header";
 import { tableDate } from "@/components/admin/admin-ui";
@@ -66,14 +67,15 @@ export default async function AdminSearchPage(props: { searchParams: Promise<Rec
     meta: `Applied ${tableDate(x.createdAt)}`,
     status: { kind: "application", value: normalizeApplicationStatus(x.status) },
   }));
-  const r: SearchRow[] = requests.map((x) => ({
+  const r: (SearchRow & { kind: InquiryKind })[] = requests.map((x) => ({
     id: x.id,
     name: [x.company, x.name].filter(Boolean).join(" · "),
     email: x.email,
     extra: "",
     phone: digits(x.lead?.phone),
-    href: `/portal/admin/requests/${x.id}`,
-    meta: { event: "Event request", partner: "Studio partner", team: "Team & Enterprise" }[x.kind],
+    kind: x.kind,
+    href: requestHref(x),
+    meta: `Received ${tableDate(x.createdAt)}`,
     status: { kind: "request", value: x.status },
   }));
 
@@ -85,8 +87,8 @@ export default async function AdminSearchPage(props: { searchParams: Promise<Rec
             { title: "Pages", rows: pages },
             { title: "Members", rows: m },
             { title: "Teams", rows: t },
-            { title: "Applications", rows: a },
-            { title: "Requests", rows: r },
+            { title: "Club applications", rows: a },
+            ...(["team", "event", "partner"] as const).map((k) => ({ title: INQUIRY_COPY[k].label, rows: r.filter((x) => x.kind === k) })),
             { title: "Events", rows: ev },
             { title: "Field Notes", rows: fn },
           ]}

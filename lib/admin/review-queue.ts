@@ -1,7 +1,7 @@
 import "server-only";
 
 import { APPLICATION_STATUSES, type ApplicationStatus } from "@/lib/firebase/collections";
-import { INQUIRY_KINDS, statusesOf, type InquiryKind, type RequestStatus } from "@/lib/inquiries";
+import { statusesOf, type InquiryKind, type RequestStatus } from "@/lib/inquiries";
 import { isOpenLead } from "@/lib/leads";
 import { planOf } from "@/lib/membership";
 import type { Application } from "@/lib/admin/types";
@@ -13,7 +13,7 @@ import type { Inquiry } from "@/lib/admin/inquiries";
   exactly the rows the reviewer was looking at.
 
   The list's tab and sort ride along in the row links (?status=&sort=&dir=
-  for applications, ?kind=&status= for requests). A detail page opened
+  for applications, ?status= for requests). A detail page opened
   without them (an email link) queues within its own stage, in its default order.
 */
 
@@ -100,24 +100,25 @@ export interface InquiryQueue {
   status: RequestStatus | "all" | "open";
 }
 
-export function parseInquiryQueue(p: Params, fallback?: { kind: InquiryKind; status: RequestStatus }): InquiryQueue {
-  const k = one(p.kind);
+/** One kind's list, from its own page's address. `fallback`: a request opened from an email queues within its own status. */
+export function parseInquiryQueue(p: Params, kind: InquiryKind, fallback?: RequestStatus): InquiryQueue {
   const s = one(p.status);
-  const kind = INQUIRY_KINDS.includes(k as InquiryKind) ? (k as InquiryKind) : (fallback?.kind ?? "event");
   const known = s === "all" || (s === "open" && kind === "team") || statusesOf(kind).includes(s as RequestStatus);
-  const otherwise = kind === "team" ? (fallback && !isOpenLead(fallback.status) ? fallback.status : "open") : fallback && fallback.kind === kind ? fallback.status : "new";
+  const otherwise = kind === "team" ? (fallback && !isOpenLead(fallback) ? fallback : "open") : (fallback ?? "new");
   return { kind, status: known ? (s as InquiryQueue["status"]) : otherwise };
 }
 
-export const inquiryQuery = (q: InquiryQueue) => new URLSearchParams({ kind: q.kind, status: q.status }).toString();
+export const inquiryQuery = (q: InquiryQueue) => new URLSearchParams({ status: q.status }).toString();
 
 /**
- * Newest first — listInquiries already reads them that way. A lead's "open"
+ * Newest first — listInquiries already reads them that way — except what's
+ * still NEW: longest wait first, like the applications. A lead's "open"
  * view is a to-do list instead: nobody's answered yet first, then by next
  * step (soonest first), then the ones with no date.
  */
 export function orderInquiries(all: Inquiry[], q: InquiryQueue): Inquiry[] {
   const shown = all.filter((i) => i.kind === q.kind && (q.status === "all" || (q.status === "open" ? isOpenLead(i.status) : i.status === q.status)));
+  if (q.status === "new") return shown.reverse();
   if (q.status !== "open") return shown;
   const rank = (i: Inquiry) => (i.status === "new" ? "0" : i.lead?.nextStep ? `1${i.lead.nextStep}` : "2");
   return shown.sort((a, b) => rank(a).localeCompare(rank(b)) || b.createdAt.localeCompare(a.createdAt));

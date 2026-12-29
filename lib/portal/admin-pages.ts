@@ -12,7 +12,9 @@ import { can, type Permission, type Role } from "@/lib/auth/roles";
 const KEYWORDS: Record<string, string> = {
   "/portal/admin": "home dashboard needs attention revenue numbers",
   "/portal/admin/applications": "review research approve decline apply team review payment link",
-  "/portal/admin/requests": "event studio partner team enterprise leads inquiries host pipeline",
+  "/portal/admin/team-enterprise": "companies leads inquiries pipeline requests memberships",
+  "/portal/admin/event-requests": "host an event venue offsite workshop room inquiries",
+  "/portal/admin/studio-partners": "corporate partner studio inquiries requests",
   "/portal/admin/members": "people roster billing status plan add a member export",
   "/portal/admin/rooms": "book conference room schedule block hold weston longo weinkrantz miggie smalls",
   "/portal/admin/resources": "wi-fi wifi password slack hours faq links",

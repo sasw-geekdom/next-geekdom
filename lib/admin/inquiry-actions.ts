@@ -7,8 +7,8 @@ import { requireAdmin } from "@/lib/auth/session";
 import { COLLECTIONS, type InquiryDoc } from "@/lib/firebase/collections";
 import { sendSafely } from "@/lib/email/resend";
 import { inquiryAcceptedEmail, inquiryDeclinedEmail } from "@/lib/email/inquiry-templates";
-import { logActivity } from "@/lib/admin/activity";
-import { INQUIRY_COPY, type InquiryStatus, type RequestStatus } from "@/lib/inquiries";
+import { logActivity, REQUEST_AREAS } from "@/lib/admin/activity";
+import { INQUIRY_COPY, REQUEST_PATHS, requestHref, type InquiryKind, type InquiryStatus, type RequestStatus } from "@/lib/inquiries";
 import { LEAD_STATUS_LABELS, LEAD_STATUSES, suggestTier, TIER_LABELS, TIERS, type LeadPatch } from "@/lib/leads";
 import { listAdminPeople } from "@/lib/admin/team";
 import { stripUndefined } from "@/lib/validation/schemas";
@@ -33,9 +33,9 @@ export interface InquiryActionResult {
   message: string;
 }
 
-function refresh(id: string) {
-  revalidatePath("/portal/admin/requests");
-  revalidatePath(`/portal/admin/requests/${id}`);
+function refresh(kind: InquiryKind, id: string) {
+  revalidatePath(REQUEST_PATHS[kind]);
+  revalidatePath(requestHref({ kind, id }));
   revalidatePath("/portal/admin");
 }
 
@@ -66,7 +66,7 @@ export async function moveInquiry(id: string, move: Move, note?: string): Promis
     return { ok: false, message: e instanceof Error ? e.message : "Couldn't update it." };
   }
 
-  await logActivity(admin, { area: "inquiries", action: rule.label, label: `${inquiry.company} (${INQUIRY_COPY[inquiry.kind].noun})`, href: `/portal/admin/requests/${id}` });
+  await logActivity(admin, { area: REQUEST_AREAS[inquiry.kind], action: rule.label, label: `${inquiry.company} (${INQUIRY_COPY[inquiry.kind].noun})`, href: requestHref({ kind: inquiry.kind, id }) });
 
   let message = "Reopened. No email was sent.";
   if (move !== "reopen" && inquiry.kind !== "team") {
@@ -74,8 +74,31 @@ export async function moveInquiry(id: string, move: Move, note?: string): Promis
     const sent = await sendSafely({ to: inquiry.email, mail: mail });
     message = `${move === "accept" ? "Accepted" : "Declined"}. ${sent ? `${inquiry.name} has been emailed.` : "The email didn't send — let them know directly."}`;
   }
-  refresh(id);
+  refresh(inquiry.kind, id);
   return { ok: true, message };
+}
+
+/**
+ * AN ACCEPTED EVENT THAT NEEDS NO ROOM (it's on the open floor, or it fell
+ * through): the Overview reminds staff about accepted events with no room
+ * held, and this is how one stops being asked about.
+ */
+export async function setRoomNeeded(id: string, needed: boolean): Promise<InquiryActionResult> {
+  const admin = await requireAdmin();
+  if (typeof id !== "string" || !id || typeof needed !== "boolean") return { ok: false, message: "That didn't come through. Refresh and try again." };
+  const ref = getAdminDb().collection(COLLECTIONS.inquiries).doc(id);
+  const d = (await ref.get()).data() as InquiryDoc | undefined;
+  if (!d || d.kind !== "event") return { ok: false, message: "Event request not found." };
+  if (Boolean(d.roomNotNeeded) === !needed) return { ok: true, message: "No change." };
+  await ref.update({ roomNotNeeded: !needed });
+  await logActivity(admin, {
+    area: REQUEST_AREAS.event,
+    action: needed ? "said a room is needed for" : "said no room is needed for",
+    label: `${d.company} (${INQUIRY_COPY.event.noun})`,
+    href: requestHref({ kind: "event", id }),
+  });
+  refresh("event", id);
+  return { ok: true, message: needed ? "It's back on the list of events that need a room." : "Got it. The Overview won't ask about a room for this one." };
 }
 
 export async function saveInquiryNotes(id: string, notes: string): Promise<InquiryActionResult> {
@@ -89,12 +112,12 @@ export async function saveInquiryNotes(id: string, notes: string): Promise<Inqui
   await ref.update({ notes: next });
   // That they changed, never what they say (see saveResearch in ./actions.ts).
   await logActivity(admin, {
-    area: "inquiries",
+    area: REQUEST_AREAS[before.kind],
     action: "updated the staff notes on",
     label: `${before.company} (${INQUIRY_COPY[before.kind].noun})`,
-    href: `/portal/admin/requests/${id}`,
+    href: requestHref({ kind: before.kind, id }),
   });
-  revalidatePath(`/portal/admin/requests/${id}`);
+  revalidatePath(requestHref({ kind: before.kind, id }));
   return { ok: true, message: "Notes saved." };
 }
 
@@ -150,9 +173,9 @@ export async function saveLead(id: string, patch: LeadPatch): Promise<InquiryAct
   }
 
   const label = `${company} (${INQUIRY_COPY.team.noun})`;
-  const href = `/portal/admin/requests/${id}`;
-  if (outcomes.length) await logActivity(admin, { area: "inquiries", action: `${outcomes.join(", ")} —`, label, href });
-  if (notesChanged) await logActivity(admin, { area: "inquiries", action: "updated the staff notes on", label, href });
-  refresh(id);
+  const href = requestHref({ kind: "team", id });
+  if (outcomes.length) await logActivity(admin, { area: REQUEST_AREAS.team, action: `${outcomes.join(", ")} —`, label, href });
+  if (notesChanged) await logActivity(admin, { area: REQUEST_AREAS.team, action: "updated the staff notes on", label, href });
+  refresh("team", id);
   return { ok: true, message: "Saved." };
 }

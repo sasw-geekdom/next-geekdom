@@ -26,6 +26,14 @@ export type InquiryKind = (typeof INQUIRY_KINDS)[number];
 
 export const INQUIRY_STATUSES = ["new", "accepted", "declined"] as const;
 export type InquiryStatus = (typeof INQUIRY_STATUSES)[number];
+/** Each kind's own page in the admin (Jesse, December 29, 2026: they shared one). */
+export const REQUEST_PATHS: Record<InquiryKind, string> = {
+  team: "/portal/admin/team-enterprise",
+  event: "/portal/admin/event-requests",
+  partner: "/portal/admin/studio-partners",
+};
+export const requestHref = (i: { kind: InquiryKind; id: string }) => `${REQUEST_PATHS[i.kind]}/${i.id}`;
+
 /** Any request's status: the one-step review's, or a lead's. */
 export type RequestStatus = InquiryStatus | LeadStatus;
 /** The statuses a kind moves through — its filters, in order. */
@@ -36,7 +44,7 @@ export const HEADCOUNTS = ["Under 20", "20–50", "50–100", "More than 100"] a
 export const PARTNER_INTERESTS = ["Pilots", "Talent access", "Follow-on introductions", "Not sure yet"] as const;
 
 export interface InquiryKindCopy {
-  /** The admin's tab and the activity log's area wording. */
+  /** The admin page's name, in the sidebar and everywhere else. */
   label: string;
   /** The form's heading, in the slide-out. */
   title: string;

@@ -19,6 +19,8 @@ export interface Inquiry {
   interest: string | null;
   details: string | null;
   notes: string;
+  /** An accepted event staff marked as needing no room. */
+  roomNotNeeded: boolean;
   /** A Team & Enterprise inquiry's answers and pipeline (lib/leads.ts). Null for the other kinds. */
   lead: Lead | null;
   decisions: { outcome: string; by: string; at: string; note?: string }[];
@@ -91,6 +93,7 @@ function toInquiry(id: string, d: InquiryDoc): Inquiry {
     interest: d.interest ?? null,
     details: d.details ?? null,
     notes: d.notes ?? "",
+    roomNotNeeded: Boolean(d.roomNotNeeded),
     lead: d.kind === "team" ? toLead(d) : null,
     decisions: (d.decisions ?? []).map((x) => ({ ...x, at: iso(x.at) })),
     createdAt: iso(d.createdAt),

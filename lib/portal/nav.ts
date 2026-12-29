@@ -2,14 +2,16 @@
 
 import {
   BookOpen,
+  Building2,
   CalendarDays,
+  CalendarPlus,
   Contact,
   History,
   DoorOpen,
   Images,
   Inbox,
   LayoutGrid,
-  MessageSquare,
+  Handshake,
   NotebookPen,
   Shapes,
   ShieldCheck,
@@ -70,7 +72,10 @@ export const MEMBER_NAV: NavGroup[] = [
 */
 /*
   GROUPED BY THE KIND OF WORK:
-    Reviews       — things waiting on a yes or no (applications, requests)
+    Reviews       — what the APPLY button brings in: people (Club
+                    applications) and companies (Team & Enterprise)
+    Requests      — what the Club and Studio pages bring in: events to
+                    host, and companies that want to work with the Studio
     Members       — the people (the roster, what members read)
     Site content  — what the public site shows
     Settings      — the admin itself: who can sign in (Admin access) and
@@ -99,9 +104,15 @@ export const ADMIN_NAV: NavGroup[] = [
   {
     label: "Reviews",
     items: [
-      { href: "/portal/admin/applications", label: "Applications", icon: Inbox },
-      // Event requests (/club) and Studio partner requests (/studio).
-      { href: "/portal/admin/requests", label: "Requests", icon: MessageSquare },
+      { href: "/portal/admin/applications", label: "Club applications", icon: Inbox },
+      { href: "/portal/admin/team-enterprise", label: "Team & Enterprise", icon: Building2 },
+    ],
+  },
+  {
+    label: "Requests",
+    items: [
+      { href: "/portal/admin/event-requests", label: "Event requests", icon: CalendarPlus },
+      { href: "/portal/admin/studio-partners", label: "Studio partners", icon: Handshake },
     ],
   },
   {
