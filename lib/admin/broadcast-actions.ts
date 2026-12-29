@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { adminAllowed, requireAdmin } from "@/lib/auth/session";
 import { MANAGEMENT_ONLY_MESSAGE } from "@/lib/auth/roles";
@@ -77,7 +77,6 @@ function check(input: BroadcastInput): { ok: true; data: z.output<typeof schema>
 }
 
 const who = (u: { email: string; name?: string | null }) => ({ email: u.email, name: u.name ?? null });
-const refresh = () => revalidatePath("/portal/admin/emails", "layout");
 
 /** Save a draft — new (id null) or one already started. Any admin. */
 export async function saveBroadcast(id: string | null, input: BroadcastInput): Promise<Result> {

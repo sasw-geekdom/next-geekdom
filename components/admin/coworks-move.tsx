@@ -57,6 +57,8 @@ export function CoworksMoveManager({ data, management, viewOnly }: { data: Cowor
   const undo = (id: string) =>
     startTransition(async () => {
       const r = await undoMoveToClub(id);
+      // Back under Ready, movable again: drop what the earlier move said about them.
+      if (r.ok) setResults((x) => Object.fromEntries(Object.entries(x).filter(([k]) => k !== id)));
       setConfirming(null);
       after(r);
     });

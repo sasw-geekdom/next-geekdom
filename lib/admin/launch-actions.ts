@@ -1,11 +1,11 @@
 "use server";
 
-import { revalidatePath, updateTag } from "next/cache";
+import { refresh, updateTag } from "next/cache";
 import { Timestamp } from "firebase-admin/firestore";
 import { adminAllowed } from "@/lib/auth/session";
 import { MANAGEMENT_ONLY_MESSAGE } from "@/lib/auth/roles";
 import { logActivity } from "@/lib/admin/activity";
-import { CLOSABLE, LAUNCH_TAG, launchRef, type LaunchTaskId } from "@/lib/admin/launch-tasks";
+import { CLOSABLE, LAUNCH_PEOPLE_TAG, launchRef, type LaunchTaskId } from "@/lib/admin/launch-tasks";
 
 const NAMES: Record<string, string> = { invite: "Invite members to the portal", setup: "Members finish setting up" };
 
@@ -16,7 +16,7 @@ export async function setLaunchTaskClosed(id: LaunchTaskId, closed: boolean): Pr
   if (!CLOSABLE.includes(id)) return { ok: false, message: "That task finishes on its own." };
   await launchRef().set({ closed: { [id]: closed ? { by: admin.name || admin.email, at: Timestamp.now() } : null } }, { merge: true });
   await logActivity(admin, { area: "members", action: `${closed ? "closed" : "reopened"} the launch task`, label: NAMES[id], href: "/portal/admin/launch" });
-  updateTag(LAUNCH_TAG);
-  revalidatePath("/portal/admin", "layout");
+  updateTag(LAUNCH_PEOPLE_TAG);
+  refresh();
   return { ok: true, message: closed ? "Closed." : "Open again." };
 }

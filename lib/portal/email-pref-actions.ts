@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import { Timestamp } from "firebase-admin/firestore";
 import { requireMember } from "@/lib/auth/session";
 import { getMemberByEmail } from "@/lib/admin/queries";
@@ -20,7 +20,7 @@ export async function setMyAnnouncements(on: boolean): Promise<{ ok: boolean; me
   const m = await getMemberByEmail(user.email);
   if (!m) return { ok: false, message: "Only members have this setting." };
   await getAdminDb().collection(COLLECTIONS.members).doc(m.id).set({ emailPrefs: { announcements: Boolean(on), changedAt: Timestamp.now() } }, { merge: true });
-  revalidatePath("/portal/profile");
+  refresh();
   return { ok: true, message: on ? "You'll get Club announcements." : "No more Club announcements. Billing and sign-in emails still come." };
 }
 

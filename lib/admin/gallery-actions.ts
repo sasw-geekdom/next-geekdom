@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { adminAllowed } from "@/lib/auth/session";
 import { MANAGEMENT_ONLY_MESSAGE } from "@/lib/auth/roles";
 import { syncGalleryThumbnails, type SyncResult } from "@/lib/gallery-sync";
@@ -45,7 +45,7 @@ export async function syncGallery(): Promise<GallerySyncResult> {
         href: "/portal/admin/gallery",
       });
     }
-    revalidatePath("/portal/admin/gallery");
+    refresh();
     revalidatePath("/since-2011");
     return { ok: true, result };
   } catch (err) {

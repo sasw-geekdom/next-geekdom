@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath, updateTag } from "next/cache";
+import { refresh, revalidatePath, updateTag } from "next/cache";
 import { adminAllowed } from "@/lib/auth/session";
 import { MANAGEMENT_ONLY_MESSAGE } from "@/lib/auth/roles";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -45,11 +45,11 @@ async function write(key: string, next: string | null) {
   });
 }
 
-function refresh(page: string) {
+function changed(page: string) {
   updateTag(SITE_COPY_TAG);
   const path = COPY_PAGES.find((p) => p.id === page)?.path ?? "/";
   revalidatePath(path);
-  revalidatePath("/portal/admin/copy");
+  refresh();
 }
 
 export async function saveCopy(key: string, value: string): Promise<CopyResult> {
@@ -66,7 +66,7 @@ export async function saveCopy(key: string, value: string): Promise<CopyResult> 
   // The original text saved back isn't an edit: store nothing.
   await write(key, next === field.default ? null : next);
   await logActivity(admin, { area: "site-copy", action: "edited", label: `${COPY_PAGES.find((p) => p.id === field.page)?.label} · ${field.section} · ${field.label}`, href: `/portal/admin/copy?page=${field.page}` });
-  refresh(field.page);
+  changed(field.page);
   return { ok: true, message: "Saved. It's live on the site." };
 }
 
@@ -77,6 +77,6 @@ export async function resetCopy(key: string): Promise<CopyResult> {
   if (!field) return { ok: false, message: "That isn't a field we know." };
   await write(key, null);
   await logActivity(admin, { area: "site-copy", action: "reset", label: `${COPY_PAGES.find((p) => p.id === field.page)?.label} · ${field.section} · ${field.label}`, href: `/portal/admin/copy?page=${field.page}` });
-  refresh(field.page);
+  changed(field.page);
   return { ok: true, message: "Back to the original text." };
 }

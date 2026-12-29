@@ -89,7 +89,7 @@ function toApplication(
   };
 }
 
-function toMember(id: string, doc: MemberDoc): Member {
+export function toMember(id: string, doc: MemberDoc): Member {
   return {
     id,
     name: doc.name,

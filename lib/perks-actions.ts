@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import * as z from "zod";
 import { adminAllowed } from "@/lib/auth/session";
 import { MANAGEMENT_ONLY_MESSAGE } from "@/lib/auth/roles";
@@ -55,8 +55,7 @@ export async function savePerkTag(input: z.input<typeof schema>): Promise<PerkRe
     return { ok: false, message: e instanceof Error ? e.message : "Couldn't save the tag." };
   }
   await logActivity(me, { area: "perks", action: original ? "edited the tag" : "created the tag", label: `${label} — ${perkSummary(tag)}`, href: "/portal/admin/tags" });
-  revalidatePath("/portal/admin/tags");
-  revalidatePath("/portal/admin/members");
+  refresh();
   return { ok: true, message: original ? "Tag saved. Members tagged from now on get the new terms." : "Tag created. Apply it from a member's slide-out." };
 }
 
@@ -73,6 +72,6 @@ export async function deletePerkTag(name: string): Promise<PerkResult> {
     tx.set(perkTagsRef(), { tags: list }, { merge: true });
   });
   await logActivity(me, { area: "perks", action: "deleted the tag", label: existing.label, href: "/portal/admin/tags" });
-  revalidatePath("/portal/admin/tags");
+  refresh();
   return { ok: true, message: `"${existing.label}" deleted. Members who had it keep any complimentary time already given.` };
 }

@@ -59,6 +59,14 @@ export interface ClubMoney {
 
 const DAY = 86_400;
 
+/**
+ * Cleared (updateTag) ONLY by what changes billing: a cold read is ~11
+ * seconds on the live account. Admin saves call next/cache's refresh(), never
+ * revalidatePath() on a portal page — that expires everything the page reads,
+ * this included, and made a one-word staff note wait on Stripe.
+ */
+export const MONEY_TAG = "club-money";
+
 /** A price's amount per month. */
 function monthly(item: Stripe.SubscriptionItem): number {
   const unit = (item.price.unit_amount ?? 0) * (item.quantity ?? 1);
@@ -202,7 +210,7 @@ export const getClubMoney = cache(async (): Promise<ClubMoney | null> => {
   const key = env(process.env.STRIPE_SECRET_KEY);
   if (!key) return null;
   // Keyed by account mode, so a sandbox figure is never served as a live one.
-  return unstable_cache(readClubMoney, ["club-money:v4", key.startsWith("sk_test_") ? "test" : "live"], { revalidate: 300, tags: ["club-money"] })();
+  return unstable_cache(readClubMoney, ["club-money:v4", key.startsWith("sk_test_") ? "test" : "live"], { revalidate: 300, tags: [MONEY_TAG] })();
 });
 
 export const dollars = (cents: number) =>

@@ -1,6 +1,7 @@
 "use server";
 
-import { revalidatePath, updateTag } from "next/cache";
+import { refresh, updateTag } from "next/cache";
+import { MONEY_TAG } from "@/lib/stripe/money";
 import { LAUNCH_TAG } from "@/lib/admin/launch-tasks";
 import { randomUUID } from "node:crypto";
 import type Stripe from "stripe";
@@ -80,6 +81,13 @@ export interface StripeSnapshot {
   otherPlans: { name: string; price: string; next: string | null; status: string; ending: boolean }[];
   /** Linked to a customer this copy's Stripe account doesn't have (live vs test keys). */
   elsewhere?: boolean;
+}
+
+/** Billing changed: the money row, the Coworks view and the launch count read Stripe again. Only ever called for that. */
+function billingChanged() {
+  updateTag(MONEY_TAG);
+  updateTag(LAUNCH_TAG);
+  refresh();
 }
 
 async function member(id: string) {
@@ -171,7 +179,7 @@ export async function linkStripe(memberId: string, query: string): Promise<{ ok:
     if (!clash.empty && clash.docs[0].id !== memberId) return { ok: false, message: `That customer is already linked to ${clash.docs[0].data().name}.` };
     await linkMember(memberId, found);
     await logActivity(admin, { area: "members", action: "linked Stripe billing for", label: m.name, href: "/portal/admin/members" });
-    revalidatePath("/portal/admin/members");
+    billingChanged();
     return { ok: true, message: found.club ? "Linked — they're on the Club plan." : "Linked to their Stripe customer." };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Couldn't link them." };
@@ -301,7 +309,7 @@ export async function startClubBilling(memberId: string, startOn: string): Promi
     );
     const when = start ? new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric" }).format(start) : "today";
     await logActivity(admin, { area: "members", action: `started Club billing (from ${when}) for`, label: m.name, href: "/portal/admin/members" });
-    revalidatePath("/portal/admin/members");
+    billingChanged();
     return {
       ok: true,
       message: start
@@ -516,9 +524,7 @@ export async function moveToClubBilling(memberId: string): Promise<{ ok: boolean
     );
     const when = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric" }).format(renews);
     await logActivity(admin, { area: "members", action: `moved to Club billing (from ${when}) —`, label: m.name, href: `/portal/admin/members?m=${memberId}` });
-    updateTag(LAUNCH_TAG);
-    revalidatePath("/portal/admin/members");
-    revalidatePath("/portal/admin");
+    billingChanged();
     return {
       ok: true,
       message: `Moved. Club billing starts ${when} on ${view.card}, and their Coworks plan stops renewing — no double charge.${view.carries.length ? " Their mailbox moves too." : ""}${view.alsoEnding.length ? ` ${view.alsoEnding.join(" and ")} ends with it.` : ""}`,
@@ -552,7 +558,7 @@ export async function moveManyToClub(memberIds: string[]): Promise<{ ok: boolean
   }
   const moved = results.filter((r) => r.ok).length;
   const failed = results.length - moved;
-  revalidatePath("/portal/admin/coworks");
+  refresh();
   return { ok: failed === 0, message: `Moved ${moved} of ${results.length}.${failed ? ` ${failed} didn't move — each says why.` : ""}`, results };
 }
 
@@ -604,9 +610,7 @@ export async function undoMoveToClub(memberId: string): Promise<{ ok: boolean; m
       { merge: true },
     );
     await logActivity(admin, { area: "members", action: "undid the move to Club billing —", label: m.name, href: `/portal/admin/members?m=${memberId}` });
-    updateTag(LAUNCH_TAG);
-    revalidatePath("/portal/admin/coworks");
-    revalidatePath("/portal/admin/members");
+    billingChanged();
     return { ok: true, message: `Undone. ${m.name.split(" ")[0]} stays on their Coworks plan, which renews as before.` };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Couldn't undo the move." };
@@ -668,7 +672,7 @@ export async function cancelClubBilling(
       label: m.name,
       href: "/portal/admin/members",
     });
-    revalidatePath("/portal/admin/members");
+    billingChanged();
     return { ok: true, message };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Couldn't cancel the membership." };
@@ -687,7 +691,7 @@ export async function keepClubBilling(memberId: string): Promise<{ ok: boolean; 
     await getStripe().subscriptions.update(sub.id, { cancel_at_period_end: false, metadata: { [CANCELED_HERE]: "", [KEPT_HERE]: new Date().toISOString() } });
     await ref.set({ cancellation: FieldValue.delete(), cancelAtPeriodEnd: false, updatedAt: Timestamp.now() }, { merge: true });
     await logActivity(admin, { area: "members", action: "undid the cancellation of", label: m.name, href: "/portal/admin/members" });
-    revalidatePath("/portal/admin/members");
+    billingChanged();
     return { ok: true, message: `${m.name}'s membership continues. We've emailed them.` };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Couldn't keep the membership." };
@@ -710,7 +714,7 @@ export async function addMailboxAction(memberId: string): Promise<Done> {
     const message = await addMailbox(memberId, admin.name || admin.email);
     const { m } = await member(memberId);
     await logActivity(admin, { area: "members", action: "added a mailbox for", label: m.name, href: "/portal/admin/members" });
-    revalidatePath("/portal/admin/members");
+    billingChanged();
     return { ok: true, message };
   } catch (e) {
     return failed(e, "Couldn't add the mailbox.");
@@ -725,7 +729,7 @@ export async function removeMailboxAction(memberId: string): Promise<Done> {
     const message = await removeMailbox(memberId);
     const { m } = await member(memberId);
     await logActivity(admin, { area: "members", action: "removed the mailbox of", label: m.name, href: "/portal/admin/members" });
-    revalidatePath("/portal/admin/members");
+    billingChanged();
     return { ok: true, message };
   } catch (e) {
     return failed(e, "Couldn't remove the mailbox.");
@@ -874,7 +878,7 @@ export async function oneOffInvoiceAction(memberId: string, input: z.input<typeo
     const total = usd(invoice.amount_due || invoice.total);
     const { m } = await member(memberId);
     await logActivity(admin, { area: "members", action: `${mode === "charge" ? "charged" : "sent"} a ${total} invoice to`, label: m.name, href: "/portal/admin/members" });
-    revalidatePath("/portal/admin/members");
+    billingChanged();
     if (mode === "charge") {
       return paid
         ? { ok: true, message: `Charged ${total} to ${payer.name}'s card. They'll get a receipt.` }
@@ -899,8 +903,7 @@ export async function enterpriseBillingAction(teamId: string, cents: number, sta
     const message = await setEnterpriseBilling(teamId, Math.round(Number(cents)), String(startOn), admin.name || admin.email);
     const team = await getTeamRecord(teamId);
     await logActivity(admin, { area: "members", action: `set Enterprise billing to ${usd(Math.round(Number(cents)))}/month for`, label: team?.name ?? "a team", href: "/portal/admin/members/teams" });
-    revalidatePath("/portal/admin/members/teams");
-    revalidatePath("/portal/admin/members");
+    billingChanged();
     return { ok: true, message };
   } catch (e) {
     return failed(e, "Couldn't set up the billing.");

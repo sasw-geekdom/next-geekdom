@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import { requireMember } from "@/lib/auth/session";
 import { getMemberByEmail } from "@/lib/admin/queries";
 import { addTeammate, removeTeammate } from "@/lib/team";
@@ -24,12 +24,6 @@ async function owner() {
   const member = await getMemberByEmail(user.email);
   if (!member || member.teamOwnerId || !hasTeam(member.plan)) return null;
   return member;
-}
-
-function refresh() {
-  revalidatePath("/portal/profile");
-  revalidatePath("/portal/directory");
-  revalidatePath("/portal/admin/members");
 }
 
 export async function addMyTeammate(input: { name: string; email: string }): Promise<TeamActionResult> {

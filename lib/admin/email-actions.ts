@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath, updateTag } from "next/cache";
+import { refresh, updateTag } from "next/cache";
 import { adminAllowed, requireAdmin } from "@/lib/auth/session";
 import { MANAGEMENT_ONLY_MESSAGE } from "@/lib/auth/roles";
 import { CATALOG } from "@/lib/email/catalog";
@@ -91,7 +91,7 @@ export async function saveEmailEdit(key: string, fields: Record<string, string>)
     tx.set(ref, { values: { [key]: Object.keys(changed).length ? changed : FieldValue.delete() }, updatedAt: FieldValue.serverTimestamp() }, { mergeFields: [new FieldPath("values", key), "updatedAt"] });
   });
   updateTag(EMAIL_EDITS_TAG);
-  revalidatePath("/portal/admin/emails", "layout");
+  refresh();
   await logActivity(me, { area: "emails", action: Object.keys(changed).length ? "edited the email" : "reset the email", label: entry.title, href: `/portal/admin/emails/automatic/${key}` });
   return { ok: true, message: Object.keys(changed).length ? "Saved. It goes out with this wording from now on." : "Saved — it's back to the original wording." };
 }
@@ -105,7 +105,7 @@ export async function resetEmailEdit(key: string): Promise<Result> {
   if (!edits[key]) return { ok: true, message: "It already uses the original wording." };
   await emailEditsRef().set({ values: { [key]: FieldValue.delete() }, updatedAt: FieldValue.serverTimestamp() }, { mergeFields: [new FieldPath("values", key), "updatedAt"] });
   updateTag(EMAIL_EDITS_TAG);
-  revalidatePath("/portal/admin/emails", "layout");
+  refresh();
   await logActivity(me, { area: "emails", action: "reset the email", label: found.entry.title, href: `/portal/admin/emails/automatic/${key}` });
   return { ok: true, message: "Back to the original wording." };
 }

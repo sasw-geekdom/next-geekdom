@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath, updateTag } from "next/cache";
+import { refresh, revalidatePath, updateTag } from "next/cache";
 import { FieldValue } from "firebase-admin/firestore";
 import { requireAdmin } from "@/lib/auth/session";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -29,10 +29,9 @@ import { logActivity } from "@/lib/admin/activity";
 const col = () => getAdminDb().collection(COLLECTIONS.fieldNotes);
 const validId = (id: unknown): id is string => typeof id === "string" && /^[\w-]{1,40}$/.test(id);
 
-function refresh(id?: string) {
+function changed() {
   updateTag(FIELD_NOTES_TAG);
-  revalidatePath("/portal/admin/field-notes");
-  if (id) revalidatePath(`/portal/admin/field-notes/${id}`);
+  refresh();
   // The public side: the index, every note page (a publish can change the
   // "More Field Notes" shelf on all of them), the sitemap and llms.txt.
   revalidatePath("/field-notes");
@@ -65,7 +64,7 @@ export async function createNote(): Promise<ActionResult> {
   };
   await ref.set(doc);
   await logActivity(user, { area: "field-notes", action: "started", label: "A new draft", href: `/portal/admin/field-notes/${ref.id}` });
-  refresh();
+  changed();
   return { ok: true, id: ref.id };
 }
 
@@ -97,7 +96,7 @@ export async function saveDraft(id: string, content: unknown): Promise<ActionRes
   if (!(await ref.get()).exists) return { ok: false, error: "That note no longer exists." };
   // `update`, not `set` + merge: a merge would keep a removed `seo.image`.
   await ref.update(draftFields(parsed.data));
-  refresh(id);
+  changed();
   return { ok: true, id };
 }
 
@@ -158,7 +157,7 @@ export async function publishNote(id: string, content: unknown): Promise<ActionR
     label: c.title,
     href: `/portal/admin/field-notes/${id}`,
   });
-  refresh(id);
+  changed();
   return { ok: true, id };
 }
 
@@ -175,7 +174,7 @@ export async function unpublishNote(id: string): Promise<ActionResult> {
     updatedAt: FieldValue.serverTimestamp(),
   });
   await logActivity(user, { area: "field-notes", action: "unpublished", label: title, href: `/portal/admin/field-notes/${id}` });
-  refresh(id);
+  changed();
   return { ok: true, id };
 }
 
@@ -195,7 +194,7 @@ export async function setFeatured(id: string, on: boolean): Promise<ActionResult
   batch.update(col().doc(id), { featured: on ? true : FieldValue.delete() });
   await batch.commit();
   await logActivity(user, { area: "field-notes", action: on ? "featured" : "unfeatured", label: doc.title || "Untitled Field Note", href: `/portal/admin/field-notes/${id}` });
-  refresh(id);
+  changed();
   return { ok: true, id };
 }
 
@@ -206,7 +205,7 @@ export async function deleteNote(id: string): Promise<ActionResult> {
   await deleteNoteFiles(id).catch(() => 0);
   await col().doc(id).delete();
   await logActivity(user, { area: "field-notes", action: "deleted", label: title });
-  refresh();
+  changed();
   return { ok: true };
 }
 

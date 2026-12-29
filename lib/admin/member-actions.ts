@@ -1,6 +1,10 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh, updateTag } from "next/cache";
+import { LAUNCH_PEOPLE_TAG, LAUNCH_TAG } from "@/lib/admin/launch-tasks";
+import { MONEY_TAG } from "@/lib/stripe/money";
+import { toMember } from "@/lib/admin/queries";
+import type { Member } from "@/lib/admin/types";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import * as z from "zod";
 import { requireAdmin } from "@/lib/auth/session";
@@ -79,12 +83,8 @@ const memberSchema = z.object({
 
 export type MemberInput = z.input<typeof memberSchema>;
 
-function refresh() {
-  revalidatePath("/portal/admin/members");
-  revalidatePath("/portal/admin");
-}
-
-export async function saveMember(input: MemberInput): Promise<ActionResult> {
+/** `member` is the record as saved, so the slide-out shows it at once instead of waiting for the page to re-read. */
+export async function saveMember(input: MemberInput): Promise<ActionResult & { member?: Member }> {
   const user = await requireAdmin();
   const parsed = memberSchema.safeParse(input);
   if (!parsed.success) return { ok: false, fieldErrors: fieldErrors(parsed.error) };
@@ -272,13 +272,19 @@ export async function saveMember(input: MemberInput): Promise<ActionResult> {
     href: "/portal/admin/members",
   });
 
+  updateTag(LAUNCH_PEOPLE_TAG);
+  // Stripe is read again only when this could change what's billed or whose it
+  // is. A note, a name or a label tag can't (lib/stripe/money.ts, MONEY_TAG).
+  if (perkNote) updateTag(MONEY_TAG);
+  const planChanged = Boolean(before) && !before!.teamOwnerId && (before!.plan ?? "solo") !== data.plan;
+  if (perkNote || !before || statusChanged || teamNote || planChanged) updateTag(LAUNCH_TAG);
   refresh();
   if (!login.ok) {
     return { ok: false, error: `Saved, but their sign-in couldn't be set up: ${login.error}` };
   }
-  revalidatePath("/portal/admin/teams");
   const note = [teamNote, perkNote, mailNote].filter(Boolean).join(" ");
-  return { ok: true, id: ref.id, ...(note ? { note } : {}) };
+  const saved = (await ref.get()).data() as MemberDoc;
+  return { ok: true, id: ref.id, member: toMember(ref.id, saved), ...(note ? { note } : {}) };
 }
 
 /** "Create login" for a member who has none (e.g. one Stripe created before logins existed). */
@@ -305,7 +311,6 @@ export async function addTeammateForOwner(ownerId: string, input: { name: string
   if (res.ok) {
     await logActivity(user, { area: "members", action: "added to a team", label: String(input.name), href: "/portal/admin/members" });
     refresh();
-    revalidatePath("/portal/profile");
   }
   return res;
 }
@@ -317,7 +322,6 @@ export async function removeTeammateForOwner(ownerId: string, teammateId: string
   if (res.ok) {
     await logActivity(user, { area: "members", action: "removed from a team", label: res.message.replace(" is off the team.", ""), href: "/portal/admin/members" });
     refresh();
-    revalidatePath("/portal/profile");
   }
   return res;
 }

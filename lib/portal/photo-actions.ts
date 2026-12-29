@@ -1,7 +1,7 @@
 "use server";
 
 import { createHash } from "node:crypto";
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import sharp from "sharp";
 import { del, put } from "@vercel/blob";
 import { requireMember } from "@/lib/auth/session";
@@ -75,11 +75,4 @@ export async function removeMyPhoto(): Promise<{ ok: boolean; message: string }>
   if (before) await del(before, { token: process.env.BLOB_READ_WRITE_TOKEN }).catch(() => {});
   refresh();
   return { ok: true, message: "Photo removed." };
-}
-
-function refresh() {
-  revalidatePath("/portal/profile");
-  revalidatePath("/portal/directory");
-  revalidatePath("/portal/welcome");
-  revalidatePath("/portal");
 }
