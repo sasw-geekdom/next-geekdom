@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath, updateTag } from "next/cache";
+import { refresh, revalidatePath, updateTag } from "next/cache";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import * as z from "zod";
 import { requireAdmin } from "@/lib/auth/session";
@@ -67,11 +67,10 @@ const eventSchema = z
 
 export type EventInput = z.input<typeof eventSchema>;
 
-function refresh() {
+function changed() {
   updateTag(EVENTS_TAG);
   revalidatePath("/");
-  revalidatePath("/portal");
-  revalidatePath("/portal/admin/events");
+  refresh();
 }
 
 export async function saveEvent(input: EventInput): Promise<ActionResult> {
@@ -94,7 +93,7 @@ export async function saveEvent(input: EventInput): Promise<ActionResult> {
   await ref.set(record, { merge: true });
   await logActivity(user, { area: "events", action: id ? "edited" : "added", label: rest.title, href: "/portal/admin/events" });
 
-  refresh();
+  changed();
   return { ok: true, id: ref.id };
 }
 
@@ -105,7 +104,7 @@ export async function deleteEvent(id: string): Promise<ActionResult> {
   const title = ((await ref.get()).data()?.title as string | undefined) ?? "An event";
   await ref.delete();
   await logActivity(user, { area: "events", action: "deleted", label: title, href: "/portal/admin/events" });
-  refresh();
+  changed();
   return { ok: true };
 }
 
@@ -130,6 +129,6 @@ export async function seedEventsFromSite(): Promise<ActionResult> {
   }
   await batch.commit();
   await logActivity(user, { area: "events", action: "copied from the site", label: `${rows.length} events`, href: "/portal/admin/events" });
-  refresh();
+  changed();
   return { ok: true, count: rows.length };
 }

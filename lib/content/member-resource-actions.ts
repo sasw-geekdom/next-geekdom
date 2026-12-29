@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath, updateTag } from "next/cache";
+import { refresh, updateTag } from "next/cache";
 import { randomUUID } from "node:crypto";
 import * as z from "zod";
 import { requireAdmin } from "@/lib/auth/session";
@@ -61,11 +61,9 @@ export type BasicsInput = z.input<typeof basicsSchema>;
 export type LinkInput = z.input<typeof linkSchema>;
 export type FaqInput = z.input<typeof faqSchema>;
 
-function refresh() {
+function changed() {
   updateTag(MEMBER_RESOURCES_TAG);
-  revalidatePath("/portal");
-  revalidatePath("/portal/resources");
-  revalidatePath("/portal/admin/resources");
+  refresh();
 }
 
 /** Read, change and write the doc in one transaction. */
@@ -100,7 +98,7 @@ export async function saveBasics(input: BasicsInput): Promise<ActionResult> {
   if (!parsed.success) return { ok: false, fieldErrors: fieldErrors(parsed.error) };
   await update((r) => ({ ...r, ...parsed.data }));
   await logActivity(user, { area: "member-resources", action: "edited", label: "Slack, Wi-Fi and hours", href: "/portal/admin/resources" });
-  refresh();
+  changed();
   return { ok: true };
 }
 
@@ -118,7 +116,7 @@ export async function saveLink(input: LinkInput): Promise<ActionResult> {
   });
   if (err) return { ok: false, error: err };
   await logActivity(user, { area: "member-resources", action: id ? "edited" : "added", label: `The “${data.title}” link`, href: "/portal/admin/resources" });
-  refresh();
+  changed();
   return { ok: true };
 }
 
@@ -131,7 +129,7 @@ export async function deleteLink(id: string): Promise<ActionResult> {
     return { ...r, links: r.links.filter((l) => l.id !== id) };
   });
   await logActivity(user, { area: "member-resources", action: "removed", label: `The “${title}” link`, href: "/portal/admin/resources" });
-  refresh();
+  changed();
   return { ok: true };
 }
 
@@ -149,7 +147,7 @@ export async function saveFaq(input: FaqInput): Promise<ActionResult> {
   });
   if (err) return { ok: false, error: err };
   await logActivity(user, { area: "member-resources", action: id ? "edited" : "added", label: `“${data.q}”`, href: "/portal/admin/resources" });
-  refresh();
+  changed();
   return { ok: true };
 }
 
@@ -162,7 +160,7 @@ export async function deleteFaq(id: string): Promise<ActionResult> {
     return { ...r, faq: r.faq.filter((f) => f.id !== id) };
   });
   await logActivity(user, { area: "member-resources", action: "removed", label: `“${q}”`, href: "/portal/admin/resources" });
-  refresh();
+  changed();
   return { ok: true };
 }
 
@@ -173,6 +171,6 @@ export async function moveResource(kind: "link" | "faq", id: string, dir: -1 | 1
     return { ok: false, error: "That didn't come through. Refresh and try again." };
   }
   await update((r) => (kind === "link" ? { ...r, links: move(r.links, id, dir) } : { ...r, faq: move(r.faq, id, dir, (a, b) => a.group === b.group) }));
-  refresh();
+  changed();
   return { ok: true };
 }

@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath, updateTag } from "next/cache";
+import { refresh, revalidatePath, updateTag } from "next/cache";
 import { FieldValue } from "firebase-admin/firestore";
 import * as z from "zod";
 import { adminAllowed } from "@/lib/auth/session";
@@ -75,12 +75,12 @@ const companySchema = z.object({
 
 export type CompanyInput = z.input<typeof companySchema>;
 
-function refresh() {
+function changed() {
   updateTag(PORTFOLIO_TAG);
   revalidatePath("/");
   revalidatePath("/studio");
   revalidatePath("/llms.txt");
-  revalidatePath("/portal/admin/portfolio");
+  refresh();
 }
 
 /** Optional fields left blank are DELETED on save, not kept by the merge. */
@@ -112,7 +112,7 @@ export async function saveCompany(input: CompanyInput): Promise<ActionResult> {
 
   await col.doc(docId).set(record, { merge: true });
   await logActivity(user, { area: "portfolio", action: id ? "edited" : "added", label: data.name, href: "/portal/admin/portfolio" });
-  refresh();
+  changed();
   return { ok: true, id: docId };
 }
 
@@ -141,7 +141,7 @@ export async function reorderPortfolio(ids: string[]): Promise<ActionResult> {
   });
   await batch.commit();
   await logActivity(user, { area: "portfolio", action: "reordered", label: "The Built at Geekdom wall", href: "/portal/admin/portfolio" });
-  refresh();
+  changed();
   return { ok: true };
 }
 
@@ -167,7 +167,7 @@ export async function deleteCompany(id: string): Promise<ActionResult> {
   const name = ((await ref.get()).data()?.name as string | undefined) ?? "A company";
   await ref.delete();
   await logActivity(user, { area: "portfolio", action: "removed", label: name, href: "/portal/admin/portfolio" });
-  refresh();
+  changed();
   return { ok: true };
 }
 
@@ -190,6 +190,6 @@ export async function seedPortfolioFromSite(): Promise<ActionResult> {
   }
   await batch.commit();
   await logActivity(user, { area: "portfolio", action: "copied from the site", label: `${rows.length} companies`, href: "/portal/admin/portfolio" });
-  refresh();
+  changed();
   return { ok: true, count: rows.length };
 }

@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmin } from "@/lib/auth/session";
@@ -94,12 +94,6 @@ const STAGE_NAMES: Record<ApplicationStatus, string> = {
 const stageOf = (s: ApplicationStatus): ApplicationDecision["stage"] =>
   s === "initial_review" ? "initial" : s === "team_review" ? "team" : "staff";
 
-function refresh(id: string) {
-  revalidatePath("/portal/admin/applications");
-  revalidatePath(`/portal/admin/applications/${id}`);
-  revalidatePath("/portal/admin");
-}
-
 export async function moveApplication(id: string, move: Move, note?: string, compTag?: string): Promise<ActionResult> {
   const admin = await requireAdmin();
   const rule = MOVES[move];
@@ -168,7 +162,7 @@ export async function moveApplication(id: string, move: Move, note?: string, com
 
   await logActivity(admin, { area: "applications", action: move === "advance" ? "sent to the team" : perk ? `approved as complimentary (${perk.label})` : rule.label, label: application.name, href: `/portal/admin/applications/${id}` });
   const message = await afterMove(id, move, application, by, perk);
-  refresh(id);
+  refresh();
   return { ok: true, message };
 }
 
@@ -395,8 +389,7 @@ export async function saveResearch(id: string, doc: unknown, recommendation: unk
     return { ok: false, message: e instanceof Error ? e.message : "Couldn't save the research." };
   }
   await logActivity(admin, { area: "applications", action: "updated the research on", label: name, href: `/portal/admin/applications/${id}` });
-  revalidatePath(`/portal/admin/applications/${id}`);
-  revalidatePath("/portal/admin/applications");
+  refresh();
   return { ok: true, message: "Research saved." };
 }
 
@@ -426,7 +419,7 @@ export async function pickUpResearch(id: string): Promise<ActionResult> {
     return { ok: false, message: e instanceof Error ? e.message : "Couldn't pick it up." };
   }
   await logActivity(admin, { area: "applications", action: from ? `took over the research (from ${from}) on` : "picked up the research on", label: name, href: `/portal/admin/applications/${id}` });
-  refresh(id);
+  refresh();
   return { ok: true, message: from ? `It's yours now — ${from} had it.` : "It's yours. Others will see you have it." };
 }
 
@@ -440,7 +433,7 @@ export async function handBackResearch(id: string): Promise<ActionResult> {
   if (!a.researcher) return { ok: true, message: "Nobody has it." };
   await ref.update({ researcher: FieldValue.delete() });
   await logActivity(admin, { area: "applications", action: "handed back the research on", label: a.name, href: `/portal/admin/applications/${id}` });
-  refresh(id);
+  refresh();
   return { ok: true, message: "Handed back — it's open for anyone." };
 }
 
@@ -477,6 +470,6 @@ export async function sendPaymentLink(id: string): Promise<ActionResult> {
     decisions: FieldValue.arrayUnion({ stage: "staff", outcome: "sent the payment link", by: admin.name || admin.email, at: Timestamp.now() } satisfies ApplicationDecision),
   });
   await logActivity(admin, { area: "applications", action: "sent the payment link to", label: a.name, href: `/portal/admin/applications/${id}` });
-  refresh(id);
+  refresh();
   return { ok: true, message: "Payment link sent." };
 }

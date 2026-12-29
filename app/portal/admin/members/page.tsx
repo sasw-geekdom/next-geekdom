@@ -33,15 +33,19 @@ export default async function MembersPage(props: PageProps<"/portal/admin/member
   const me = await requireAdmin();
   const money = can(me.role, "members.money");
   const exports = can(me.role, "data.export");
-  const [members, logins, perks, teams, stripeMoney] = await Promise.all([
+  const [members, logins, perks, teams] = await Promise.all([
     listMembers(),
     // Firebase being slow or down shouldn't take the roster with it.
     loginStates().catch(() => new Map()),
     readPerkTags().catch(() => []),
     listTeams().catch(() => []),
-    // Who still pays Coworks (lib/stripe/money.ts, cached 5 min) — the "On a Coworks plan" view. Optional.
-    getClubMoney().catch(() => null),
   ]);
+  // Who still pays Coworks — only the "On a Coworks plan" view needs it. NOT
+  // AWAITED: it's Stripe (lib/stripe/money.ts), and slow when it isn't cached.
+  const coworks = getClubMoney().then(
+    (x) => x?.coworksCustomerIds ?? null,
+    () => null,
+  );
   // "Add them as a member" on a won Team & Enterprise lead (lib/leads.ts) fills the form in.
   const won = add === "1" && money && typeof request === "string" ? await getInquiry(request).catch(() => null) : null;
   const startWith = won?.lead && won.status === "won" ? { name: won.name, email: won.email, company: won.company, plan: won.lead.tier } : undefined;
@@ -88,7 +92,7 @@ export default async function MembersPage(props: PageProps<"/portal/admin/member
       <AdminSection>
         <MembersTabs active="people" people={active} teams={teams.length} />
         <div className="mt-6" />
-        <MembersManager teams={teams.map((t) => ({ id: t.id, name: t.name, plan: t.plan, ownerId: t.ownerId, seats: t.seats, used: t.used }))} members={rows} perks={perks} canManageMoney={money} billingViewOnly={stripeViewOnly()} coworksCustomers={stripeMoney?.coworksCustomerIds ?? []} termsVersion={await currentTermsVersion()} startAdding={add === "1"} startWith={startWith} startView={typeof view === "string" ? view : undefined} startMemberId={typeof m === "string" ? m : undefined} />
+        <MembersManager teams={teams.map((t) => ({ id: t.id, name: t.name, plan: t.plan, ownerId: t.ownerId, seats: t.seats, used: t.used }))} members={rows} perks={perks} canManageMoney={money} billingViewOnly={stripeViewOnly()} coworksCustomers={coworks} termsVersion={await currentTermsVersion()} startAdding={add === "1"} startWith={startWith} startView={typeof view === "string" ? view : undefined} startMemberId={typeof m === "string" ? m : undefined} />
       </AdminSection>
     </>
   );

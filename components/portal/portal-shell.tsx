@@ -21,6 +21,7 @@ import { Logo } from "@/components/site/logo";
 import { AccountMenu } from "@/components/portal/account-menu";
 import { MONO } from "@/components/site/section";
 import { cn } from "@/lib/utils";
+import { useSettled } from "@/lib/use-settled";
 import { buttonClass } from "@/components/ui/button";
 
 /*
@@ -68,7 +69,7 @@ function LaunchLink({ active, left }: { active: boolean; left: number | null }) 
   );
 }
 function LaunchCount({ count, active }: { count: Promise<number | null>; active: boolean }) {
-  return <LaunchLink active={active} left={React.use(count)} />;
+  return <LaunchLink active={active} left={useSettled(count) ?? null} />;
 }
 
 export function PortalShell({
@@ -316,9 +317,7 @@ export function PortalShell({
 
         <nav aria-label={admin ? "Admin" : "Portal"} className="px-3 py-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:py-0 lg:pb-4">
           {launchLeft && (
-            <React.Suspense fallback={<LaunchLink active={onLaunch} left={null} />}>
-              <LaunchCount count={launchLeft} active={onLaunch} />
-            </React.Suspense>
+            <LaunchCount count={launchLeft} active={onLaunch} />
           )}
           {groups.map((group, i) => {
             const here = group.items.some((x) => x.href === active) && !onLaunch;

@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { Timestamp } from "firebase-admin/firestore";
 import { requireMember } from "@/lib/auth/session";
@@ -36,6 +36,6 @@ export async function acceptTerms(): Promise<{ ok: boolean; message: string }> {
   if (me.onboarding.welcomedAt) {
     (await cookies()).set(WELCOME_SEEN_COOKIE, "1", { httpOnly: true, sameSite: "lax", path: "/", secure: process.env.NODE_ENV === "production", maxAge: 30 * 86_400 });
   }
-  revalidatePath("/portal", "layout");
+  refresh();
   return { ok: true, message: "Thanks — you've agreed to the Terms of Membership." };
 }

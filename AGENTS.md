@@ -1930,7 +1930,8 @@ credentials renders today's site word for word).
   still renders the page (tested: `/` stays `○ 1h`). The static lists are
   the fallback and the seed ("Copy from the current site"), not the source.
 - **Write with `requireAdmin()` → zod → Firestore → `updateTag(tag)` +
-  `revalidatePath` for every page that renders it.** `updateTag`, not
+  `revalidatePath` for every PUBLIC page that renders it + `refresh()` for
+  the admin page itself** (see Repo gotchas). `updateTag`, not
   `revalidateTag`: it's the Next 16 read-your-own-writes call in a server
   action; `revalidateTag(tag, "max")` serves the stale page once more.
 - **An event's host is shown on the site** ("Hosted by …" under the title,
@@ -2205,6 +2206,25 @@ touching live data. The live site leaves it unset (the default database).
 
 ## Repo gotchas
 
+- **A save in the portal or admin calls `refresh()`, never `revalidatePath()`
+  on a `/portal` page** (December 29, 2026 — Jesse: a one-line staff note
+  took 5 to 10 seconds to appear). Every portal page is already read fresh
+  on each request; `revalidatePath` there also expired every cached answer
+  the page reads, Stripe's included, so each save set off an ~11-second
+  billing read. `refresh()` (next/cache, server actions only) re-reads the
+  page and leaves cached answers alone. `revalidatePath` is for PUBLIC
+  pages (/, /field-notes, /terms…); cached data is cleared by its own tag.
+  - **Stripe's answers are cleared only by what changes billing**:
+    `MONEY_TAG` (lib/stripe/money.ts) and `LAUNCH_TAG` (the billing half of
+    Launch tasks). A new billing action in stripe-actions.ts ends with
+    `billingChanged()`. The people half has its own `LAUNCH_PEOPLE_TAG`.
+  - **A slow promise shown in a client component goes through
+    `useSettled`** ([lib/use-settled.ts](lib/use-settled.ts)), not
+    `React.use`: React holds a whole refresh back until every promise on
+    screen settles again. The sidebar's launch count and the Members page's
+    "On a Coworks plan" view use it.
+  - **The member slide-out shows the record `saveMember` returns**, at
+    once, until the page's own copy is as new.
 - **Hardening from the next-angels review** (December 2026 — Alamo
   Ventures' portal, a sibling app; what it did better, borrowed, and
   nothing more):

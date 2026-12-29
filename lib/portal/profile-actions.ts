@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import * as z from "zod";
 import { FieldValue } from "firebase-admin/firestore";
 import { requireMember } from "@/lib/auth/session";
@@ -50,8 +50,6 @@ export async function saveMyProfile(input: ProfileInput): Promise<{ ok: boolean;
     .doc(me.id)
     // Saving the profile also ticks off onboarding's "Check your profile".
     .update({ name, profile, updatedAt: new Date(), "onboarding.done": FieldValue.arrayUnion("profile") });
-  revalidatePath("/portal/profile");
-  revalidatePath("/portal/directory");
-  revalidatePath("/portal");
+  refresh();
   return { ok: true, message: profile.listed ? "Saved. Your profile is in the directory." : "Saved. You're hidden from the directory." };
 }

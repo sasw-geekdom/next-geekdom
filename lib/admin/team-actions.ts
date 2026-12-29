@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath, updateTag } from "next/cache";
+import { refresh, updateTag } from "next/cache";
 import * as z from "zod";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminAllowed } from "@/lib/auth/session";
@@ -49,9 +49,9 @@ async function update(fn: (lists: Lists) => Lists) {
   });
 }
 
-function refresh() {
+function accessChanged() {
   updateTag(ADMIN_ACCESS_TAG);
-  revalidatePath("/portal/admin/team");
+  refresh();
 }
 
 const ROLE_INPUT = z.enum(["management", "staff"]);
@@ -92,7 +92,7 @@ export async function addAdmin(input: z.input<typeof addSchema>): Promise<TeamRe
   await logActivity(me, { area: "team", action: `${restored ? "gave back" : "gave"} ${label} access to`, label: name ? `${name} (${email})` : email, href: "/portal/admin/team" });
   const mail = adminAccessEmail({ name: name || email, by: me.name || "The Geekdom team", role: label });
   const sent = await sendSafely({ to: email, mail: mail });
-  refresh();
+  accessChanged();
   return { ok: true, message: `${name || email} has ${label} access.${sent ? " We've emailed them how to sign in." : " The email didn't send — tell them to sign in at /sign-in."}` };
 }
 
@@ -128,7 +128,7 @@ export async function setAdminRole(rawEmail: string, rawRole: string): Promise<T
   if (result === "same") return { ok: false, message: `They're ${ROLE_LABELS[role.data]} already.` };
   const label = ROLE_LABELS[role.data];
   await logActivity(me, { area: "team", action: `changed to ${label}:`, label: email, href: "/portal/admin/team" });
-  refresh();
+  accessChanged();
   return { ok: true, message: `${email} is ${label} now.` };
 }
 
@@ -155,7 +155,7 @@ export async function removeAdmin(rawEmail: string): Promise<TeamResult> {
   });
   if (!changed) return { ok: false, message: "They don't have access to remove." };
   await logActivity(me, { area: "team", action: "removed admin access from", label: email, href: "/portal/admin/team" });
-  refresh();
+  accessChanged();
   return { ok: true, message: `${email} no longer has admin access.` };
 }
 
@@ -176,6 +176,6 @@ export async function setAdminName(rawEmail: string, rawName: string): Promise<T
   // set(), not update(): an email's dots would read as a field path there.
   await adminAccessRef().set({ names: { [email]: name || FieldValue.delete() }, updatedAt: new Date() }, { merge: true });
   await logActivity(me, { area: "team", action: name ? `set the admin name "${name}" for` : "cleared the admin name for", label: email, href: "/portal/admin/team" });
-  refresh();
+  accessChanged();
   return { ok: true, message: name ? `${email} shows as ${name} now.` : `${email}'s name is back to their login's.` };
 }

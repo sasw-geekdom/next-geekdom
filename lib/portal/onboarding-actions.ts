@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import { FieldValue } from "firebase-admin/firestore";
 import { requireMember } from "@/lib/auth/session";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -29,7 +29,7 @@ export async function markOnboardingStep(step: OnboardingStep): Promise<void> {
   const ref = await myRef();
   if (!ref) return;
   await ref.set({ onboarding: { done: FieldValue.arrayUnion(step) } }, { merge: true });
-  revalidatePath("/portal");
+  refresh();
 }
 
 /** "Not now" (fold to one line) or "Resume" (open it again). */
@@ -37,7 +37,7 @@ export async function setOnboardingDismissed(dismissed: boolean): Promise<void> 
   const ref = await myRef();
   if (!ref) return;
   await ref.set({ onboarding: { dismissed } }, { merge: true });
-  revalidatePath("/portal");
+  refresh();
 }
 
 /**
@@ -68,6 +68,6 @@ export async function finishWelcome(): Promise<{ ok: boolean; message: string }>
       .doc(me.id)
       .set({ onboarding: { welcomedAt: new Date(), done: FieldValue.arrayUnion("profile") } }, { merge: true });
   }
-  revalidatePath("/portal");
+  refresh();
   return { ok: true, message: "" };
 }

@@ -47,7 +47,10 @@ export interface LaunchTask {
   done: boolean;
 }
 
+/** The billing steps: a slow Stripe read, so cleared only by what changes billing or whose it is. */
 export const LAUNCH_TAG = "launch-tasks";
+/** The people steps: our own data, quick. Cleared by any member edit or invitation. */
+export const LAUNCH_PEOPLE_TAG = "launch-people";
 export const launchRef = () => getAdminDb().collection(COLLECTIONS.settings).doc("launchTasks");
 
 type Closed = Partial<Record<LaunchTaskId, { by: string; at: Timestamp } | null>>;
@@ -126,8 +129,6 @@ export async function billingTasks(): Promise<LaunchTask[]> {
   ];
 }
 
-export const launchTasks = async (): Promise<LaunchTask[]> => (await Promise.all([peopleTasks(), billingTasks()])).flat();
-
 /**
  * For the sidebar and the Overview, on every admin page: at most 5 minutes
  * old, refreshed at once by what changes it (updateTag). Counts only — the
@@ -137,16 +138,18 @@ export const launchTasks = async (): Promise<LaunchTask[]> => (await Promise.all
 export async function launchSummary(): Promise<LaunchTask[] | null> {
   const mode = env(process.env.STRIPE_SECRET_KEY)?.startsWith("sk_test_") ? "test" : "live";
   try {
-    return await unstable_cache(
+    const people = unstable_cache(peopleTasks, [dataKey("launch-people")], { revalidate: 300, tags: [LAUNCH_PEOPLE_TAG] });
+    const billing = unstable_cache(
       async () => {
-        const tasks = await launchTasks();
+        const tasks = await billingTasks();
         // Thrown, not cached: a moment's Stripe trouble shouldn't show for 5 minutes.
         if (tasks.some((t) => t.left === null)) throw new Error("Stripe unreadable");
         return tasks;
       },
-      [dataKey("launch-tasks"), mode],
+      [dataKey("launch-billing"), mode],
       { revalidate: 300, tags: [LAUNCH_TAG] },
-    )();
+    );
+    return (await Promise.all([people(), billing()])).flat();
   } catch (e) {
     console.error("[launch] no summary", e instanceof Error ? e.message : e);
     return null;

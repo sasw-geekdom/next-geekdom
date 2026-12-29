@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { EXIT_NOTE_MAX, EXIT_REASON_IDS, exitReasonLabel, type Cancellation, type ExitReason } from "@/lib/membership-exit";
 import { logActivity } from "@/lib/admin/activity";
@@ -66,11 +66,6 @@ const fail = (e: unknown): BillingResult => {
   }
   return { ok: false, message: e instanceof Error ? e.message : "Something went wrong. Try again." };
 };
-
-function refresh() {
-  revalidatePath("/portal/profile");
-  revalidatePath("/portal");
-}
 
 /**
  * Step 1 of a new card: a SetupIntent the browser confirms with Stripe directly.

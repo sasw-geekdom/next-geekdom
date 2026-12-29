@@ -1,6 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh, updateTag } from "next/cache";
+import { LAUNCH_PEOPLE_TAG } from "@/lib/admin/launch-tasks";
 import { Timestamp } from "firebase-admin/firestore";
 import { requireAdmin } from "@/lib/auth/session";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -48,7 +49,8 @@ export async function sendPortalInvite(memberId: string): Promise<Done> {
     if (!(await sendSafely({ to: m.email, mail: mail }))) return { ok: false, message: "The email didn't go out. Try again in a minute." };
     await ref.update({ portalInvitedAt: Timestamp.now() });
     await logActivity(admin, { area: "members", action: again ? "resent the portal invitation to" : "sent the portal invitation to", label: m.name, href: `/portal/admin/members?m=${memberId}` });
-    revalidatePath("/portal/admin/members");
+    updateTag(LAUNCH_PEOPLE_TAG);
+    refresh();
     return { ok: true, message: `Invitation sent to ${m.email}.` };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Couldn't send it." };
@@ -66,7 +68,7 @@ export async function sendTermsReminder(memberId: string): Promise<Done> {
     if (!(await sendSafely({ to: m.email, mail: mail }))) return { ok: false, message: "The email didn't go out. Try again in a minute." };
     await ref.update({ termsRemindedAt: Timestamp.now() });
     await logActivity(admin, { area: "members", action: "sent a terms reminder to", label: m.name, href: `/portal/admin/members?m=${memberId}` });
-    revalidatePath("/portal/admin/members");
+    refresh();
     return { ok: true, message: `Reminder sent to ${m.email}.` };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Couldn't send it." };

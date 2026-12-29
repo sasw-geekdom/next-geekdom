@@ -11,6 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { Drawer } from "@/components/ui/drawer";
 import { ADMIN_CHIP, ADMIN_LABEL, MemberStatusLabel, RowButton, Table, Td, Th, Tr, tableDate, type SortDir } from "@/components/admin/admin-ui";
 import { cn } from "@/lib/utils";
+import { useSettled } from "@/lib/use-settled";
 import { ARROW, LINK_ARROW } from "@/components/site/section";
 import { centralParts } from "@/lib/content/dates";
 import { addTeammateForOwner, createMemberLogin, removeTeammateForOwner, saveMember } from "@/lib/admin/member-actions";
@@ -184,7 +185,7 @@ function blank(): Draft {
   return { name: "", email: "", status: "active", year: t.year, month: t.month, day: t.day, tags: [], notes: "", plan: "solo", company: "", teamId: "", exit: NO_EXIT, notify: true };
 }
 
-function fromRow(m: MemberRow): Draft {
+function fromRow(m: Member): Draft {
   const j = centralParts(m.joinedAt);
   return {
     id: m.id,
@@ -216,7 +217,7 @@ export interface TeamOption {
 }
 
 export function MembersManager({
-  members,
+  members: pageMembers,
   teams = [],
   perks = [],
   startAdding = false,
@@ -225,7 +226,7 @@ export function MembersManager({
   startMemberId,
   canManageMoney = false,
   billingViewOnly = false,
-  coworksCustomers = [],
+  coworksCustomers,
   termsVersion = "",
 }: {
   members: MemberRow[];
@@ -239,8 +240,8 @@ export function MembersManager({
   canManageMoney?: boolean;
   /** STRIPE_VIEW_ONLY: billing reads, but nothing here may change it (lib/stripe/server.ts). */
   billingViewOnly?: boolean;
-  /** Stripe customers with a live Coworks plan (lib/stripe/money.ts) — the "On a Coworks plan" view. */
-  coworksCustomers?: string[];
+  /** Stripe customers with a live Coworks plan (lib/stripe/money.ts) — the "On a Coworks plan" view. Arrives after the page; null when Stripe can't be read. */
+  coworksCustomers?: Promise<string[] | null>;
   /** The Terms of Membership's current version (lib/terms-server.ts) — "Agreed" vs "Not agreed yet". */
   termsVersion?: string;
   /** Tag definitions (Settings → Tags & perks) — for the slide-out's "what saving will do". */
@@ -255,6 +256,20 @@ export function MembersManager({
   startMemberId?: string;
 }) {
   const router = useRouter();
+  /*
+    WHAT WAS JUST SAVED, SHOWN AT ONCE (Jesse, December 29, 2026: a staff note
+    took 5 to 10 seconds to appear). The saved record stands in for the page's
+    copy until the page has re-read one at least as new, which then wins.
+  */
+  const [justSaved, setJustSaved] = React.useState<Record<string, Member>>({});
+  const members = React.useMemo(
+    () =>
+      pageMembers.map((m) => {
+        const saved = justSaved[m.id];
+        return saved && saved.updatedAt > m.updatedAt ? { ...m, ...saved } : m;
+      }),
+    [pageMembers, justSaved],
+  );
   const [pending, startTransition] = React.useTransition();
   const [query, setQuery] = React.useState("");
   const [view, setView] = React.useState<View>(() => (VIEWS.some((v) => v.value === startView) ? (startView as View) : "all"));
@@ -302,7 +317,8 @@ export function MembersManager({
   );
 
   const current = React.useMemo(() => members.filter(isCurrent), [members]);
-  const coworksSet = React.useMemo(() => new Set(coworksCustomers), [coworksCustomers]);
+  const coworksIds = useSettled(coworksCustomers);
+  const coworksSet = React.useMemo(() => new Set(coworksIds ?? []), [coworksIds]);
   const former = React.useMemo(() => members.filter((m) => !isCurrent(m)), [members]);
 
   // Search and tag apply to both lists; the view applies to current members.
@@ -420,12 +436,16 @@ export function MembersManager({
           // Saved: back to the record, still open, with what happened said beside it.
           setRecordEdit(false);
           setSavedNote(`Saved.${res.note ? ` ${res.note}` : ""}`);
-          router.refresh();
+          // Shown from the save itself; the action re-reads the page behind it.
+          const saved = res.member;
+          if (saved) {
+            setJustSaved((s) => ({ ...s, [saved.id]: saved }));
+            setDraft((d) => (d?.id === saved.id ? fromRow(saved) : d));
+          }
           return;
         }
         setNotice({ tone: "ok", text: `${draft.name} is a member. They can sign in at /sign-in with ${draft.email}.${res.note ? ` ${res.note}` : ""}` });
         setDrawerOpen(false);
-        router.refresh();
       } else {
         setErrors(res.fieldErrors ?? {});
         if (res.error) setDrawerError(res.error);
@@ -576,7 +596,11 @@ export function MembersManager({
         </p>
       ) : shownCurrent.length === 0 ? (
         <p className="border border-dashed border-border bg-bone-light px-6 py-12 text-sm text-muted-foreground">
-          {formerView
+          {view === "coworks" && coworksIds === undefined
+            ? "Reading billing from Stripe…"
+            : view === "coworks" && coworksIds === null
+            ? "Couldn't read billing from Stripe just now. Refresh the page to try again."
+            : formerView
             ? "No former members match."
             : current.length === 0
             ? "No current members."

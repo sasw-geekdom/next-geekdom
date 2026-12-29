@@ -1,7 +1,7 @@
 "use server";
 
-import { revalidatePath, updateTag } from "next/cache";
-import { LAUNCH_TAG } from "@/lib/admin/launch-tasks";
+import { refresh, updateTag } from "next/cache";
+import { LAUNCH_PEOPLE_TAG } from "@/lib/admin/launch-tasks";
 import { Timestamp } from "firebase-admin/firestore";
 import { adminAllowed } from "@/lib/auth/session";
 import { MANAGEMENT_ONLY_MESSAGE } from "@/lib/auth/roles";
@@ -57,9 +57,8 @@ export async function sendInvitations(memberIds: string[]): Promise<InviteResult
     await new Promise((r) => setTimeout(r, 600));
   }
   await logActivity(admin, { area: "members", action: "sent an invitation wave to", label: `${sent} members`, href: "/portal/admin/members/invitations" });
-  updateTag(LAUNCH_TAG);
-  revalidatePath("/portal/admin/members/invitations");
-  revalidatePath("/portal/admin/members");
+  updateTag(LAUNCH_PEOPLE_TAG);
+  refresh();
   const more = memberIds.length > WAVE_LIMIT ? ` Send again for the next ${Math.min(WAVE_LIMIT, memberIds.length - WAVE_LIMIT)}.` : "";
   return { ok: true, message: `Sent to ${sent}.${skipped ? ` Skipped ${skipped} (already invited, already signed in, or not current).` : ""}${more}` };
 }

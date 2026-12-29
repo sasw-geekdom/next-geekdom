@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmin } from "@/lib/auth/session";
@@ -8,7 +8,7 @@ import { COLLECTIONS, type InquiryDoc } from "@/lib/firebase/collections";
 import { sendSafely } from "@/lib/email/resend";
 import { inquiryAcceptedEmail, inquiryDeclinedEmail } from "@/lib/email/inquiry-templates";
 import { logActivity, REQUEST_AREAS } from "@/lib/admin/activity";
-import { INQUIRY_COPY, REQUEST_PATHS, requestHref, type InquiryKind, type InquiryStatus, type RequestStatus } from "@/lib/inquiries";
+import { INQUIRY_COPY, requestHref, type InquiryStatus, type RequestStatus } from "@/lib/inquiries";
 import { LEAD_STATUS_LABELS, LEAD_STATUSES, suggestTier, TIER_LABELS, TIERS, type LeadPatch } from "@/lib/leads";
 import { listAdminPeople } from "@/lib/admin/team";
 import { stripUndefined } from "@/lib/validation/schemas";
@@ -31,12 +31,6 @@ const MOVES: Record<Move, { from: RequestStatus[]; to: InquiryStatus; label: str
 export interface InquiryActionResult {
   ok: boolean;
   message: string;
-}
-
-function refresh(kind: InquiryKind, id: string) {
-  revalidatePath(REQUEST_PATHS[kind]);
-  revalidatePath(requestHref({ kind, id }));
-  revalidatePath("/portal/admin");
 }
 
 export async function moveInquiry(id: string, move: Move, note?: string): Promise<InquiryActionResult> {
@@ -74,7 +68,7 @@ export async function moveInquiry(id: string, move: Move, note?: string): Promis
     const sent = await sendSafely({ to: inquiry.email, mail: mail });
     message = `${move === "accept" ? "Accepted" : "Declined"}. ${sent ? `${inquiry.name} has been emailed.` : "The email didn't send — let them know directly."}`;
   }
-  refresh(inquiry.kind, id);
+  refresh();
   return { ok: true, message };
 }
 
@@ -97,7 +91,7 @@ export async function setRoomNeeded(id: string, needed: boolean): Promise<Inquir
     label: `${d.company} (${INQUIRY_COPY.event.noun})`,
     href: requestHref({ kind: "event", id }),
   });
-  refresh("event", id);
+  refresh();
   return { ok: true, message: needed ? "It's back on the list of events that need a room." : "Got it. The Overview won't ask about a room for this one." };
 }
 
@@ -117,7 +111,7 @@ export async function saveInquiryNotes(id: string, notes: string): Promise<Inqui
     label: `${before.company} (${INQUIRY_COPY[before.kind].noun})`,
     href: requestHref({ kind: before.kind, id }),
   });
-  revalidatePath(requestHref({ kind: before.kind, id }));
+  refresh();
   return { ok: true, message: "Notes saved." };
 }
 
@@ -176,6 +170,6 @@ export async function saveLead(id: string, patch: LeadPatch): Promise<InquiryAct
   const href = requestHref({ kind: "team", id });
   if (outcomes.length) await logActivity(admin, { area: REQUEST_AREAS.team, action: `${outcomes.join(", ")} —`, label, href });
   if (notesChanged) await logActivity(admin, { area: REQUEST_AREAS.team, action: "updated the staff notes on", label, href });
-  refresh("team", id);
+  refresh();
   return { ok: true, message: "Saved." };
 }

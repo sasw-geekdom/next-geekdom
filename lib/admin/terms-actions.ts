@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath, updateTag } from "next/cache";
+import { refresh, revalidatePath, updateTag } from "next/cache";
 import { Timestamp } from "firebase-admin/firestore";
 import { adminAllowed } from "@/lib/auth/session";
 import { MANAGEMENT_ONLY_MESSAGE } from "@/lib/auth/roles";
@@ -41,7 +41,7 @@ export async function saveTermsDraft(doc: unknown): Promise<Done> {
     .collection(COLLECTIONS.settings)
     .doc(TERMS_DRAFT_DOC)
     .set({ json, updatedAt: Timestamp.now(), updatedBy: { name: admin.name ?? "", email: admin.email } });
-  revalidatePath("/portal/admin/terms");
+  refresh();
   return { ok: true, message: "Draft saved. Nothing is public until you publish." };
 }
 
@@ -49,7 +49,7 @@ export async function discardTermsDraft(): Promise<Done> {
   const admin = await adminAllowed("site.claims");
   if (!admin) return { ok: false, message: MANAGEMENT_ONLY_MESSAGE };
   await getAdminDb().collection(COLLECTIONS.settings).doc(TERMS_DRAFT_DOC).delete();
-  revalidatePath("/portal/admin/terms");
+  refresh();
   return { ok: true, message: "Draft discarded." };
 }
 
@@ -92,7 +92,7 @@ export async function publishTerms(kind: "new" | "fix", note: string): Promise<D
   await db.collection(COLLECTIONS.settings).doc(TERMS_DRAFT_DOC).delete().catch(() => undefined);
   updateTag(TERMS_TAG);
   revalidatePath("/terms");
-  revalidatePath("/portal", "layout");
+  refresh();
   await logActivity(admin, {
     area: "terms",
     action: kind === "new" ? `published a new version (${version}) of` : `published a fix to version ${version} of`,

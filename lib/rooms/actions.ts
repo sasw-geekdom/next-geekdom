@@ -1,7 +1,6 @@
 "use server";
 
-import { requestHref } from "@/lib/inquiries";
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import * as z from "zod";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { adminAllowed, requireAdmin, requireMember } from "@/lib/auth/session";
@@ -58,11 +57,6 @@ export interface RoomResult {
 
 const slotRef = (roomId: string, slot: string) => getAdminDb().collection(COLLECTIONS.roomSlots).doc(`${roomId}_${slot}`);
 const weekRef = (memberId: string, week: string) => getAdminDb().collection(COLLECTIONS.roomWeeks).doc(`${memberId}_${week}`);
-
-function refresh() {
-  revalidatePath("/portal/rooms");
-  revalidatePath("/portal/admin/rooms");
-}
 
 /** First save in the admin writes the placeholder rooms down, so their ids are real. */
 async function ensureRooms() {
@@ -371,7 +365,6 @@ export async function blockRoom(input: z.input<typeof blockSchema>): Promise<Roo
   const forWhom = heldFor.kind === "staff" ? "for themselves" : heldFor.kind === "event" ? `for the event request from ${heldFor.name}` : `(${note})`;
   await logActivity(admin, { area: "rooms", action: "blocked", label: `${room.name}, ${dayLabel(day)} ${timeLabel(new Date(start).toISOString())} for ${lengthLabel(minutes)} ${forWhom}`, href: `/portal/admin/rooms?day=${day}` });
   refresh();
-  if (heldFor.inquiryId) revalidatePath(requestHref({ kind: "event", id: heldFor.inquiryId }));
   return { ok: true, message: heldFor.kind === "staff" ? `${room.name} is held for you.` : heldFor.kind === "event" ? `${room.name} is held for ${heldFor.name}.` : `${room.name} is blocked.` };
 }
 

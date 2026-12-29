@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh } from "next/cache";
 import * as z from "zod";
 import { adminAllowed } from "@/lib/auth/session";
 import { MANAGEMENT_ONLY_MESSAGE } from "@/lib/auth/roles";
@@ -20,12 +20,6 @@ const teamSchema = z.object({
   // Enterprise only; blank = no cap.
   seats: z.number().int().min(2, "At least 2 seats.").max(1000).nullable(),
 });
-
-function refresh() {
-  revalidatePath("/portal/admin/members/teams");
-  revalidatePath("/portal/admin/members");
-  revalidatePath("/portal/profile");
-}
 
 export async function createTeamAction(input: z.input<typeof teamSchema> & { ownerId: string }) {
   const user = await adminAllowed("members.money");
