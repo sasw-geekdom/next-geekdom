@@ -275,7 +275,10 @@ export default async function ProfilePage(props: PageProps<"/portal/profile">) {
                 </dl>
 
                 <p className="mt-5 border-t border-border pt-4 text-sm leading-relaxed text-muted-foreground">
-                  Every invoice and receipt, your card, and cancelling are in Manage billing. Questions?{" "}
+                  {/* A plan Coworks still runs can't be canceled here (billing-live.tsx says the same). */}
+                  {live?.coworks
+                    ? "Every invoice and receipt, and your card, are in Manage billing. To change or cancel your plan, or with any question, email"
+                    : "Every invoice and receipt, your card, and canceling are in Manage billing. Questions?"}{" "}
                   <a href={`mailto:${CLUB_EMAIL}`} className={LINK}>
                     {CLUB_EMAIL}
                   </a>
