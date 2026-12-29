@@ -389,14 +389,19 @@ same bug.
   - **Read left, write right; one job per card, so no label repeats**
     (Jesse: "Research" in both columns was confusing, and the answers
     sat buried under the write-up). The CENTRE is the application —
-    "Who they are" first. The SIDE column (wider on this page, and it
-    stays in view) is **Next step** in research — a Research → Team
-    decision → Decided line, a readiness checklist (write-up,
-    recommendation) that enables "Send to the team", and a quiet "Decline
-    as an obvious no…" that opens the required reason — or **Team
-    decision** with the team; then the **Write-up** beside the answers it
-    describes; then details, history, and Ban as a quiet link at the very
-    foot. The stage itself is only the header's status marker. Messages
+    "Who they are" first. The SIDE column
+    (wider on this page, and it stays in view) goes READ OR WRITE, THEN
+    ACT (Jesse, December 28, 2026): the **Write-up** first, then
+    details, history and Ban as a quiet link; under them, PINNED in its
+    own space so it's always in view ([side-column.tsx](components/admin/side-column.tsx)
+    — floating over the write-up, it hid the line being typed), **Next
+    step** in research (who has it, "Send to the team", ONE line saying
+    what's missing, a quiet "Decline as an obvious no…" that opens the
+    required reason) or **Team decision** with the team (what they'll pay,
+    a meeting note, Approve and Decline side by side; picking one says
+    exactly what it does and asks once more). The progress line and the
+    checklist came off as repeats. Decided applications have nothing
+    pinned: what's left to do comes first, then the write-up. The stage itself is only the header's status marker. Messages
     show beside the control that caused them.
   - **There's no separate staff-notes box.** The old notes (Airtable's,
     mostly) WERE the write-ups, so an application with notes and no
@@ -463,7 +468,8 @@ same bug.
     Team review: the recommendation; Approved: Member / Paid / Payment
     link sent / Waiting on payment; Declined: at research or by the team
     — a Recommendation column alone sat empty through the migration), and
-    WAITING (days since applying) on the open
+    WAITING (days since applying; these tabs open LONGEST WAIT FIRST,
+    or the overdue ones sat at the bottom) on the open
     tabs — red past /apply's two-week promise, ONLY for /apply applicants
     (Airtable imports never got that promise; during the migration every
     one would be red — the Overview's overdue count follows the same

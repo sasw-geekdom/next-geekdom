@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
   THE RESEARCH WRITE-UP — Monica's step (lib/application-research.ts).
 
   While the application is IN RESEARCH it's an editor at the top of the
-  page, above the answers she's reading: blank with a one-line prompt
+  side column, beside the answers she's reading: blank with a one-line prompt
   (no imposed sections), bold, lists, section headings and links, plus a
   recommendation. An application with OLD STAFF NOTES and no write-up
   opens with those notes in it (lib/application-research.ts, notesToDoc)
@@ -236,7 +236,7 @@ export function ResearchCard({ application }: { application: Application }) {
                 </button>
               )}
               {inResearch && (
-                <p className="text-xs text-muted-foreground">Only staff see this. &ldquo;Send to the team&rdquo; saves it first.</p>
+                <p className="text-xs text-muted-foreground">Only staff see this.</p>
               )}
             </div>
           </>
